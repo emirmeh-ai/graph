@@ -2,3 +2,4 @@
 .agentic-substrate/local/
 node_modules/
 dist/
+.worktrees/
