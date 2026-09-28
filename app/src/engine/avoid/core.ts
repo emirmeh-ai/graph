@@ -9,6 +9,13 @@ import { AVOID_WASM_URL } from './wasm-url';
 // the one call site that needs it.
 type MoveShapePoly = (shape: ShapeRef, newPolygon: Polygon, firstMove: boolean) => void;
 
+// The shipped .d.ts's `PolyLine` interface declares only `size()`/`at()`, but like every other
+// embind-wrapped wasm heap object in this library (ShapeRef, Router, ...) the actual installed
+// build's `PolyLine` also has a working `.delete()` that frees the underlying C++ object — verified
+// empirically against the installed libavoid-js build. This narrow local type carries that real
+// method for the one call site that needs it (route()'s extraction loop).
+type PolyLineWithDelete = { delete(): void };
+
 export type Tier = 'cheap' | 'full';
 
 export interface ShapeInput {
@@ -109,6 +116,12 @@ export class AvoidCore {
     for (const e of edges) {
       seen.add(e.id);
       const existing = this.conns.get(e.id);
+      // Caller contract: `edges` and the most recent `syncShapes` call must be derived from the
+      // same consistent graph snapshot. This fast path only compares tracked from/to id strings —
+      // it does not check this.shapes.has(existing.from/to) — so if a shape were ever removed via
+      // syncShapes while an edge still referencing it remained in a later syncEdges call, this
+      // ConnRef would stay wired to a ShapeRef the router already deleted (same class of lifecycle
+      // hazard syncShapes' delete path guards against for shapes; see Task 2's note above).
       if (existing && existing.from === e.from && existing.to === e.to) continue;
       if (existing) {
         this.router.deleteConnector(existing.ref);
@@ -151,10 +164,17 @@ export class AvoidCore {
     for (const [edgeId, { ref }] of this.conns) {
       const line = ref.displayRoute();
       const points: { x: number; y: number }[] = [];
-      for (let i = 0; i < line.size(); i++) {
+      const size = line.size();
+      for (let i = 0; i < size; i++) {
         const p = line.at(i);
         points.push({ x: p.x, y: p.y });
       }
+      // `displayRoute()` returns a distinct embind-wrapped PolyLine on the wasm heap each call;
+      // points are copied into the plain array above, so free the wrapper immediately or it leaks.
+      // Unlike syncShapes' Rectangle/ShapeConnectionPin (which only allocate on state changes),
+      // route() is called repeatedly and often — once per edge per drag frame/tier pass once the
+      // live-routing worker lands — so an unfreed PolyLine here leaks at edges × routing frequency.
+      (line as unknown as PolyLineWithDelete).delete();
       out.push({ edgeId, points });
     }
     return out;
