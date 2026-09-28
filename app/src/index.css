@@ -1,0 +1,19 @@
+@import 'tailwindcss';
+@import '@maxgraph/core/css/common.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100;
+}
+
+/* The canvas owns scrolling; keep the page itself fixed. */
+body {
+  overflow: hidden;
+}

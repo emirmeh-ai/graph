@@ -1,0 +1,4 @@
+# agentic-substrate: private installation records and backups
+.agentic-substrate/local/
+node_modules/
+dist/

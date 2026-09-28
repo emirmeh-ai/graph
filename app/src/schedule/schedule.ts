@@ -1,0 +1,157 @@
+import type { AttributeChange, CellInfo } from '../engine/DiagramEngine';
+import { htmlToText } from '../engine/htmlText';
+
+/**
+ * The cable schedule is a view over the diagram: one row per edge, filled from the edge's
+ * attributes and from the attributes/labels of the two devices it joins. Nothing here is stored
+ * separately; editing a row writes the edge's attributes back (see FIELD_ATTR).
+ *
+ * The attribute names are ours (the fixtures use the same ones). They are a choice, not something
+ * draw.io or any vendor defines.
+ */
+
+export type EditableField =
+  | 'cableId'
+  | 'linkType'
+  | 'cable'
+  | 'fromPort'
+  | 'toPort'
+  | 'length'
+  | 'vlan'
+  | 'circuit'
+  | 'notes';
+
+/** Edge attribute behind each editable column. `port_a` is the source end, `port_b` the target end. */
+export const FIELD_ATTR: Record<EditableField, string> = {
+  cableId: 'cable_id',
+  linkType: 'link_type',
+  cable: 'cable',
+  fromPort: 'port_a',
+  toPort: 'port_b',
+  length: 'length',
+  vlan: 'vlan',
+  circuit: 'circuit',
+  notes: 'notes',
+};
+
+export interface ScheduleRow extends Record<EditableField, string> {
+  /** Edge id. */
+  id: string;
+  fromDevice: string;
+  toDevice: string;
+  /** Position of the edge in the document; the tie-breaker for sorting. */
+  order: number;
+  issues: string[];
+}
+
+export interface Column {
+  key: keyof ScheduleRow & string;
+  label: string;
+  editable: boolean;
+}
+
+export const COLUMNS: Column[] = [
+  { key: 'cableId', label: 'Cable ID', editable: true },
+  { key: 'linkType', label: 'Link type', editable: true },
+  { key: 'cable', label: 'Cable', editable: true },
+  { key: 'fromDevice', label: 'From device', editable: false },
+  { key: 'fromPort', label: 'From port', editable: true },
+  { key: 'toDevice', label: 'To device', editable: false },
+  { key: 'toPort', label: 'To port', editable: true },
+  { key: 'length', label: 'Length', editable: true },
+  { key: 'vlan', label: 'VLAN', editable: true },
+  { key: 'circuit', label: 'Circuit', editable: true },
+  { key: 'notes', label: 'Notes', editable: true },
+];
+
+/** Labels may be HTML (draw.io writes `html=1` labels); the schedule wants the text. */
+export function plainText(label: string): string {
+  return htmlToText(label, false);
+}
+
+function deviceName(cell: CellInfo | undefined, fallbackId: string | undefined): string {
+  if (!cell) return '';
+  return cell.attrs.hostname?.trim() || plainText(cell.label) || fallbackId || '';
+}
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+export function buildSchedule(cells: CellInfo[]): ScheduleRow[] {
+  const byId = new Map(cells.map((c) => [c.id, c]));
+  const rows: ScheduleRow[] = cells
+    .filter((c) => c.kind === 'edge')
+    .map((edge, order) => {
+      const from = edge.source ? byId.get(edge.source) : undefined;
+      const to = edge.target ? byId.get(edge.target) : undefined;
+      const a = edge.attrs;
+      const issues: string[] = [];
+      if (!from && !to) issues.push('Not connected at either end');
+      else if (!from) issues.push('Not connected at the from end');
+      else if (!to) issues.push('Not connected at the to end');
+      return {
+        id: edge.id,
+        order,
+        cableId: a[FIELD_ATTR.cableId] ?? '',
+        linkType: a[FIELD_ATTR.linkType] ?? '',
+        cable: a[FIELD_ATTR.cable] ?? '',
+        fromDevice: deviceName(from, edge.source),
+        fromPort: a[FIELD_ATTR.fromPort] ?? '',
+        toDevice: deviceName(to, edge.target),
+        toPort: a[FIELD_ATTR.toPort] ?? '',
+        length: a[FIELD_ATTR.length] ?? '',
+        vlan: a[FIELD_ATTR.vlan] ?? '',
+        circuit: a[FIELD_ATTR.circuit] ?? '',
+        notes: a[FIELD_ATTR.notes] ?? '',
+        issues,
+      };
+    });
+
+  const seen = new Map<string, number>();
+  for (const r of rows) if (r.cableId) seen.set(r.cableId, (seen.get(r.cableId) ?? 0) + 1);
+  for (const r of rows) if (r.cableId && seen.get(r.cableId)! > 1) r.issues.push('Duplicate cable ID');
+
+  // Numeric-aware, blanks last, document order for ties.
+  return rows.sort((x, y) => {
+    if (!x.cableId !== !y.cableId) return x.cableId ? -1 : 1;
+    return collator.compare(x.cableId, y.cableId) || x.order - y.order;
+  });
+}
+
+/** Attribute change for editing one cell of the table. */
+export function fieldChange(row: Pick<ScheduleRow, 'id'>, field: EditableField, value: string): AttributeChange {
+  return { id: row.id, attrs: { [FIELD_ATTR[field]]: value.trim() || null } };
+}
+
+/**
+ * Gives every edge without a cable ID the next free `C-001`, `C-002`, ... in document order.
+ * Existing IDs are never touched, and numbering continues after the highest `C-nnn` in use.
+ */
+export function assignCableIds(rows: ScheduleRow[], prefix = 'C-', width = 3): AttributeChange[] {
+  const used = new Set(rows.map((r) => r.cableId).filter(Boolean));
+  let n = 0;
+  for (const id of used) {
+    const m = id.startsWith(prefix) ? /^\d+$/.exec(id.slice(prefix.length)) : null;
+    if (m) n = Math.max(n, Number(m[0]));
+  }
+  const changes: AttributeChange[] = [];
+  for (const row of [...rows].sort((a, b) => a.order - b.order)) {
+    if (row.cableId) continue;
+    let id: string;
+    do id = `${prefix}${String(++n).padStart(width, '0')}`;
+    while (used.has(id));
+    used.add(id);
+    changes.push({ id: row.id, attrs: { [FIELD_ATTR.cableId]: id } });
+  }
+  return changes;
+}
+
+/** A value a spreadsheet would run as a formula gets a leading apostrophe so it opens as text. */
+const guard = (v: string) => (/^[=+@\t\r]/.test(v) ? `'${v}` : v);
+
+const quote = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+export function scheduleToCsv(rows: ScheduleRow[]): string {
+  const lines = [COLUMNS.map((c) => quote(c.label)).join(',')];
+  for (const r of rows) lines.push(COLUMNS.map((c) => quote(guard(String(r[c.key])))).join(','));
+  return lines.join('\r\n') + '\r\n';
+}

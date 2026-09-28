@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+import type { CellInfo } from '../src/engine/DiagramEngine';
+import { COLUMNS, assignCableIds, buildSchedule, fieldChange, plainText, scheduleToCsv } from '../src/schedule/schedule';
+
+const v = (id: string, label = '', attrs: Record<string, string> = {}): CellInfo => ({ id, kind: 'vertex', label, attrs });
+const e = (
+  id: string,
+  source: string | undefined,
+  target: string | undefined,
+  attrs: Record<string, string> = {},
+  label = '',
+): CellInfo => ({ id, kind: 'edge', label, source, target, attrs });
+
+describe('buildSchedule', () => {
+  it('has one row per edge and none for vertices', () => {
+    const rows = buildSchedule([v('a'), v('b'), e('e1', 'a', 'b'), e('e2', 'b', 'a')]);
+    expect(rows.map((r) => r.id)).toEqual(['e1', 'e2']);
+  });
+
+  it('reads edge attributes into columns and device names from hostname, then label, then id', () => {
+    const rows = buildSchedule([
+      v('a', 'shown', { hostname: 'core-1' }),
+      v('b', 'access-7'),
+      v('c'),
+      e('e1', 'a', 'b', {
+        cable_id: 'C-9',
+        link_type: 'fiber',
+        cable: 'om4',
+        port_a: 'Te1/0/1',
+        port_b: 'ge-0/0/3',
+        length: '12 m',
+        vlan: '10,20',
+        circuit: 'CKT-1',
+        notes: 'patched',
+      }),
+      e('e2', 'b', 'c'),
+    ]);
+    expect(rows.find((r) => r.id === 'e1')).toMatchObject({
+      cableId: 'C-9',
+      linkType: 'fiber',
+      cable: 'om4',
+      fromDevice: 'core-1',
+      fromPort: 'Te1/0/1',
+      toDevice: 'access-7',
+      toPort: 'ge-0/0/3',
+      length: '12 m',
+      vlan: '10,20',
+      circuit: 'CKT-1',
+      notes: 'patched',
+    });
+    expect(rows.find((r) => r.id === 'e2')).toMatchObject({ fromDevice: 'access-7', toDevice: 'c' });
+  });
+
+  it('turns HTML labels into text', () => {
+    expect(plainText('<b>edge</b>&nbsp;rtr<br>1')).toBe('edge rtr 1');
+    expect(plainText('plain & simple')).toBe('plain & simple');
+    expect(plainText('  spaced  ')).toBe('spaced');
+  });
+
+  it('flags edges that are not connected at both ends', () => {
+    const rows = buildSchedule([
+      v('a'),
+      e('x', 'a', undefined),
+      e('y', undefined, 'a'),
+      e('z', undefined, undefined),
+      e('w', 'a', 'missing'),
+    ]);
+    const issue = (id: string) => rows.find((r) => r.id === id)!.issues;
+    expect(issue('x')).toEqual(['Not connected at the to end']);
+    expect(issue('y')).toEqual(['Not connected at the from end']);
+    expect(issue('z')).toEqual(['Not connected at either end']);
+    expect(issue('w')).toEqual(['Not connected at the to end']);
+  });
+
+  it('flags every row that shares a cable ID', () => {
+    const rows = buildSchedule([
+      v('a'),
+      v('b'),
+      e('e1', 'a', 'b', { cable_id: 'C-1' }),
+      e('e2', 'a', 'b', { cable_id: 'C-1' }),
+      e('e3', 'a', 'b', { cable_id: 'C-2' }),
+    ]);
+    const dup = rows.filter((r) => r.issues.includes('Duplicate cable ID')).map((r) => r.id);
+    expect(dup.sort()).toEqual(['e1', 'e2']);
+  });
+
+  it('sorts cable IDs numerically, blanks last, ties by document order', () => {
+    const rows = buildSchedule([
+      v('a'),
+      v('b'),
+      e('blank1', 'a', 'b'),
+      e('c10', 'a', 'b', { cable_id: 'C-10' }),
+      e('c2', 'a', 'b', { cable_id: 'C-2' }),
+      e('blank2', 'a', 'b'),
+    ]);
+    expect(rows.map((r) => r.id)).toEqual(['c2', 'c10', 'blank1', 'blank2']);
+  });
+
+  it('is empty for a diagram with no edges', () => {
+    expect(buildSchedule([v('a')])).toEqual([]);
+    expect(buildSchedule([])).toEqual([]);
+  });
+});
+
+describe('fieldChange', () => {
+  it('maps a column to its attribute, trims, and removes the attribute when emptied', () => {
+    expect(fieldChange({ id: 'e1' }, 'fromPort', ' Gi1/0/1 ')).toEqual({ id: 'e1', attrs: { port_a: 'Gi1/0/1' } });
+    expect(fieldChange({ id: 'e1' }, 'toPort', '   ')).toEqual({ id: 'e1', attrs: { port_b: null } });
+  });
+});
+
+describe('assignCableIds', () => {
+  it('numbers blank edges in document order and leaves existing IDs alone', () => {
+    const rows = buildSchedule([
+      v('a'),
+      v('b'),
+      e('e1', 'a', 'b'),
+      e('e2', 'a', 'b', { cable_id: 'X-7' }),
+      e('e3', 'a', 'b'),
+    ]);
+    expect(assignCableIds(rows)).toEqual([
+      { id: 'e1', attrs: { cable_id: 'C-001' } },
+      { id: 'e3', attrs: { cable_id: 'C-002' } },
+    ]);
+  });
+
+  it('continues after the highest C-nnn in use and never reuses an ID', () => {
+    const rows = buildSchedule([
+      v('a'),
+      v('b'),
+      e('e1', 'a', 'b', { cable_id: 'C-041' }),
+      e('e2', 'a', 'b'),
+      e('e3', 'a', 'b', { cable_id: 'C-002' }),
+    ]);
+    expect(assignCableIds(rows)).toEqual([{ id: 'e2', attrs: { cable_id: 'C-042' } }]);
+  });
+
+  it('does nothing when every edge has an ID', () => {
+    const rows = buildSchedule([v('a'), v('b'), e('e1', 'a', 'b', { cable_id: 'A' })]);
+    expect(assignCableIds(rows)).toEqual([]);
+  });
+});
+
+describe('scheduleToCsv', () => {
+  it('writes a header and quotes commas, quotes and newlines', () => {
+    const rows = buildSchedule([
+      v('a', 'sw, one'),
+      v('b', 'sw "two"'),
+      e('e1', 'a', 'b', { notes: 'line1\nline2', vlan: '10,20' }),
+    ]);
+    const csv = scheduleToCsv(rows);
+    expect(csv.split('\r\n')[0]).toBe(COLUMNS.map((c) => c.label).join(','));
+    expect(csv).toContain('"sw, one"');
+    expect(csv).toContain('"sw ""two"""');
+    expect(csv).toContain('"line1\nline2"');
+    expect(csv).toContain('"10,20"');
+    expect(csv.endsWith('\r\n')).toBe(true);
+  });
+
+  it('neutralises spreadsheet formulas', () => {
+    const rows = buildSchedule([
+      v('a'),
+      v('b'),
+      e('e1', 'a', 'b', { notes: '=HYPERLINK("http://x")', circuit: '+1', length: '-5', port_a: '@x' }),
+    ]);
+    const csv = scheduleToCsv(rows);
+    expect(csv).toContain(`"'=HYPERLINK(""http://x"")"`);
+    expect(csv).toContain(",'+1,");
+    expect(csv).toContain(",'@x,");
+    expect(csv).toContain(',-5,'); // plain negative numbers are left alone
+  });
+
+  it('is just the header for an empty schedule', () => {
+    expect(scheduleToCsv([]).split('\r\n')).toHaveLength(2);
+  });
+});

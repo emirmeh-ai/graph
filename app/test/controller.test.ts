@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { normalize, semanticDiff } from '@graph/drawio/diff';
+import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
+import { EditorController, UNTITLED, createEditorStore } from '../src/state/editor';
+import { fakeFiles, memoryAutosave } from './helpers';
+
+const fixture = (n: string) => readFileSync(join(import.meta.dirname, '..', '..', 'fixtures', n), 'utf8');
+
+let engine: MaxGraphEngine;
+let controller: EditorController;
+
+function setup(opts: { files?: ReturnType<typeof fakeFiles>; autosave?: ReturnType<typeof memoryAutosave> } = {}) {
+  const files = opts.files ?? fakeFiles();
+  const autosave = opts.autosave ?? memoryAutosave();
+  engine = new MaxGraphEngine();
+  controller = new EditorController(engine, files, autosave, createEditorStore('light'), 1000);
+  return { files, autosave, state: () => controller.store.getState() };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  controller?.dispose();
+  engine?.destroy();
+  vi.useRealTimers();
+});
+
+describe('EditorController', () => {
+  it('starts clean, becomes dirty on edit, and tracks undo/redo and selection', () => {
+    const { state } = setup();
+    expect(state()).toMatchObject({ dirty: false, canUndo: false, fileName: UNTITLED });
+    engine.addShape('rectangle');
+    expect(state()).toMatchObject({ dirty: true, canUndo: true, selectionCount: 1 });
+    engine.undo();
+    expect(state()).toMatchObject({ canUndo: false, canRedo: true });
+  });
+
+  it('save with no handle asks where to save, then saves in place afterwards', async () => {
+    const { files, state } = setup();
+    engine.addShape('rectangle');
+    await controller.save();
+    expect(files.saveCalls[0].handle).toBeUndefined();
+    expect(state().dirty).toBe(false);
+    engine.addShape('ellipse');
+    expect(state().dirty).toBe(true);
+    await controller.save();
+    expect(files.saveCalls[1].handle).toBeDefined();
+    expect(files.disk.get(UNTITLED)!.match(/vertex="1"/g)).toHaveLength(2);
+  });
+
+  it('saveAs always asks where to save', async () => {
+    const { files } = setup();
+    await controller.save();
+    await controller.saveAs();
+    expect(files.saveCalls[1].handle).toBeUndefined();
+  });
+
+  it('a user cancelling the picker is not an error and leaves the file dirty', async () => {
+    const files = fakeFiles();
+    files.save = async () => null;
+    const { state } = setup({ files });
+    engine.addShape('rectangle');
+    await controller.save();
+    expect(state()).toMatchObject({ dirty: true, notice: null });
+  });
+
+  it('a failing write is reported and the file stays dirty', async () => {
+    const files = fakeFiles();
+    files.save = async () => {
+      throw new Error('disk full');
+    };
+    const { state } = setup({ files });
+    engine.addShape('rectangle');
+    await controller.save();
+    expect(state().dirty).toBe(true);
+    expect(state().notice).toEqual({ kind: 'error', text: 'Could not save: disk full' });
+  });
+
+  it('opens a file: loads it, names it, is clean, keeps the handle for later saves', async () => {
+    const files = fakeFiles();
+    const src = fixture('network-campus.drawio');
+    files.disk.set('campus.drawio', src);
+    files.next = { name: 'campus.drawio', text: src, handle: await files.save(src, 'campus.drawio').then((s) => s!.handle) };
+    const { state } = setup({ files });
+    await controller.open();
+    expect(state()).toMatchObject({ fileName: 'campus.drawio', dirty: false, canUndo: false });
+    engine.addShape('rectangle');
+    files.saveCalls.length = 0;
+    await controller.save();
+    expect(files.saveCalls[0].handle?.name).toBe('campus.drawio');
+    const written = files.disk.get('campus.drawio')!;
+    expect(normalize(written).size).toBe(normalize(src).size + 1);
+  });
+
+  it('opening an invalid file shows an error and keeps the current diagram', async () => {
+    const files = fakeFiles();
+    files.next = { name: 'bad.drawio', text: 'not xml at all <<<' };
+    const { state } = setup({ files });
+    const id = engine.addShape('rectangle');
+    await controller.open();
+    expect(state().notice?.kind).toBe('error');
+    expect(state().notice?.text).toMatch(/Could not open file/);
+    expect(state().fileName).toBe(UNTITLED);
+    expect(normalize(engine.serialize()).has(id)).toBe(true);
+  });
+
+  it('cancelling open does nothing', async () => {
+    const { state } = setup();
+    await controller.open();
+    expect(state().notice).toBeNull();
+  });
+
+  it('autosaves after edits, debounced, and only the last state', async () => {
+    const { autosave } = setup();
+    engine.addShape('rectangle');
+    engine.addShape('ellipse');
+    await vi.advanceTimersByTimeAsync(999);
+    expect(autosave.writes).toBe(0);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(autosave.writes).toBe(1);
+    expect(autosave.record!.text.match(/vertex="1"/g)).toHaveLength(2);
+  });
+
+  it('flushAutosave writes a pending autosave immediately, and is a no-op when nothing is pending', async () => {
+    const { autosave } = setup();
+    await controller.flushAutosave();
+    expect(autosave.writes).toBe(0);
+    engine.addShape('rectangle');
+    await controller.flushAutosave();
+    expect(autosave.writes).toBe(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(autosave.writes).toBe(1);
+  });
+
+  it('restores an autosave as an unsaved document and tells the user', async () => {
+    const src = fixture('cloud-aws.drawio');
+    const { files, state } = setup({ autosave: memoryAutosave({ name: 'aws.drawio', text: src, savedAt: 1 }) });
+    await controller.restore();
+    expect(state()).toMatchObject({ fileName: 'aws.drawio', dirty: true });
+    expect(state().notice?.kind).toBe('info');
+    await controller.save();
+    expect(semanticDiff(src, files.disk.get('aws.drawio')!)).toEqual([]);
+  });
+
+  it('a corrupt autosave is reported and the editor still starts empty', async () => {
+    const { state } = setup({ autosave: memoryAutosave({ name: 'x.drawio', text: '<broken', savedAt: 1 }) });
+    await controller.restore();
+    expect(state().notice?.text).toMatch(/Could not restore autosave/);
+    expect(state().dirty).toBe(false);
+  });
+
+  it('an autosave write failure is surfaced', async () => {
+    const autosave = memoryAutosave();
+    autosave.write = async () => {
+      throw new Error('quota exceeded');
+    };
+    const { state } = setup({ autosave });
+    engine.addShape('rectangle');
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(state().notice?.text).toBe('Autosave failed: quota exceeded');
+  });
+
+  it('newFile resets name, dirty flag and history', async () => {
+    const { state } = setup();
+    engine.addShape('rectangle');
+    controller.newFile();
+    expect(state()).toMatchObject({ fileName: UNTITLED, dirty: false, canUndo: false });
+    expect(normalize(engine.serialize()).size).toBe(2);
+  });
+
+  it('bumps revision on edits and loads, tracks selected ids, and toggles the schedule', async () => {
+    const files = fakeFiles();
+    const src = fixture('network-branch.drawio');
+    files.next = { name: 'b.drawio', text: src };
+    const { state } = setup({ files });
+    const r0 = state().revision;
+    await controller.open();
+    expect(state().revision).toBeGreaterThan(r0);
+    expect(state().dirty).toBe(false); // a load is not an edit
+    const r1 = state().revision;
+    engine.updateAttributes([{ id: 'l1', attrs: { notes: 'x' } }]);
+    expect(state().revision).toBe(r1 + 1);
+    expect(state().dirty).toBe(true);
+    engine.select(['l1', 'l2']);
+    expect(state().selectedIds).toEqual(['l1', 'l2']);
+    expect(state().scheduleOpen).toBe(false);
+    controller.toggleSchedule();
+    expect(state().scheduleOpen).toBe(true);
+    controller.toggleSchedule(false);
+    expect(state().scheduleOpen).toBe(false);
+  });
+});

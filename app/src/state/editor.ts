@@ -1,0 +1,228 @@
+import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { DiagramEngine, EdgePreset, Theme, Tool } from '../engine/DiagramEngine';
+import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
+import { buildSchedule, scheduleToCsv } from '../schedule/schedule';
+import type { AutosaveStorage } from '../io/autosave';
+import type { FileAccess, FileHandle } from '../io/files';
+
+export interface EditorState {
+  fileName: string;
+  dirty: boolean;
+  tool: Tool;
+  theme: Theme;
+  edgePreset: EdgePreset;
+  canUndo: boolean;
+  canRedo: boolean;
+  selectionCount: number;
+  selectedIds: string[];
+  /** Bumps on every edit and every load; views that read the diagram recompute when it changes. */
+  revision: number;
+  scheduleOpen: boolean;
+  /** Last user-visible message: a failure, or a note such as "Recovered from autosave". */
+  notice: { kind: 'error' | 'info'; text: string } | null;
+}
+
+export type EditorStore = StoreApi<EditorState>;
+
+export const UNTITLED = 'Untitled.drawio';
+
+export function createEditorStore(theme: Theme): EditorStore {
+  return createStore<EditorState>(() => ({
+    fileName: UNTITLED,
+    dirty: false,
+    tool: 'select',
+    theme,
+    edgePreset: 'orthogonal',
+    canUndo: false,
+    canRedo: false,
+    selectionCount: 0,
+    selectedIds: [],
+    revision: 0,
+    scheduleOpen: false,
+    notice: null,
+  }));
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Wires the engine, the open document, file access and autosave to the store the UI reads. */
+export class EditorController {
+  private doc: OpenDocument;
+  private handle?: FileHandle;
+  private timer?: ReturnType<typeof setTimeout>;
+  private unsubscribe: () => void;
+
+  constructor(
+    private readonly engine: DiagramEngine,
+    private readonly files: FileAccess,
+    private readonly autosave: AutosaveStorage,
+    readonly store: EditorStore,
+    private readonly autosaveDelayMs = 1000,
+  ) {
+    this.doc = newDocument(engine);
+    engine.setTheme(store.getState().theme);
+    this.unsubscribe = engine.subscribe((e) => {
+      if (e.type === 'change') {
+        this.set({ dirty: true, revision: this.store.getState().revision + 1 });
+        this.scheduleAutosave();
+      } else if (e.type === 'load') this.set({ revision: this.store.getState().revision + 1 });
+      else if (e.type === 'history') this.set({ canUndo: e.canUndo, canRedo: e.canRedo });
+      else this.set({ selectionCount: e.ids.length, selectedIds: e.ids });
+    });
+  }
+
+  /** Restores the last autosave if there is one. */
+  async restore(): Promise<void> {
+    try {
+      const rec = await this.autosave.read();
+      if (!rec) return;
+      this.doc = await openDocument(this.engine, rec.text);
+      this.handle = undefined;
+      this.set({
+        fileName: rec.name,
+        dirty: true,
+        notice: { kind: 'info', text: `Recovered "${rec.name}" from autosave. Save it to keep it.` },
+      });
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not restore autosave: ${message(e)}` } });
+    }
+  }
+
+  newFile(): void {
+    this.doc = newDocument(this.engine);
+    this.handle = undefined;
+    this.set({ fileName: UNTITLED, dirty: false, notice: null });
+    this.queueAutosaveNow();
+  }
+
+  async open(): Promise<void> {
+    try {
+      const picked = await this.files.open();
+      if (!picked) return;
+      this.doc = await openDocument(this.engine, picked.text);
+      this.handle = picked.handle;
+      this.set({ fileName: picked.name, dirty: false, notice: null });
+      this.queueAutosaveNow();
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not open file: ${message(e)}` } });
+    }
+  }
+
+  save(): Promise<void> {
+    return this.write(this.handle);
+  }
+
+  saveAs(): Promise<void> {
+    return this.write(undefined);
+  }
+
+  /** Writes the pending autosave immediately (call when the tab is hidden or closing). */
+  async flushAutosave(): Promise<void> {
+    if (this.timer === undefined) return;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    await this.writeAutosave();
+  }
+
+  /** SVG, PNG or a PDF (diagram page plus the cable schedule). Saved through a download. */
+  async exportDiagram(kind: 'svg' | 'png' | 'pdf'): Promise<void> {
+    const base = this.baseName();
+    try {
+      const diagram = this.engine.exportSvg();
+      if (!diagram && kind !== 'pdf') {
+        this.set({ notice: { kind: 'error', text: 'Nothing to export: the diagram is empty.' } });
+        return;
+      }
+      if (kind === 'svg') this.files.download(diagram!.svg, `${base}.svg`, 'image/svg+xml');
+      else if (kind === 'png') {
+        const { svgToPng } = await import('../export/png');
+        this.files.download(await svgToPng(diagram!), `${base}.png`, 'image/png');
+      } else {
+        const schedule = buildSchedule(this.engine.getCells());
+        if (!diagram && !schedule.length) {
+          this.set({ notice: { kind: 'error', text: 'Nothing to export: the diagram is empty.' } });
+          return;
+        }
+        const { buildPdf } = await import('../export/pdf');
+        this.files.download(await buildPdf({ title: base, diagram, schedule }), `${base}.pdf`, 'application/pdf');
+      }
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not export ${kind.toUpperCase()}: ${message(e)}` } });
+    }
+  }
+
+  exportSchedule(kind: 'csv'): void {
+    void kind;
+    const rows = buildSchedule(this.engine.getCells());
+    this.files.download(scheduleToCsv(rows), `${this.baseName()}-cable-schedule.csv`, 'text/csv');
+  }
+
+  toggleSchedule(open = !this.store.getState().scheduleOpen): void {
+    this.set({ scheduleOpen: open });
+  }
+
+  setTool(tool: Tool): void {
+    this.engine.setTool(tool);
+    this.set({ tool });
+  }
+
+  setTheme(theme: Theme): void {
+    this.engine.setTheme(theme);
+    this.set({ theme });
+  }
+
+  setEdgePreset(edgePreset: EdgePreset): void {
+    this.engine.setEdgePreset(edgePreset);
+    this.set({ edgePreset });
+  }
+
+  dispose(): void {
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.unsubscribe();
+  }
+
+  private baseName(): string {
+    return this.store.getState().fileName.replace(/.(drawio|xml)$/i, '');
+  }
+
+  private async write(handle: FileHandle | undefined): Promise<void> {
+    try {
+      const saved = await this.files.save(saveDocument(this.engine, this.doc), this.store.getState().fileName, handle);
+      if (!saved) return;
+      this.handle = saved.handle;
+      this.set({ fileName: saved.name, dirty: false, notice: null });
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not save: ${message(e)}` } });
+    }
+  }
+
+  private scheduleAutosave() {
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.writeAutosave();
+    }, this.autosaveDelayMs);
+  }
+
+  private queueAutosaveNow() {
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+    void this.writeAutosave();
+  }
+
+  private async writeAutosave(): Promise<void> {
+    try {
+      await this.autosave.write({
+        name: this.store.getState().fileName,
+        text: saveDocument(this.engine, this.doc),
+        savedAt: Date.now(),
+      });
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Autosave failed: ${message(e)}` } });
+    }
+  }
+
+  private set(patch: Partial<EditorState>) {
+    this.store.setState(patch);
+  }
+}

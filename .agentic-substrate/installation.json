@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "protocol": "agentic-substrate portable protocol beta 0.3 (INSTALL.md)",
+  "installed": "2026-09-28",
+  "harness": "claude-code",
+  "adapter": "native project instructions (CLAUDE.md at project root)",
+  "scope": "project",
+  "memory_mode": "native memory left unchanged; no journal; no hooks",
+  "status": "installed but activation unverified",
+  "managed_pointer_base": "directory containing CLAUDE.md (project root)",
+  "owned_files": [
+    {
+      "path": "CLAUDE.md",
+      "existed_before": false,
+      "original_sha256": null,
+      "installed_sha256": "e478bde5e19ded643ceb6dd24055ed490226436d5c15fb92f3fdff33f904bc40",
+      "block": "entire file is the managed block between agentic-substrate:start/end markers"
+    },
+    {
+      "path": ".gitignore",
+      "existed_before": false,
+      "original_sha256": null,
+      "installed_sha256": "4a32e1358e2592948fc5e86e3fd67d40ca6737bbd8edfb258d6c4017f7824754",
+      "block": "entire file: comment line + '.agentic-substrate/local/'"
+    },
+    {
+      "path": ".agentic-substrate/CORE.md",
+      "existed_before": false,
+      "original_sha256": null,
+      "installed_sha256": "a3c85ccae3eb47d76b00d317a6a75a3ee7ef4052d2c3be0b19579d177f72f5bd"
+    },
+    { "path": ".agentic-substrate/installation.json", "existed_before": false, "original_sha256": null, "installed_sha256": "self (not recorded)" },
+    { "path": ".agentic-substrate/local/", "existed_before": false, "note": "private, git-ignored: journal, environment, verification, UNDO.md" }
+  ],
+  "untouched_checked": {
+    ".claude/settings.local.json": "b9e8c37455c3a4670320de81d30369c8bac0ba8f953ba6cd3815d40decb04aea"
+  },
+  "rollback": "See .agentic-substrate/local/UNDO.md. Remove each owned file only if its sha256 still matches installed_sha256; otherwise remove only the managed block or review the conflict."
+}
