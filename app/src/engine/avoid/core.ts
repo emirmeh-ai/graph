@@ -101,6 +101,65 @@ export class AvoidCore {
     this.router.processTransaction();
   }
 
+  /** Full current edge list. Creates new connectors, re-creates ones whose endpoints changed,
+   * deletes missing ones. Dangling edges (endpoint shape not yet synced) are skipped silently —
+   * mirrors syncShapes' create/move/delete diffing pattern keyed by id. */
+  syncEdges(edges: EdgeInput[]): void {
+    const seen = new Set<string>();
+    for (const e of edges) {
+      seen.add(e.id);
+      const existing = this.conns.get(e.id);
+      if (existing && existing.from === e.from && existing.to === e.to) continue;
+      if (existing) {
+        this.router.deleteConnector(existing.ref);
+        this.conns.delete(e.id);
+      }
+      const from = this.shapes.get(e.from);
+      const to = this.shapes.get(e.to);
+      if (!from || !to) continue; // dangling edge: no obstacle to route to, skip silently
+      const ref = new this.A.ConnRef(this.router, new this.A.ConnEnd(from.ref, PIN), new this.A.ConnEnd(to.ref, PIN));
+      // The .d.ts declares no `ConnType` member on `Avoid` at all (it only lists the routing-type
+      // constants `PolyLineRouting`/`OrthogonalRouting` used by the Router, which are unrelated to
+      // per-connector routing type). `A.ConnType.ConnType_Orthogonal.value` is what
+      // spikes/scripts/bench-libavoid.mjs uses against this same installed libavoid-js build and it
+      // ran successfully there; verified here too (both new edge-routing tests pass using it), so
+      // the runtime does expose `ConnType` as a nested enum-of-objects even though the shipped
+      // typings omit it entirely (this is the same category of typings gap Task 2 hit with
+      // `moveShape_poly`). `Avoid`'s `[x: string]: any` index signature is what lets this compile
+      // despite the member being undeclared.
+      ref.setRoutingType(this.A.ConnType.ConnType_Orthogonal.value);
+      this.conns.set(e.id, { ref, from: e.from, to: e.to });
+    }
+    for (const [id, { ref }] of this.conns) {
+      if (!seen.has(id)) {
+        this.router.deleteConnector(ref);
+        this.conns.delete(id);
+      }
+    }
+    // Same reasoning as syncShapes: flush pending connector add/delete actions immediately so a
+    // later mutation in a different sync call can't trip the actionList assertion described above.
+    this.router.processTransaction();
+  }
+
+  /** Sets the routing-quality tier, runs the router, and returns each live edge's current route.
+   * setTier must run before processTransaction so the parameter/option changes it makes are
+   * actually in effect for the transaction this call triggers. */
+  route(tier: Tier): Route[] {
+    this.setTier(tier);
+    this.router.processTransaction();
+    const out: Route[] = [];
+    for (const [edgeId, { ref }] of this.conns) {
+      const line = ref.displayRoute();
+      const points: { x: number; y: number }[] = [];
+      for (let i = 0; i < line.size(); i++) {
+        const p = line.at(i);
+        points.push({ x: p.x, y: p.y });
+      }
+      out.push({ edgeId, points });
+    }
+    return out;
+  }
+
   private rect(s: ShapeInput): Polygon {
     return new this.A.Rectangle(new this.A.Point(s.x, s.y), new this.A.Point(s.x + s.w, s.y + s.h));
   }
