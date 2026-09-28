@@ -8,7 +8,7 @@ Date: 2026-09-28. Evidence is in `spikes/` (scripts, tests, fixtures). "Verified
 | Criterion | Status |
 |---|---|
 | Engine chosen with written go/no-go | **Provisional GO: maxGraph.** Needs the real-file check below. |
-| libavoid re-routes 200/300 in under 100 ms, stored as waypoints draw.io keeps | **Gate as written fails; revised gate proposed.** Self-compiled -O3 build is no faster than npm. Only crossing-penalty-off + nudging-off meets 100 ms (tidy graph); dense meshes miss it. Needs your decision on the revised gate. Waypoint storage in draw.io still untested. See `p0-libavoid-spike.md`. |
+| libavoid re-routes 200/300 in under 100 ms, stored as waypoints draw.io keeps | **Revised gate accepted (2026-09-28).** Gate as written fails: self-compiled -O3 build is no faster than npm, only crossing-penalty-off + nudging-off meets 100 ms (tidy graph), dense meshes miss it regardless. Adopting the 4-part revised gate in `p0-libavoid-spike.md` (two quality tiers, Web Worker + cancellation, neighbourhood routing while dragging, dense meshes auto-degrade to cheap mode). Not yet built. Waypoint storage in draw.io still untested. |
 | `anim_*` + waypoints preserved 100% through a draw.io edit/save | **Open, blocked.** Needs draw.io app (or real files); not available here. Only the maxGraph side is tested. |
 | Every component confirmed with licence or replaced | **Done, with two flagged items** (below). |
 | libavoid distribution model fixed | **Decided (engineering position, not legal advice).** See below. |
@@ -69,6 +69,6 @@ gravelgraph.com states diagrams are "self-contained `.gravel` files" and lists n
 
 ## What is still needed
 
-1. **Real `.drawio` files** (5+) in `spikes/fixtures/real/`, then rerun `npx tsx scripts/spike-maxgraph.mjs`.
+1. **Real `.drawio` files** (5+) in `spikes/fixtures/real/`, then rerun `npx tsx scripts/spike-maxgraph.mjs`. **Waiting on user to supply files (2026-09-28).**
 2. **Manual draw.io check:** open our exported file in draw.io, edit, save, and diff with `semanticDiff`. This also settles whether `anim_*` and waypoints survive.
-3. **libavoid gate decision:** accept the revised gate in `p0-libavoid-spike.md` (two quality tiers, Web Worker, neighbourhood routing while dragging), or choose another router. The from-source build is done.
+3. ~~libavoid gate decision~~ **Decided 2026-09-28: revised gate accepted.** Next: build the two-tier router (Web Worker + cancellation + neighbourhood routing while dragging).
