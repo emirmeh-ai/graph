@@ -196,6 +196,21 @@ describe('layers', () => {
     expect(engine.activeLayerId()).toBe('1');
   });
 
+  it('hiding the last usable layer behaves like locking it: creation is refused, and un-hiding restores it', () => {
+    load();
+    const two = engine.addLayer('Two'); // active
+    engine.setLayerLocked('1', true);
+    engine.setLayerVisible(two, false);
+    const before = engine.serialize();
+    expect(engine.addShape('rectangle')).toBeNull();
+    expect(engine.addIcon({ id: 'x', label: 'X', category: 'Network', tags: [], svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' })).toBeNull();
+    expect(engine.serialize()).toBe(before);
+    expect(engine.setActiveLayer(two)).toBe(false);
+    engine.setLayerVisible(two, true);
+    expect(engine.activeLayerId()).toBe(two);
+    expect(engine.addShape('rectangle')).not.toBeNull();
+  });
+
   it('with no usable layer left, addShape returns null and creates nothing', () => {
     load();
     engine.setLayerLocked('1', true);

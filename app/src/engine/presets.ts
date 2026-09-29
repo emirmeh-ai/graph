@@ -46,11 +46,11 @@ export const CONNECTOR_ATTR = 'connector_type';
 
 /**
  * Connector types are a separate axis from the routing presets: they only touch stroke look, never the
- * routing keys above. Copper is the plain look (default colour, solid), so it only pins the width.
+ * routing keys above. Copper is solid dark green, so it is distinct from an untyped edge (theme default colour, width 1).
  */
 export const CONNECTOR_STYLES: Record<ConnectorType, StyleMap> = {
   fibre: { strokeColor: '#d97706', strokeWidth: 2, dashed: 1, dashPattern: '8 4' },
-  copper: { strokeWidth: 1 },
+  copper: { strokeColor: '#2e7d32', strokeWidth: 2 },
   wan: { strokeColor: '#2563eb', strokeWidth: 3, dashed: 1, dashPattern: '2 4' },
 };
 

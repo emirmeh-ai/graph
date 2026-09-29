@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { iconDataUri, loadIcons, type IconDef } from '../icons';
+import { iconImgSrc, loadIcons, type IconDef } from '../icons';
 import type { EditorController } from '../state/editor';
 
 type Library = { icons: IconDef[]; categories: string[] };
@@ -71,7 +71,7 @@ export function IconPalette({ controller }: { controller: EditorController }) {
                     onClick={() => controller.addIcon(icon)}
                     className="flex flex-col items-center rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700"
                   >
-                    <img src={iconDataUri(icon.svg)} alt="" width={32} height={32} draggable={false} />
+                    <img src={iconImgSrc(icon.svg)} alt="" width={32} height={32} draggable={false} />
                     <span className="w-full truncate text-center text-[10px]">{icon.label}</span>
                   </button>
                 ))}

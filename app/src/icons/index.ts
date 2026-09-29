@@ -21,3 +21,8 @@ export function iconDataUri(svg: string): string {
   uris.set(svg, uri);
   return uri;
 }
+
+/** A URI an `<img src>` accepts (the draw.io style form above is not valid there without `;base64`). */
+export function iconImgSrc(svg: string): string {
+  return iconDataUri(svg).replace('data:image/svg+xml,', 'data:image/svg+xml;base64,');
+}

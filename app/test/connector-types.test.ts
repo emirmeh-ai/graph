@@ -41,6 +41,16 @@ describe('connector types', () => {
     expect(new Set(looks).size).toBe(3);
   });
 
+  it('copper is visibly distinct from an untyped edge (dark green, width 2)', () => {
+    engine = new MaxGraphEngine();
+    engine.load(MODEL);
+    engine.select(['e']);
+    engine.setConnectorType('copper');
+    expect(cell('e').style).toMatchObject({ strokeColor: '#2e7d32', strokeWidth: '2' });
+    expect(cell('e').style.dashed).toBeUndefined();
+    expect(cell('f').style.strokeColor).toBeUndefined(); // untyped edges keep the theme colour
+  });
+
   it('switching type replaces the previous type keys; null removes type and attribute', () => {
     engine = new MaxGraphEngine();
     engine.load(MODEL);

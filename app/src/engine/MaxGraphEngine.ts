@@ -2,6 +2,7 @@ import {
   ConnectionHandler,
   ConnectorShape,
   EdgeHandler,
+  EventObject,
   Cell as MxCell,
   Geometry,
   Graph,
@@ -127,6 +128,7 @@ export class MaxGraphEngine implements DiagramEngine {
   private routing = false;
   /** True between the selection handler's start() and reset(), i.e. while a drag gesture is in progress. */
   private dragging = false;
+  private escapeListener?: (e: KeyboardEvent) => void;
   private routePending = false;
   private lastRequestKey?: string;
   private lastRequestTier?: Tier;
@@ -204,6 +206,12 @@ export class MaxGraphEngine implements DiagramEngine {
 
     if (container) {
       InternalEvent.disableContextMenu(container);
+      // maxGraph cancels a drag on its ESCAPE event, which only its KeyHandler fires and we do not install: fire it ourselves.
+      // The cancel is SelectionHandler.reset(), so shapes and edges return to where they started and no undo entry is made.
+      this.escapeListener = (e) => {
+        if (e.key === 'Escape' && this.dragging) graph.fireEvent(new EventObject(InternalEvent.ESCAPE, { event: e }));
+      };
+      container.ownerDocument.addEventListener('keydown', this.escapeListener);
       const connections = graph.getPlugin<ConnectionHandler>('ConnectionHandler');
       if (connections) {
         // The connect tool drags from anywhere on a shape, so the whole shape is the hotspot.
@@ -318,12 +326,18 @@ export class MaxGraphEngine implements DiagramEngine {
         this.previewEnabled = undefined;
         this.lastOffsets = undefined;
         this.droppedDuringPreview = false;
+        let cancelled: string[] = [];
         if (dropped && this.previewPoints.size) this.startHold();
-        else this.previewPoints.clear(); // Escape/cancel: the model is unchanged, edges go straight back
+        else {
+          // Escape/cancel: the model is unchanged, edges go straight back (including edges that only routed around the dragged shape).
+          cancelled = [...this.previewPoints.keys()];
+          this.previewPoints.clear();
+        }
         const was = this.dragging;
         this.dragging = false;
         try {
           reset();
+          this.relayoutEdges(cancelled);
         } finally {
           // A cheap-tier request went out mid-drag: follow it with a full-quality one.
           if ((was || wasPreviewing) && this.avoidRouter && this.lastRequestTier === 'cheap') this.scheduleRoute();
@@ -1147,6 +1161,7 @@ export class MaxGraphEngine implements DiagramEngine {
 
   destroy(): void {
     this.destroyed = true;
+    if (this.escapeListener) this.container?.ownerDocument.removeEventListener('keydown', this.escapeListener);
     this.endPreview();
     this.listeners.clear();
     this.avoidWorker?.terminate?.();
@@ -1274,6 +1289,26 @@ export class MaxGraphEngine implements DiagramEngine {
       selection.updateLivePreview(selection.currentDx, selection.currentDy);
     } finally {
       this.applyingPreview = false;
+    }
+    // Edges not attached to a dragged shape (the dragged shape is only an obstacle) are not part of the handler's frame:
+    // lay them out through their preview routes too, so they move away as the shape nears instead of jumping on the drop.
+    this.relayoutEdges([...this.previewPoints.keys()], true);
+  }
+
+  /** Re-lays out edges from the model, or (`preview`) through the current preview routes. View only. */
+  private relayoutEdges(ids: string[], preview = false): void {
+    if (!ids.length || this.destroyed) return;
+    const model = this.graph.getDataModel();
+    const view = this.graph.getView();
+    for (const id of ids) {
+      const cell = model.getCell(id);
+      if (cell) view.invalidate(cell);
+    }
+    this.inPreviewFrame = preview;
+    try {
+      view.validate();
+    } finally {
+      this.inPreviewFrame = false;
     }
   }
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { normalize } from '@graph/drawio/diff';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
-import { iconDataUri, loadIcons } from '../src/icons';
+import { iconDataUri, iconImgSrc, loadIcons } from '../src/icons';
 import type { IconDef } from '../src/icons';
 import { buildPdf } from '../src/export/pdf';
 
@@ -48,6 +48,17 @@ describe('icon registry', () => {
     expect(uri.startsWith('data:image/svg+xml,')).toBe(true);
     expect(uri).not.toContain(';');
     expect(decode(uri)).toBe(icons[0].svg);
+  });
+});
+
+describe('palette tile image source', () => {
+  it('is a valid base64 data URI for <img>, distinct from the draw.io style form', async () => {
+    const { icons } = await loadIcons();
+    for (const i of icons) {
+      const src = iconImgSrc(i.svg);
+      expect(src.startsWith('data:image/svg+xml;base64,')).toBe(true);
+      expect(Buffer.from(src.slice('data:image/svg+xml;base64,'.length), 'base64').toString('utf8')).toBe(i.svg);
+    }
   });
 });
 
