@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
+import type { ArrangeDirection, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
 import type { IconDef } from '../icons/types';
 import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
 import { buildSchedule, scheduleToCsv } from '../schedule/schedule';
@@ -208,6 +208,16 @@ export class EditorController {
   /** Un-pins the selected edges so they are auto-routed again. Returns how many were un-pinned. */
   unpinSelection(): number {
     return this.engine.unpinSelection();
+  }
+
+  /** Auto-layout of the selected shapes (all when none is selected); says so when it fails or there is nothing to lay out. */
+  async arrange(direction: ArrangeDirection): Promise<void> {
+    try {
+      if ((await this.engine.arrange(direction)) === 0) this.set({ notice: { kind: 'info', text: 'Nothing to arrange: add shapes first.' } });
+      else this.set({ notice: null });
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not arrange: ${message(e)}` } });
+    }
   }
 
   addLayer(): void {

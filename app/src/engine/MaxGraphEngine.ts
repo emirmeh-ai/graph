@@ -36,6 +36,8 @@ import type {
   Tool,
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
+import { alignBoxes, distributeBoxes, type AlignMode, type Box, type DistributeAxis, type Shifts } from './align';
+import { DEFAULT_LAYER_SPACING, DEFAULT_NODE_SPACING, elkLayout, type ArrangeDirection, type ArrangeOptions, type LayoutEngine } from './arrange';
 import { iconDataUri } from '../icons';
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { attrsOf, labelOf, withAttributes, withLabel } from './cellValue';
@@ -100,6 +102,8 @@ export interface MaxGraphEngineOptions {
   container?: HTMLElement;
   /** Test seam: builds the routing worker. Called lazily, only once an avoid-preset edge exists, and again after a fatal worker error. */
   createAvoidWorker?: () => AvoidWorker | undefined;
+  /** Test seam: the auto-layout used by arrange(). Defaults to ELK, loaded on first use. */
+  layoutEngine?: LayoutEngine;
 }
 
 export class MaxGraphEngine implements DiagramEngine {
@@ -153,8 +157,11 @@ export class MaxGraphEngine implements DiagramEngine {
   /** Whether this drag has any unpinned avoid edge; decided once per drag so idle drags cost nothing per mouse move. */
   private previewEnabled?: boolean;
 
-  constructor({ container, createAvoidWorker }: MaxGraphEngineOptions = {}) {
+  private readonly layoutEngine: LayoutEngine;
+
+  constructor({ container, createAvoidWorker, layoutEngine }: MaxGraphEngineOptions = {}) {
     this.container = container;
+    this.layoutEngine = layoutEngine ?? elkLayout;
     this.createAvoidWorker = createAvoidWorker ?? createBrowserWorker;
     this.graph = new Graph(container, undefined, container ? [...getDefaultPlugins(), RubberBandHandler] : []);
     const graph = this.graph;
@@ -488,6 +495,162 @@ export class MaxGraphEngine implements DiagramEngine {
     }
     this.graph.setSelectionCells(released);
     return released.map((c) => c.getId() as string);
+  }
+
+  alignSelection(mode: AlignMode): number {
+    return this.shiftSelection((boxes) => alignBoxes(boxes, mode), 2);
+  }
+
+  distributeSelection(axis: DistributeAxis): number {
+    return this.shiftSelection((boxes) => distributeBoxes(boxes, axis), 3);
+  }
+
+  /** Applies shifts computed from the selection's absolute boxes, as one undo step. Fewer than `min` vertices: nothing. */
+  private shiftSelection(compute: (boxes: Box[]) => Shifts, min: number): number {
+    const cells = this.topLevel(this.graph.getSelectionCells().filter((c) => c.isVertex() && c.getGeometry()));
+    if (cells.length < min) return 0;
+    const byId = new Map(cells.map((c) => [c.getId() as string, c]));
+    const shifts = compute(
+      cells.map((c) => {
+        const o = this.originOf(c);
+        const g = c.getGeometry()!;
+        return { id: c.getId() as string, x: o.x + g.x, y: o.y + g.y, w: g.width, h: g.height };
+      }),
+    );
+    if (!shifts.size) return 0;
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const [id, { dx, dy }] of shifts) {
+        const cell = byId.get(id)!;
+        const geo = cell.getGeometry()!.clone();
+        geo.x += dx;
+        geo.y += dy;
+        model.setGeometry(cell, geo);
+      }
+    } finally {
+      model.endUpdate();
+    }
+    return shifts.size;
+  }
+
+  async arrange(direction: ArrangeDirection, options: ArrangeOptions = {}): Promise<number> {
+    const model = this.graph.getDataModel();
+    const usable = (c: Cell) => c.isVertex() && !!c.getGeometry() && !this.isHidden(c) && !this.underLock(c);
+    const selected = this.graph.getSelectionCells().filter(usable);
+    let nodes: Cell[];
+    if (selected.length) nodes = this.topLevel(selected);
+    else {
+      nodes = [];
+      for (const layer of this.layerCells()) for (const c of layer.getChildren()) if (usable(c)) nodes.push(c);
+    }
+    if (!nodes.length) return 0;
+    const key = (n: Cell) => n.getId() as string;
+    const nodeOf = (v: Cell | null): string | undefined => {
+      for (let c = v; c; c = c.getParent()) if (nodes.includes(c)) return key(c);
+      return undefined;
+    };
+    const edges: { id: string; from: string; to: string }[] = [];
+    for (const e of this.allEdges().filter((c) => !this.isHidden(c))) {
+      const from = nodeOf(e.source);
+      const to = nodeOf(e.target);
+      if (from && to && from !== to) edges.push({ id: key(e), from, to });
+    }
+    const before = new Map(
+      nodes.map((n) => {
+        const o = this.originOf(n);
+        const g = n.getGeometry()!;
+        return [key(n), { x: o.x + g.x, y: o.y + g.y }] as const;
+      }),
+    );
+    const placed = await this.layoutEngine.layout({
+      nodes: nodes.map((n) => ({ id: key(n), w: n.getGeometry()!.width, h: n.getGeometry()!.height })),
+      edges,
+      direction,
+      nodeSpacing: options.nodeSpacing ?? DEFAULT_NODE_SPACING,
+      layerSpacing: options.layerSpacing ?? DEFAULT_LAYER_SPACING,
+    });
+    if (this.destroyed) return 0;
+    // Anchor the result at the block's original top-left so it does not jump across the canvas.
+    const ids = nodes.map(key).filter((id) => placed.has(id) && model.getCell(id));
+    if (!ids.length) return 0;
+    const originX = Math.min(...ids.map((id) => before.get(id)!.x));
+    const originY = Math.min(...ids.map((id) => before.get(id)!.y));
+    const minX = Math.min(...ids.map((id) => placed.get(id)!.x));
+    const minY = Math.min(...ids.map((id) => placed.get(id)!.y));
+    const moved = new Map<string, { dx: number; dy: number }>();
+    model.beginUpdate();
+    try {
+      for (const id of ids) {
+        const cell = model.getCell(id)!;
+        const dx = Math.round(originX + placed.get(id)!.x - minX) - before.get(id)!.x;
+        const dy = Math.round(originY + placed.get(id)!.y - minY) - before.get(id)!.y;
+        if (!dx && !dy) continue;
+        const geo = cell.getGeometry()!.clone();
+        geo.x += dx;
+        geo.y += dy;
+        model.setGeometry(cell, geo);
+        moved.set(id, { dx, dy });
+      }
+      if (moved.size) this.releaseMovedEdges(moved, nodes);
+    } finally {
+      model.endUpdate();
+    }
+    return ids.length;
+  }
+
+  /**
+   * After a layout: an edge whose two ends moved by different amounts loses its waypoints and its pin (a stale hand-placed
+   * route would cut across the new layout; avoid edges are then re-routed by the router). An edge whose ends moved together
+   * is translated, or left alone when it lives inside a moved group. Edges with unmoved ends are not touched.
+   */
+  private releaseMovedEdges(moved: Map<string, { dx: number; dy: number }>, nodes: Cell[]): void {
+    const model = this.graph.getDataModel();
+    const none = { dx: 0, dy: 0 };
+    const shiftOf = (v: Cell | null) => {
+      for (let c = v; c; c = c.getParent()) if (nodes.includes(c)) return moved.get(c.getId() as string) ?? none;
+      return none;
+    };
+    const insideMoved = (e: Cell) => {
+      for (let c = e.getParent(); c; c = c.getParent()) if (nodes.includes(c) && moved.has(c.getId() as string)) return true;
+      return false;
+    };
+    for (const e of this.allEdges()) {
+      const a = shiftOf(e.source);
+      const b = shiftOf(e.target);
+      if (!a.dx && !a.dy && !b.dx && !b.dy) continue;
+      if (insideMoved(e)) continue;
+      const geo = e.getGeometry()?.clone();
+      if (a.dx === b.dx && a.dy === b.dy) {
+        if (geo) {
+          this.shiftGeometry(e, geo, a.dx, a.dy);
+          model.setGeometry(e, geo);
+        }
+        continue;
+      }
+      const style = e.getStyle() as Record<string, unknown>;
+      if (isPinned(style)) {
+        const next: Record<string, unknown> = { ...style };
+        delete next[PIN_STYLE_KEY];
+        model.setStyle(e, next as CellStyle);
+      }
+      if (geo?.points?.length) {
+        geo.points = [];
+        model.setGeometry(e, geo);
+      }
+    }
+  }
+
+  private allEdges(): Cell[] {
+    const out: Cell[] = [];
+    const walk = (p: Cell) => {
+      for (const c of p.getChildren()) {
+        if (c.isEdge()) out.push(c);
+        walk(c);
+      }
+    };
+    walk(this.graph.getDataModel().getRoot()!);
+    return out;
   }
 
   /** Moves a cell's geometry by (dx, dy): a vertex's position, or an edge's waypoints and free end points. */

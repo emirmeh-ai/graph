@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
-import type { ConnectorType, DiagramEngine, EdgePreset, ShapeKind } from '../engine/DiagramEngine';
+import type { AlignMode, ArrangeDirection, ConnectorType, DiagramEngine, EdgePreset, ShapeKind } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { confirmDiscard } from './confirm';
 import { CONNECTOR_TYPES, toolbarConnectorType } from './properties';
@@ -46,7 +46,10 @@ const Sep = () => <span className="mx-1 h-5 w-px bg-slate-300 dark:bg-slate-600"
 export function Toolbar({ engine, controller }: { engine: DiagramEngine; controller: EditorController }) {
   const s = useStore(controller.store);
   // Recomputed on every render; `revision` in the store state re-renders us after each edit.
-  const connectorType = toolbarConnectorType(engine.getCells(), s.selectedIds, s.connectorType);
+  const cells = engine.getCells();
+  const connectorType = toolbarConnectorType(cells, s.selectedIds, s.connectorType);
+  const selected = new Set(s.selectedIds);
+  const vertexCount = cells.filter((c) => c.kind === 'vertex' && selected.has(c.id)).length;
   return (
     <header className="border-b border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
       <div className="flex flex-wrap items-center gap-1 px-2 py-1">
@@ -77,6 +80,41 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
         <Button onClick={() => engine.ungroupSelection()} disabled={!engine.canUngroupSelection()} title="Ungroup (Ctrl+Shift+G)">
           Ungroup
         </Button>
+        <select
+          aria-label="Align"
+          title="Align the selected shapes (select two or more)"
+          value=""
+          disabled={vertexCount < 2}
+          onChange={(e) => e.target.value && engine.alignSelection(e.target.value as AlignMode)}
+          className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm disabled:opacity-40 dark:border-slate-600"
+        >
+          <option value="">Align…</option>
+          <option value="left">Left</option>
+          <option value="centerH">Centre horizontally</option>
+          <option value="right">Right</option>
+          <option value="top">Top</option>
+          <option value="middle">Middle</option>
+          <option value="bottom">Bottom</option>
+        </select>
+        <Button onClick={() => engine.distributeSelection('h')} disabled={vertexCount < 3} title="Space evenly, left to right (select three or more)">
+          Space H
+        </Button>
+        <Button onClick={() => engine.distributeSelection('v')} disabled={vertexCount < 3} title="Space evenly, top to bottom (select three or more)">
+          Space V
+        </Button>
+        <select
+          aria-label="Arrange"
+          title="Auto-arrange the selected shapes, or the whole diagram when nothing is selected"
+          value=""
+          onChange={(e) => e.target.value && void controller.arrange(e.target.value as ArrangeDirection)}
+          className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm dark:border-slate-600"
+        >
+          <option value="">Arrange…</option>
+          <option value="DOWN">Top to bottom</option>
+          <option value="RIGHT">Left to right</option>
+          <option value="UP">Bottom to top</option>
+          <option value="LEFT">Right to left</option>
+        </select>
         <Sep />
         <Button onClick={() => controller.setTool('select')} active={s.tool === 'select'}>
           Select

@@ -9,6 +9,10 @@ export type EdgePreset = 'orthogonal' | 'straight' | 'curved' | 'avoid';
 /** Cable medium, kept apart from the routing preset: it sets the line look and the `connector_type` attribute. */
 export type ConnectorType = 'fibre' | 'copper' | 'wan';
 export type Tool = 'select' | 'connect';
+export type { AlignMode, DistributeAxis } from './align';
+export type { ArrangeDirection, ArrangeOptions } from './arrange';
+import type { AlignMode, DistributeAxis } from './align';
+import type { ArrangeDirection, ArrangeOptions } from './arrange';
 export type Theme = 'light' | 'dark';
 
 export interface Point {
@@ -77,16 +81,16 @@ export interface DiagramEngine {
    * (nothing created) when no layer is both visible and unlocked, since the shape could not be selected.
    */
   addShape(kind: ShapeKind, at?: Point): string | null;
-  /** Deletes the selected cells and the edges attached to them. Returns how many cells were selected. */
-  deleteSelection(): number;
-  selectionIds(): string[];
-  /** Every vertex and edge, in document order. */
   /**
    * Adds an icon (a 60x60 `shape=image` vertex with the SVG embedded as draw.io's `data:image/svg+xml,<base64>`, label below,
    * `role` attribute prefilled when the icon has one). Same placement, layer and null rules as addShape. The icon is passed
    * in (not looked up by id) so the artwork can stay in its lazy chunk.
    */
   addIcon(icon: IconDef, at?: Point): string | null;
+  /** Deletes the selected cells and the edges attached to them. Returns how many cells were selected. */
+  deleteSelection(): number;
+  selectionIds(): string[];
+  /** Every vertex and edge, in document order. */
   getCells(): CellInfo[];
   /** Sets or removes custom attributes. All changes are one undo step and report one `change`. */
   updateAttributes(changes: AttributeChange[]): void;
@@ -106,6 +110,22 @@ export interface DiagramEngine {
   ungroupSelection(): string[];
   /** True when ungroupSelection would do something: the selection holds a vertex with children or a child of a `group`. */
   canUngroupSelection(): boolean;
+
+  /**
+   * Aligns the selected vertices (two or more; a child of a selected group moves with it) to the selection's edge or centre line.
+   * Works in absolute coordinates, so members of different groups line up. One undo step. Returns how many moved.
+   */
+  alignSelection(mode: AlignMode): number;
+  /** Spaces three or more selected vertices evenly between the two outermost, which stay put. One undo step. Returns how many moved. */
+  distributeSelection(axis: DistributeAxis): number;
+  /**
+   * Layered auto-layout (ELK) of the selected vertices, or of every visible vertex on unlocked layers when nothing is
+   * selected. Groups are laid out as one block and their children move with them. The block keeps its top-left corner.
+   * Positions change in one undo step. Edges whose ends moved by different amounts lose their hand-placed waypoints and
+   * pin (they re-route; avoid edges through the router as after any move); edges between untouched ends keep both.
+   * Resolves to how many cells were positioned (0 for an empty diagram).
+   */
+  arrange(direction: ArrangeDirection, options?: ArrangeOptions): Promise<number>;
 
   /** The layers, bottom to top. */
   listLayers(): LayerInfo[];
