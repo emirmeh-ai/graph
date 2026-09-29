@@ -52,3 +52,25 @@ app/src/engine/avoid/
 3. `AvoidRouter.ts` wired into `MaxGraphEngine`.
 4. Manual click-through in the running app (drag a shape across an avoid-routed edge, watch it re-route).
 5. Add `libavoid-js` to `app/package.json` (currently spikes-only).
+
+## Implementation notes
+
+Status: implemented on branch `feature/libavoid-routing`. Routes update on drop; live preview while dragging is NOT working yet (see Known gap). Deviations from the design above:
+
+- **Edge marker**: avoid-routed edges are marked with a `libavoid=1` style entry; the engine detects them by that marker rather than by preset alone.
+- **Coordinates**: the engine sends the worker a snapshot of shapes in absolute coordinates on each request, not incremental diffs.
+- **Containers**: container vertices are excluded from the obstacle set (they would otherwise enclose and block their children).
+- **Endpoints**: libavoid returns full polylines including endpoints; only the interior bend points are stored (`slice(1,-1)`), since maxGraph draws the terminals itself.
+- **Undo**: route writes happen outside the undo history (a route is derived data, not a user edit), tracked in `routedEdges`; `clearOrphanedRoutes` clears stale route points when an undo leaves an edge without a valid route.
+- **Dedupe**: `lastRequestKey` skips requests identical to the previous one; it is reset whenever routes are invalidated.
+- **Worker lifecycle**: the worker is respawned after a crash; after repeated failures the router sets `gaveUp` (sticky) and edges keep their last points.
+- **Protocol**: the worker response carries an `error?: true` field so failures are distinguishable from empty routes.
+- **Drag hooks**: `SelectionHandler.start` and `SelectionHandler.reset` are wrapped to track drag begin/end for the tier logic.
+- **shapeBufferDistance = 10**: found necessary during the browser check; without it routes hugged shape borders.
+- **Pin placement**: connection pins sit at shape centres, so routes pass over the tops of shapes rather than attaching at the border.
+- **ConnType**: `A.ConnType` is missing from the `.d.ts` and was confirmed at runtime, as the spike suggested; no other empirical discovery was needed.
+- **Node detection**: the Node-vs-browser wasm load path is chosen via `process.versions` so the same core runs under Vitest and in the browser.
+
+### KNOWN GAP: no live preview during drag
+
+maxGraph's SelectionHandler moves a preview and does not change the model until mouse-up, so the mirror never sees intermediate positions. The cheap tier therefore never fires; routes update on drop only, at full quality. Follow-up: route from `CellState` (the live preview geometry) during the drag.
