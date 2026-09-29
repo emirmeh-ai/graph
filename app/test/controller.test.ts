@@ -54,6 +54,15 @@ describe('EditorController', () => {
     expect(state().hasPinnedSelection).toBe(true);
   });
 
+  it('setLineJumps forwards to the engine and tracks the toggle', () => {
+    const { state } = setup();
+    const spy = vi.spyOn(engine, 'setLineJumps');
+    expect(state().lineJumps).toBe(false);
+    controller.setLineJumps(true);
+    expect(spy).toHaveBeenCalledWith(true);
+    expect(state().lineJumps).toBe(true);
+  });
+
   it('save with no handle asks where to save, then saves in place afterwards', async () => {
     const { files, state } = setup();
     engine.addShape('rectangle');

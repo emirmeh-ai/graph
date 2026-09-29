@@ -11,6 +11,7 @@ export interface EditorState {
   tool: Tool;
   theme: Theme;
   edgePreset: EdgePreset;
+  lineJumps: boolean;
   canUndo: boolean;
   canRedo: boolean;
   selectionCount: number;
@@ -35,6 +36,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     tool: 'select',
     theme,
     edgePreset: 'orthogonal',
+    lineJumps: false,
     canUndo: false,
     canRedo: false,
     selectionCount: 0,
@@ -177,6 +179,11 @@ export class EditorController {
   setEdgePreset(edgePreset: EdgePreset): void {
     this.engine.setEdgePreset(edgePreset);
     this.set({ edgePreset });
+  }
+
+  setLineJumps(lineJumps: boolean): void {
+    this.engine.setLineJumps(lineJumps);
+    this.set({ lineJumps });
   }
 
   /** Un-pins the selected edges so they are auto-routed again. Returns how many were un-pinned. */

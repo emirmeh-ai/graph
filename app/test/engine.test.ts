@@ -387,3 +387,60 @@ describe('MaxGraphEngine (headless)', () => {
     });
   });
 });
+
+describe('line hops', () => {
+  const style = (id: string) => cells(engine).get(id)!.style;
+
+  it('setLineJumps turns jumpStyle on and off for the selected edge as one undo step', () => {
+    engine = new MaxGraphEngine();
+    engine.load(TWO_SHAPES_AND_EDGE);
+    engine.select(['e']);
+    engine.setLineJumps(true);
+    expect(style('e')).toMatchObject({ jumpStyle: 'arc', jumpSize: '6' });
+    engine.setLineJumps(false);
+    expect(style('e').jumpStyle).toBeUndefined();
+    expect(style('e').jumpSize).toBeUndefined();
+    engine.undo();
+    expect(style('e').jumpStyle).toBe('arc');
+    engine.undo();
+    expect(style('e').jumpStyle).toBeUndefined();
+    expect(style('e').edgeStyle).toBe('orthogonalEdgeStyle'); // untouched
+  });
+
+  it('edges created afterwards inherit the setting', () => {
+    engine = new MaxGraphEngine({ container: document.createElement('div') });
+    engine.load(TWO_SHAPES_AND_EDGE);
+    engine.setLineJumps(true);
+    const graph = (engine as unknown as { graph: import('@maxgraph/core').Graph }).graph;
+    const connections = graph.getPlugin<import('@maxgraph/core').ConnectionHandler>('ConnectionHandler')!;
+    const model = graph.getDataModel();
+    const edge = connections.insertEdge(graph.getDefaultParent(), 'n1', '', model.getCell('a')!, model.getCell('b')!, '');
+    expect(edge.getStyle()).toMatchObject({ jumpStyle: 'arc', jumpSize: 6 });
+    engine.setLineJumps(false);
+    const edge2 = connections.insertEdge(graph.getDefaultParent(), 'n2', '', model.getCell('a')!, model.getCell('b')!, '');
+    expect(edge2.getStyle()).not.toHaveProperty('jumpStyle');
+  });
+
+  it('setEdgePreset keeps the jump keys', () => {
+    engine = new MaxGraphEngine();
+    engine.load(TWO_SHAPES_AND_EDGE);
+    engine.select(['e']);
+    engine.setLineJumps(true);
+    engine.setEdgePreset('straight');
+    expect(style('e')).toMatchObject({ jumpStyle: 'arc', jumpSize: '6' });
+    expect(style('e').edgeStyle).toBeUndefined();
+  });
+
+  it('survives a serialize and reload as native draw.io keys', () => {
+    engine = new MaxGraphEngine();
+    engine.load(TWO_SHAPES_AND_EDGE);
+    engine.select(['e']);
+    engine.setLineJumps(true);
+    const xml = engine.serialize();
+    expect(xml).toMatch(/jumpStyle=arc/);
+    expect(xml).toMatch(/jumpSize=6/);
+    engine.load(xml);
+    expect(style('e')).toMatchObject({ jumpStyle: 'arc', jumpSize: '6' });
+    expect(engine.serialize()).toBe(xml);
+  });
+});

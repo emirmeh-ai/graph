@@ -90,6 +90,13 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           <option value="avoid">Avoid obstacles</option>
         </select>
         <Button
+          onClick={() => controller.setLineJumps(!s.lineJumps)}
+          active={s.lineJumps}
+          title="Hop over crossing edges (selected and new edges)"
+        >
+          Line hops
+        </Button>
+        <Button
           onClick={() => controller.unpinSelection()}
           disabled={!s.hasPinnedSelection}
           title="Unpin waypoints and re-route the selected edge"
