@@ -87,6 +87,7 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           <option value="orthogonal">Orthogonal</option>
           <option value="straight">Straight</option>
           <option value="curved">Curved</option>
+          <option value="avoid">Avoid obstacles</option>
         </select>
         <Sep />
         {SHAPES.map(({ kind, label }) => (
