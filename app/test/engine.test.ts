@@ -414,10 +414,10 @@ describe('line hops', () => {
     const graph = (engine as unknown as { graph: import('@maxgraph/core').Graph }).graph;
     const connections = graph.getPlugin<import('@maxgraph/core').ConnectionHandler>('ConnectionHandler')!;
     const model = graph.getDataModel();
-    const edge = connections.insertEdge(graph.getDefaultParent(), 'n1', '', model.getCell('a')!, model.getCell('b')!, '');
+    const edge = connections.insertEdge(graph.getDefaultParent(), 'n1', '', model.getCell('a')!, model.getCell('b')!, {});
     expect(edge.getStyle()).toMatchObject({ jumpStyle: 'arc', jumpSize: 6 });
     engine.setLineJumps(false);
-    const edge2 = connections.insertEdge(graph.getDefaultParent(), 'n2', '', model.getCell('a')!, model.getCell('b')!, '');
+    const edge2 = connections.insertEdge(graph.getDefaultParent(), 'n2', '', model.getCell('a')!, model.getCell('b')!, {});
     expect(edge2.getStyle()).not.toHaveProperty('jumpStyle');
   });
 
