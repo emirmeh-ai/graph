@@ -107,6 +107,42 @@ export interface MaxGraphEngineOptions {
   layoutEngine?: LayoutEngine;
 }
 
+/**
+ * maxGraph parses a style token with `split('=')` and keeps only the second part, so a value that contains '='
+ * (the base64 padding of `image=data:image/svg+xml,...==`) loses everything after it. Hide every '=' after the first
+ * in a token behind a private-use character for the import, then put them back on the imported cells.
+ */
+const EQ_MASK = String.fromCharCode(0xe000);
+export function protectStyleEquals(xml: string): string {
+  if (!/style="[^"]*=[^";]*=/.test(xml)) return xml;
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  if (doc.getElementsByTagName('parsererror')[0]) return xml;
+  for (const el of Array.from(doc.getElementsByTagName('*'))) {
+    const style = el.getAttribute('style');
+    if (!style || !style.includes('=')) continue;
+    el.setAttribute(
+      'style',
+      style
+        .split(';')
+        .map((t) => {
+          const i = t.indexOf('=');
+          return i < 0 ? t : t.slice(0, i + 1) + t.slice(i + 1).split('=').join(EQ_MASK);
+        })
+        .join(';'),
+    );
+  }
+  return new XMLSerializer().serializeToString(doc);
+}
+function restoreStyleEquals(cells: Record<string, Cell> | null | undefined): void {
+  for (const cell of Object.values(cells ?? {})) {
+    const style = cell.getStyle() as Record<string, unknown> | null;
+    if (!style) continue;
+    for (const [k, v] of Object.entries(style)) {
+      if (typeof v === 'string' && v.includes(EQ_MASK)) style[k] = v.split(EQ_MASK).join('=');
+    }
+  }
+}
+
 export class MaxGraphEngine implements DiagramEngine {
   private readonly graph: Graph;
   private readonly container?: HTMLElement;
@@ -382,7 +418,8 @@ export class MaxGraphEngine implements DiagramEngine {
     this.loading = true;
     try {
       this.graph.clearSelection();
-      new ModelXmlSerializer(this.graph.getDataModel()).import(modelXml);
+      new ModelXmlSerializer(this.graph.getDataModel()).import(protectStyleEquals(modelXml));
+      restoreStyleEquals(this.graph.getDataModel().cells);
     } finally {
       this.loading = false;
     }

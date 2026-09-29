@@ -13,18 +13,6 @@ import { openDocument, saveDocument } from '../src/io/document';
 const real = join(import.meta.dirname, '..', '..', 'spikes', 'fixtures', 'real');
 const names = readdirSync(real).filter((f) => f.endsWith('.drawio'));
 
-/**
- * KNOWN BUG (reported, not yet fixed): maxGraph's style parser splits `key=value` at every `=`, so the trailing
- * base64 padding of an `image=data:image/svg+xml,...==` style is dropped on open. The image still decodes
- * (padding is optional for browsers), but it is a byte-level loss. Only that difference is tolerated here; the
- * strict `it.fails` test below flips red when the bug is fixed, as a reminder to remove the tolerance.
- */
-const isPaddingOnly = (d: { kind: string; detail: string }) => {
-  const m = /^image: "(.*)" -> "(.*)"$/.exec(d.detail);
-  return d.kind === 'style' && !!m && m[1].replace(/=+$/, '') === m[2];
-};
-const ignoringPadding = (diff: ReturnType<typeof semanticDiff>) => diff.filter((d) => !isPaddingOnly(d));
-
 let engine: MaxGraphEngine;
 afterEach(() => engine?.destroy());
 
@@ -47,16 +35,10 @@ describe('real fixtures', () => {
       expect(semanticDiff(src, resaved)).toEqual([]);
     });
     it(`${name}: our open/save preserves the original`, async () => {
-      expect(ignoringPadding(semanticDiff(src, await roundTrip(src)))).toEqual([]);
+      expect(semanticDiff(src, await roundTrip(src))).toEqual([]);
     });
     it(`${name}: our open/save preserves draw.io's copy`, async () => {
-      expect(ignoringPadding(semanticDiff(resaved, await roundTrip(resaved)))).toEqual([]);
+      expect(semanticDiff(resaved, await roundTrip(resaved))).toEqual([]);
     });
   }
-
-  // Remove `.fails` (and the tolerance above) once the padding loss is fixed.
-  it.fails('KNOWN BUG: base64 padding in image styles survives open/save (network-dogfood)', async () => {
-    const src = readFileSync(join(real, 'network-dogfood.drawio'), 'utf8');
-    expect(semanticDiff(src, await roundTrip(src))).toEqual([]);
-  });
 });
