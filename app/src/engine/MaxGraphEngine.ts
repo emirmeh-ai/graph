@@ -5,9 +5,12 @@ import {
   ImageExport,
   ModelXmlSerializer,
   RubberBandHandler,
+  SelectionHandler,
   SvgCanvas2D,
   UndoManager,
   getDefaultPlugins,
+  Point as MxPoint,
+  type Cell,
   type CellStyle,
   type FitPlugin,
 } from '@maxgraph/core';
@@ -26,7 +29,30 @@ import type {
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
 import { attrsOf, labelOf, withAttributes, withLabel } from './cellValue';
-import { EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES } from './presets';
+import { EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY } from './presets';
+import { AvoidRouter } from './avoid/AvoidRouter';
+import type { EdgeInput, ShapeInput, Tier } from './avoid/core';
+import type { RouteRequest, RouteResponse } from './avoid/protocol';
+
+/** What the engine needs from a routing worker; a real Worker satisfies it, tests pass a fake. */
+export interface AvoidWorker {
+  postMessage(req: RouteRequest): void;
+  onmessage: ((e: MessageEvent<RouteResponse>) => void) | null;
+  terminate?(): void;
+}
+
+/** Gives up respawning a crashing worker after this many consecutive fatal errors. */
+const MAX_RESPAWNS = 3;
+
+function createBrowserWorker(): AvoidWorker | undefined {
+  if (typeof Worker === 'undefined') return undefined; // vitest/jsdom, very old browsers
+  // Kept inline in this exact form so the bundler recognises and bundles the worker.
+  return new Worker(new URL('./avoid/router.worker.ts', import.meta.url), { type: 'module' }) as unknown as AvoidWorker;
+}
+
+function isAvoidStyle(style: Record<string, unknown> | undefined | null): boolean {
+  return String(style?.[AVOID_STYLE_KEY]) === '1';
+}
 
 const GRID = 10;
 
@@ -48,6 +74,8 @@ const PALETTE: Record<Theme, { background: string; fill: string; stroke: string;
 export interface MaxGraphEngineOptions {
   /** Without a container the engine runs headless: model, selection and undo work, nothing renders. */
   container?: HTMLElement;
+  /** Test seam: builds the routing worker. Called lazily, only once an avoid-preset edge exists, and again after a fatal worker error. */
+  createAvoidWorker?: () => AvoidWorker | undefined;
 }
 
 export class MaxGraphEngine implements DiagramEngine {
@@ -60,8 +88,23 @@ export class MaxGraphEngine implements DiagramEngine {
   private loading = false;
   private added = 0;
 
-  constructor({ container }: MaxGraphEngineOptions = {}) {
+  private readonly createAvoidWorker: () => AvoidWorker | undefined;
+  private avoidWorker?: AvoidWorker;
+  private avoidRouter?: AvoidRouter;
+  /** True while applying routes: the router's own writes must not trigger another route request, nor enter undo history. */
+  private routing = false;
+  /** True between the selection handler's start() and reset(), i.e. while a drag gesture is in progress. */
+  private dragging = false;
+  private routePending = false;
+  private lastRequestKey?: string;
+  private lastRequestTier?: Tier;
+  private respawns = 0;
+  private warnedNoWorker = false;
+  private destroyed = false;
+
+  constructor({ container, createAvoidWorker }: MaxGraphEngineOptions = {}) {
     this.container = container;
+    this.createAvoidWorker = createAvoidWorker ?? createBrowserWorker;
     this.graph = new Graph(container, undefined, container ? [...getDefaultPlugins(), RubberBandHandler] : []);
     const graph = this.graph;
 
@@ -92,9 +135,32 @@ export class MaxGraphEngine implements DiagramEngine {
       }
     }
 
+    // Model edits during a gesture are routed with the cheap tier; the reset() that ends the gesture
+    // clears the flag before the (microtask-coalesced) request is built, so a drop routes once, at full quality.
+    // Note: maxGraph only previews a drag in the view (no live preview by default), so the model normally
+    // changes once, at the drop; the cheap tier applies if a live-preview gesture ever writes mid-drag.
+    const selection = graph.getPlugin<SelectionHandler>('SelectionHandler');
+    if (selection) {
+      const start = selection.start.bind(selection);
+      const reset = selection.reset.bind(selection);
+      selection.start = (...args) => {
+        this.dragging = true;
+        start(...args);
+      };
+      selection.reset = () => {
+        const was = this.dragging;
+        this.dragging = false;
+        reset();
+        // A cheap-tier request went out mid-drag: follow it with a full-quality one.
+        if (was && this.avoidRouter && this.lastRequestTier === 'cheap') this.scheduleRoute();
+      };
+    }
+
     const model = graph.getDataModel();
     const record = (_: unknown, evt: { getProperty(name: string): unknown }) => {
-      if (!this.loading) this.undoManager.undoableEditHappened(evt.getProperty('edit') as never);
+      // Route writes are derived data: keeping them out of history means undo needs no extra step to
+      // "undo a route", and the change an undo causes simply re-routes.
+      if (!this.loading && !this.routing) this.undoManager.undoableEditHappened(evt.getProperty('edit') as never);
     };
     model.addListener(InternalEvent.UNDO, record);
     graph.getView().addListener(InternalEvent.UNDO, record);
@@ -102,7 +168,9 @@ export class MaxGraphEngine implements DiagramEngine {
     this.undoManager.addListener(InternalEvent.REDO, () => this.emitHistory());
     this.undoManager.addListener(InternalEvent.ADD, () => this.emitHistory());
     model.addListener(InternalEvent.CHANGE, () => {
-      if (!this.loading) this.emit({ type: 'change' });
+      if (this.loading) return;
+      this.emit({ type: 'change' });
+      if (!this.routing) this.scheduleRoute();
     });
     graph.getSelectionModel().addListener(InternalEvent.CHANGE, () =>
       this.emit({ type: 'selection', ids: this.selectionIds() }),
@@ -123,6 +191,7 @@ export class MaxGraphEngine implements DiagramEngine {
     this.emitHistory();
     this.emit({ type: 'selection', ids: [] });
     this.emit({ type: 'load' });
+    this.scheduleRoute();
   }
 
   serialize(): string {
@@ -263,9 +332,18 @@ export class MaxGraphEngine implements DiagramEngine {
     model.beginUpdate();
     try {
       for (const edge of edges) {
-        const style: Record<string, unknown> = { ...(edge.getStyle() as Record<string, unknown>) };
+        const old = edge.getStyle() as Record<string, unknown>;
+        const style: Record<string, unknown> = { ...old };
         for (const key of EDGE_PRESET_KEYS) delete style[key];
         model.setStyle(edge, { ...style, ...EDGE_PRESETS[preset] } as CellStyle);
+        if (preset !== 'avoid' && isAvoidStyle(old)) {
+          // Leaving avoid: the libavoid polyline would otherwise linger as stale manual waypoints.
+          const geo = edge.getGeometry()?.clone();
+          if (geo && geo.points?.length) {
+            geo.points = [];
+            model.setGeometry(edge, geo);
+          }
+        }
       }
     } finally {
       model.endUpdate();
@@ -283,8 +361,154 @@ export class MaxGraphEngine implements DiagramEngine {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.listeners.clear();
+    this.avoidWorker?.terminate?.();
+    this.avoidWorker = undefined;
+    this.avoidRouter = undefined;
     this.graph.destroy();
+  }
+
+  /** Coalesces every change in the current synchronous run (a transaction, a drop plus its reset) into one request. */
+  private scheduleRoute(): void {
+    if (this.routePending) return;
+    this.routePending = true;
+    queueMicrotask(() => {
+      this.routePending = false;
+      this.requestRoutes();
+    });
+  }
+
+  private requestRoutes(): void {
+    if (this.loading || this.destroyed) return;
+    const snap = this.snapshotForRouter();
+    if (!snap.edges.length) return;
+    const tier: Tier = this.dragging ? 'cheap' : 'full';
+    const key = tier + JSON.stringify(snap);
+    if (key === this.lastRequestKey) return;
+    const router = this.ensureAvoidRouter();
+    if (!router) return;
+    this.lastRequestKey = key;
+    this.lastRequestTier = tier;
+    router.request({ ...snap, tier });
+  }
+
+  private ensureAvoidRouter(): AvoidRouter | undefined {
+    if (this.avoidRouter) return this.avoidRouter;
+    const worker = this.createAvoidWorker();
+    if (!worker) {
+      if (!this.warnedNoWorker) console.warn('Web Workers are unavailable; avoid-preset edges will not be auto-routed.');
+      this.warnedNoWorker = true;
+      return undefined;
+    }
+    this.avoidWorker = worker;
+    this.avoidRouter = new AvoidRouter(
+      worker,
+      (res) => {
+        this.respawns = 0;
+        this.applyRoutes(res);
+      },
+      () => this.respawnAvoidRouter(),
+    );
+    return this.avoidRouter;
+  }
+
+  /** A wasm abort leaves the worker unusable: replace it and re-request from the current model. */
+  private respawnAvoidRouter(): void {
+    this.avoidWorker?.terminate?.();
+    this.avoidWorker = undefined;
+    this.avoidRouter = undefined;
+    this.lastRequestKey = undefined;
+    if (++this.respawns > MAX_RESPAWNS) {
+      console.warn('Avoid router keeps failing; giving up on auto-routing until the next reload.');
+      return;
+    }
+    // Re-request now (fresh Worker + AvoidRouter, current snapshot) rather than waiting for the next edit.
+    this.requestRoutes();
+  }
+
+  /**
+   * One walk over one model state, so shapes and edges are consistent with each other (AvoidCore's contract).
+   * Every leaf vertex is an obstacle at its absolute position (parent geometry offsets summed). Vertices that
+   * contain other vertices (groups/containers) are left out: as obstacles they would wall in their own
+   * children, so an edge to a container is treated as dangling. Rotation is ignored.
+   */
+  private snapshotForRouter(): { shapes: ShapeInput[]; edges: EdgeInput[] } {
+    const shapes: ShapeInput[] = [];
+    const edges: EdgeInput[] = [];
+    const walk = (parent: Cell, ox: number, oy: number) => {
+      for (const cell of parent.getChildren()) {
+        const geo = cell.getGeometry();
+        if (cell.isVertex() && geo) {
+          const x = ox + geo.x;
+          const y = oy + geo.y;
+          if (!cell.getChildren().some((c) => c.isVertex())) {
+            shapes.push({ id: cell.getId() as string, x, y, w: geo.width, h: geo.height });
+          }
+          walk(cell, x, y);
+        } else if (cell.isEdge()) {
+          const from = cell.source?.getId();
+          const to = cell.target?.getId();
+          if (from && to && isAvoidStyle(cell.getStyle() as Record<string, unknown>)) {
+            edges.push({ id: cell.getId() as string, from, to });
+          }
+        } else walk(cell, ox, oy);
+      }
+    };
+    walk(this.graph.getDataModel().getRoot()!, 0, 0);
+    return { shapes, edges };
+  }
+
+  /** Absolute origin of a cell's parent, the frame that an edge's geometry.points are relative to. */
+  private originOf(cell: Cell): { x: number; y: number } {
+    let x = 0;
+    let y = 0;
+    for (let p = cell.getParent(); p; p = p.getParent()) {
+      const g = p.getGeometry();
+      if (p.isVertex() && g) {
+        x += g.x;
+        y += g.y;
+      }
+    }
+    return { x, y };
+  }
+
+  private applyRoutes(res: RouteResponse): void {
+    if (res.error) return;
+    const model = this.graph.getDataModel();
+    const writes: [Cell, MxPoint[]][] = [];
+    for (const { edgeId, points } of res.routes) {
+      const cell = model.getCell(edgeId);
+      // Ignore routes for edges that were deleted or switched to another preset while the worker was busy.
+      if (!cell || !cell.isEdge() || !isAvoidStyle(cell.getStyle() as Record<string, unknown>)) continue;
+      const geo = cell.getGeometry();
+      if (!geo) continue;
+      const o = this.originOf(cell);
+      // libavoid's route runs pin to pin, i.e. shape centre to shape centre. Those first and last points are
+      // the edge's terminals, which maxGraph places itself (clipped to the shape perimeter, aimed at the
+      // neighbouring waypoint); keeping them would draw a bend inside each shape. Pins sit at the centre, so
+      // the first/last segments are axis-aligned through it and the clipped result stays orthogonal.
+      const inner = points.slice(1, -1).map((p) => new MxPoint(p.x - o.x, p.y - o.y));
+      const cur = geo.points ?? [];
+      if (cur.length === inner.length && cur.every((p, i) => p.x === inner[i].x && p.y === inner[i].y)) continue;
+      writes.push([cell, inner]);
+    }
+    if (!writes.length) return;
+    this.routing = true;
+    try {
+      model.beginUpdate();
+      try {
+        for (const [cell, inner] of writes) {
+          const geo = cell.getGeometry()!.clone();
+          geo.points = inner;
+          model.setGeometry(cell, geo);
+        }
+      } finally {
+        model.endUpdate();
+      }
+    } finally {
+      this.routing = false;
+    }
   }
 
   private emit(event: EngineEvent) {

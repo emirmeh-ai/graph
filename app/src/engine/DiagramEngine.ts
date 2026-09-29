@@ -4,7 +4,7 @@
  */
 
 export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'diamond';
-export type EdgePreset = 'orthogonal' | 'straight' | 'curved';
+export type EdgePreset = 'orthogonal' | 'straight' | 'curved' | 'avoid';
 export type Tool = 'select' | 'connect';
 export type Theme = 'light' | 'dark';
 

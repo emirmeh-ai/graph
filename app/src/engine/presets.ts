@@ -21,13 +21,19 @@ export const SHAPE_SIZES: Record<ShapeKind, { width: number; height: number }> =
   diamond: { width: 100, height: 100 },
 };
 
+/** Style key marking an edge as routed by libavoid. */
+export const AVOID_STYLE_KEY = 'libavoid';
+
 const EDGE_BASE: StyleMap = { html: 1, jettySize: 'auto', orthogonalLoop: 1 };
 
 export const EDGE_PRESETS: Record<EdgePreset, StyleMap> = {
   orthogonal: { ...EDGE_BASE, edgeStyle: 'orthogonalEdgeStyle', rounded: 0 },
   straight: { ...EDGE_BASE, rounded: 0 },
   curved: { ...EDGE_BASE, curved: 1 },
+  // No edgeStyle: maxGraph just draws a polyline through geometry.points, which libavoid writes.
+  // `libavoid` is a marker key (draw.io ignores unknown keys) so avoid edges are recognisable after a reload.
+  avoid: { ...EDGE_BASE, rounded: 0, [AVOID_STYLE_KEY]: 1 },
 };
 
 /** Keys owned by a preset; cleared from an edge before another preset is applied. */
-export const EDGE_PRESET_KEYS = ['edgeStyle', 'rounded', 'curved', 'elbow', 'orthogonalLoop', 'jettySize'] as const;
+export const EDGE_PRESET_KEYS = ['edgeStyle', 'rounded', 'curved', 'elbow', 'orthogonalLoop', 'jettySize', AVOID_STYLE_KEY] as const;
