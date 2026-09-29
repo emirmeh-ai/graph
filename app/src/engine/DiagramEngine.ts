@@ -5,6 +5,8 @@
 
 export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'diamond';
 export type EdgePreset = 'orthogonal' | 'straight' | 'curved' | 'avoid';
+/** Cable medium, kept apart from the routing preset: it sets the line look and the `connector_type` attribute. */
+export type ConnectorType = 'fibre' | 'copper' | 'wan';
 export type Tool = 'select' | 'connect';
 export type Theme = 'light' | 'dark';
 
@@ -60,6 +62,8 @@ export interface DiagramEngine {
   getCells(): CellInfo[];
   /** Sets or removes custom attributes. All changes are one undo step and report one `change`. */
   updateAttributes(changes: AttributeChange[]): void;
+  /** Sets a cell's label text (one undo step); attributes are kept. */
+  setLabel(id: string, label: string): void;
   /** Replaces the selection with the cells that have these ids (unknown ids are ignored). */
   select(ids: string[]): void;
 
@@ -75,6 +79,8 @@ export interface DiagramEngine {
   setTheme(theme: Theme): void;
   /** Applies to the selected edges and becomes the style of edges created from now on. */
   setEdgePreset(preset: EdgePreset): void;
+  /** Applies a connector type (`null` clears it) to the selected edges and to edges created from now on. Style and attribute change in one undo step; routing keys are untouched. */
+  setConnectorType(type: ConnectorType | null): void;
   /** Line hops (draw.io jumpStyle=arc): applies to the selected edges and to edges created from now on. One undo step. */
   setLineJumps(on: boolean): void;
 

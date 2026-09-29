@@ -29,6 +29,7 @@ function expectedRows(xml: string): Omit<ScheduleRow, 'order' | 'issues'>[] {
       id: c.id,
       cableId: c.attrs.cable_id ?? '',
       linkType: c.attrs.link_type ?? '',
+      connectorType: c.attrs.connector_type ?? '',
       cable: c.attrs.cable ?? '',
       fromDevice: name(c.source),
       fromPort: c.attrs.port_a ?? '',

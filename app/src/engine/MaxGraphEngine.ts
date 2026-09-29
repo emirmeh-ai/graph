@@ -20,6 +20,7 @@ import { exportDrawioModel } from '@graph/drawio/export';
 import type {
   AttributeChange,
   CellInfo,
+  ConnectorType,
   DiagramEngine,
   EdgePreset,
   EngineEvent,
@@ -31,7 +32,7 @@ import type {
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
 import { attrsOf, labelOf, withAttributes, withLabel } from './cellValue';
-import { EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
+import { CONNECTOR_ATTR, CONNECTOR_STYLES, CONNECTOR_STYLE_KEYS, EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
 import { JumpConnectorShape, JUMP_STYLE_KEY, JUMP_SIZE_KEY, DEFAULT_JUMP_SIZE } from './JumpConnectorShape';
 import { AvoidEdgeHandler } from './avoid/AvoidEdgeHandler';
 import { AvoidRouter } from './avoid/AvoidRouter';
@@ -95,6 +96,7 @@ export class MaxGraphEngine implements DiagramEngine {
   private readonly undoManager = new UndoManager();
   private readonly listeners = new Set<(event: EngineEvent) => void>();
   private edgePreset: EdgePreset = 'orthogonal';
+  private connectorType: ConnectorType | null = null;
   private lineJumps = false;
   private hopRefreshPending = false;
   private theme: Theme = 'light';
@@ -167,7 +169,14 @@ export class MaxGraphEngine implements DiagramEngine {
         // The connect tool drags from anywhere on a shape, so the whole shape is the hotspot.
         connections.marker.hotspot = 1;
         connections.insertEdge = (parent, id, value, source, target) =>
-          graph.insertEdge({ parent, id: id || undefined, value, source, target, style: this.newEdgeStyle() });
+          graph.insertEdge({
+            parent,
+            id: id || undefined,
+            value: this.connectorType ? withAttributes(value, { [CONNECTOR_ATTR]: this.connectorType }) : value,
+            source,
+            target,
+            style: this.newEdgeStyle(),
+          });
       }
     }
 
@@ -394,6 +403,13 @@ export class MaxGraphEngine implements DiagramEngine {
     }
   }
 
+  setLabel(id: string, label: string): void {
+    const model = this.graph.getDataModel();
+    const cell = model.getCell(id);
+    if (!cell) throw new Error(`No cell with id "${id}"`);
+    model.setValue(cell, withLabel(cell.getValue(), label));
+  }
+
   select(ids: string[]): void {
     const model = this.graph.getDataModel();
     this.graph.setSelectionCells(ids.map((id) => model.getCell(id)).filter((c): c is NonNullable<typeof c> => !!c));
@@ -486,9 +502,31 @@ export class MaxGraphEngine implements DiagramEngine {
     }
   }
 
-  /** Style for a new edge: the current preset plus line hops when they are switched on. */
+  /** Style for a new edge: the current preset plus connector type and line hops when they are switched on. */
   private newEdgeStyle(): Record<string, string | number> {
-    return { ...EDGE_PRESETS[this.edgePreset], ...(this.lineJumps ? JUMP_STYLE : {}) };
+    return {
+      ...EDGE_PRESETS[this.edgePreset],
+      ...(this.connectorType ? CONNECTOR_STYLES[this.connectorType] : {}),
+      ...(this.lineJumps ? JUMP_STYLE : {}),
+    };
+  }
+
+  setConnectorType(type: ConnectorType | null): void {
+    this.connectorType = type;
+    const edges = this.graph.getSelectionCells().filter((c) => c.isEdge());
+    if (!edges.length) return;
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const edge of edges) {
+        const style: Record<string, unknown> = { ...(edge.getStyle() as Record<string, unknown>) };
+        for (const key of CONNECTOR_STYLE_KEYS) delete style[key];
+        model.setStyle(edge, { ...style, ...(type ? CONNECTOR_STYLES[type] : {}) } as CellStyle);
+      }
+      this.updateAttributes(edges.map((e) => ({ id: e.getId() as string, attrs: { [CONNECTOR_ATTR]: type } })));
+    } finally {
+      model.endUpdate();
+    }
   }
 
   setLineJumps(on: boolean): void {

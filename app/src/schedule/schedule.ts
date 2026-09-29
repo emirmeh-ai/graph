@@ -13,6 +13,7 @@ import { htmlToText } from '../engine/htmlText';
 export type EditableField =
   | 'cableId'
   | 'linkType'
+  | 'connectorType'
   | 'cable'
   | 'fromPort'
   | 'toPort'
@@ -25,6 +26,7 @@ export type EditableField =
 export const FIELD_ATTR: Record<EditableField, string> = {
   cableId: 'cable_id',
   linkType: 'link_type',
+  connectorType: 'connector_type',
   cable: 'cable',
   fromPort: 'port_a',
   toPort: 'port_b',
@@ -53,6 +55,8 @@ export interface Column {
 export const COLUMNS: Column[] = [
   { key: 'cableId', label: 'Cable ID', editable: true },
   { key: 'linkType', label: 'Link type', editable: true },
+  // Read-only here: the type also drives the edge's line style, so it is set from the properties panel or toolbar.
+  { key: 'connectorType', label: 'Connector', editable: false },
   { key: 'cable', label: 'Cable', editable: true },
   { key: 'fromDevice', label: 'From device', editable: false },
   { key: 'fromPort', label: 'From port', editable: true },
@@ -93,6 +97,7 @@ export function buildSchedule(cells: CellInfo[]): ScheduleRow[] {
         order,
         cableId: a[FIELD_ATTR.cableId] ?? '',
         linkType: a[FIELD_ATTR.linkType] ?? '',
+        connectorType: a[FIELD_ATTR.connectorType] ?? '',
         cable: a[FIELD_ATTR.cable] ?? '',
         fromDevice: deviceName(from, edge.source),
         fromPort: a[FIELD_ATTR.fromPort] ?? '',
