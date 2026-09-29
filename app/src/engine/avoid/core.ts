@@ -50,6 +50,7 @@ export class AvoidCore {
   private router!: Router;
   private shapes = new Map<string, { ref: ShapeRef; x: number; y: number; w: number; h: number }>();
   private conns = new Map<string, { ref: ConnRef; from: string; to: string }>();
+  private tier?: Tier;
 
   constructor() {
     // Detect Node by the presence of `process.versions.node`, not by `typeof window`: this
@@ -68,7 +69,11 @@ export class AvoidCore {
     });
   }
 
+  /** No-op when the tier is unchanged: libavoid re-routes every connector after any settings write, which would double
+   * the cost of each drag frame (measured: 1.3 s instead of 0.6 s for one moved shape among 1000). */
   setTier(tier: Tier): void {
+    if (tier === this.tier) return;
+    this.tier = tier;
     const cheap = tier === 'cheap';
     this.router.setRoutingParameter(this.A.RoutingParameter.crossingPenalty, cheap ? 0 : 50);
     this.router.setRoutingOption(this.A.RoutingOption.nudgeOrthogonalSegmentsConnectedToShapes, !cheap);

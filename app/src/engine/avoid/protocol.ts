@@ -5,6 +5,8 @@ export interface RouteRequest {
   shapes: ShapeInput[];
   edges: EdgeInput[];
   tier: Tier;
+  /** `local`: a drag-preview neighbourhood, routed by the worker's second router so the whole-diagram one keeps its state. */
+  scope?: 'local';
 }
 
 export interface RouteResponse {
