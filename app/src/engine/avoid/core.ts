@@ -63,6 +63,7 @@ export class AvoidCore {
       this.router = new this.A.Router(this.A.RouterFlag.OrthogonalRouting.value);
       this.router.setRoutingParameter(this.A.RoutingParameter.segmentPenalty, 10);
       this.router.setRoutingParameter(this.A.RoutingParameter.idealNudgingDistance, 8);
+      this.router.setRoutingParameter(this.A.RoutingParameter.shapeBufferDistance, 10);
       this.setTier('full');
     });
   }

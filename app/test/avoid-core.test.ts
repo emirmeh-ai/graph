@@ -87,6 +87,21 @@ describe('AvoidCore edge sync and routing', () => {
     expect(leavesTheBand).toBe(true);
   });
 
+  it('keeps clear of shape boundaries instead of grazing them (shapeBufferDistance)', async () => {
+    core = new AvoidCore();
+    await core.ready;
+    core.syncShapes([
+      { id: 'a', x: 0, y: 0, w: 40, h: 40 },
+      { id: 'obstacle', x: 100, y: 0, w: 40, h: 40 },
+      { id: 'b', x: 200, y: 0, w: 40, h: 40 },
+    ]);
+    core.syncEdges([{ id: 'e1', from: 'a', to: 'b' }]);
+    const [route] = core.route('full');
+    // Without a buffer the detour ran exactly along y=0, flush with the obstacle's top edge.
+    const detourY = Math.min(...route.points.map((p) => p.y));
+    expect(detourY).toBeLessThan(0);
+  });
+
   it('cheap tier still produces a route (just lower quality)', async () => {
     core = new AvoidCore();
     await core.ready;
