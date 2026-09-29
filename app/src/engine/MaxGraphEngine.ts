@@ -1,5 +1,7 @@
 import {
   ConnectionHandler,
+  ConnectorShape,
+  EdgeHandler,
   Graph,
   InternalEvent,
   ImageExport,
@@ -29,7 +31,9 @@ import type {
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
 import { attrsOf, labelOf, withAttributes, withLabel } from './cellValue';
-import { EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY } from './presets';
+import { EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
+import { JumpConnectorShape, JUMP_STYLE_KEY, JUMP_SIZE_KEY, DEFAULT_JUMP_SIZE } from './JumpConnectorShape';
+import { AvoidEdgeHandler } from './avoid/AvoidEdgeHandler';
 import { AvoidRouter } from './avoid/AvoidRouter';
 import type { EdgeInput, ShapeInput, Tier } from './avoid/core';
 import type { RouteRequest, RouteResponse } from './avoid/protocol';
@@ -50,8 +54,14 @@ function createBrowserWorker(): AvoidWorker | undefined {
   return new Worker(new URL('./avoid/router.worker.ts', import.meta.url), { type: 'module' }) as unknown as AvoidWorker;
 }
 
+const JUMP_STYLE = { [JUMP_STYLE_KEY]: 'arc', [JUMP_SIZE_KEY]: DEFAULT_JUMP_SIZE };
+
 function isAvoidStyle(style: Record<string, unknown> | undefined | null): boolean {
   return String(style?.[AVOID_STYLE_KEY]) === '1';
+}
+
+function isPinned(style: Record<string, unknown> | undefined | null): boolean {
+  return String(style?.[PIN_STYLE_KEY]) === '1';
 }
 
 const GRID = 10;
@@ -84,6 +94,8 @@ export class MaxGraphEngine implements DiagramEngine {
   private readonly undoManager = new UndoManager();
   private readonly listeners = new Set<(event: EngineEvent) => void>();
   private edgePreset: EdgePreset = 'orthogonal';
+  private lineJumps = false;
+  private hopRefreshPending = false;
   private theme: Theme = 'light';
   private loading = false;
   private added = 0;
@@ -135,8 +147,25 @@ export class MaxGraphEngine implements DiagramEngine {
         // The connect tool drags from anywhere on a shape, so the whole shape is the hotspot.
         connections.marker.hotspot = 1;
         connections.insertEdge = (parent, id, value, source, target) =>
-          graph.insertEdge({ parent, id: id || undefined, value, source, target, style: { ...EDGE_PRESETS[this.edgePreset] } });
+          graph.insertEdge({ parent, id: id || undefined, value, source, target, style: this.newEdgeStyle() });
       }
+    }
+
+    if (container) {
+      // Edges hop over the edges drawn before them when their style says jumpStyle; others draw as before.
+      graph.getCellRenderer().defaultEdgeShape = JumpConnectorShape;
+      // The default edge style names the registered 'connector' shape, which bypasses defaultEdgeShape.
+      const renderer = graph.getCellRenderer();
+      const shapeConstructor = renderer.getShapeConstructor.bind(renderer);
+      renderer.getShapeConstructor = (state) => {
+        const ctor = shapeConstructor(state);
+        return ctor === ConnectorShape ? JumpConnectorShape : ctor;
+      };
+      // Hand-editing an avoid edge's waypoints pins it (in the same undo step) so the router stops overwriting them.
+      graph.createEdgeHandlerInstance = (state) =>
+        isAvoidStyle(state.style as Record<string, unknown>)
+          ? new AvoidEdgeHandler(state, (edge) => this.pinEdge(edge))
+          : new EdgeHandler(state);
     }
 
     // Model edits during a gesture are routed with the cheap tier; the reset() that ends the gesture
@@ -157,6 +186,7 @@ export class MaxGraphEngine implements DiagramEngine {
         reset();
         // A cheap-tier request went out mid-drag: follow it with a full-quality one.
         if (was && this.avoidRouter && this.lastRequestTier === 'cheap') this.scheduleRoute();
+        if (was) this.scheduleHopRefresh();
       };
     }
 
@@ -174,6 +204,7 @@ export class MaxGraphEngine implements DiagramEngine {
     model.addListener(InternalEvent.CHANGE, () => {
       if (this.loading) return;
       this.emit({ type: 'change' });
+      this.scheduleHopRefresh();
       if (!this.routing) {
         this.clearOrphanedRoutes();
         this.scheduleRoute();
@@ -201,6 +232,7 @@ export class MaxGraphEngine implements DiagramEngine {
     this.gaveUp = false;
     this.routedEdges.clear();
     this.scheduleRoute();
+    this.scheduleHopRefresh();
   }
 
   serialize(): string {
@@ -363,6 +395,87 @@ export class MaxGraphEngine implements DiagramEngine {
     }
   }
 
+  /** Style for a new edge: the current preset plus line hops when they are switched on. */
+  private newEdgeStyle(): Record<string, string | number> {
+    return { ...EDGE_PRESETS[this.edgePreset], ...(this.lineJumps ? JUMP_STYLE : {}) };
+  }
+
+  setLineJumps(on: boolean): void {
+    this.lineJumps = on;
+    const edges = this.graph.getSelectionCells().filter((c) => c.isEdge());
+    if (!edges.length) return;
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const edge of edges) {
+        const style: Record<string, unknown> = { ...(edge.getStyle() as Record<string, unknown>) };
+        if (on) Object.assign(style, JUMP_STYLE);
+        else {
+          delete style[JUMP_STYLE_KEY];
+          delete style[JUMP_SIZE_KEY];
+        }
+        model.setStyle(edge, style as CellStyle);
+      }
+    } finally {
+      model.endUpdate();
+    }
+  }
+
+  /**
+   * A hop depends on other edges, so an edge whose own cell did not change can still need repainting.
+   * Coalesced per synchronous run; skipped mid-drag and done once on drop.
+   */
+  private scheduleHopRefresh(): void {
+    if (!this.container || this.hopRefreshPending || this.dragging) return;
+    this.hopRefreshPending = true;
+    queueMicrotask(() => {
+      this.hopRefreshPending = false;
+      if (this.destroyed || this.loading || this.dragging) return;
+      const view = this.graph.getView();
+      const renderer = this.graph.getCellRenderer();
+      for (const [cell, state] of view.states) {
+        if (cell.isEdge() && (state.style as Record<string, unknown>)[JUMP_STYLE_KEY]) renderer.redraw(state, true);
+      }
+    });
+  }
+
+  private pinEdge(edge: Cell): void {
+    const style = edge.getStyle() as Record<string, unknown>;
+    if (isPinned(style)) return;
+    this.routedEdges.delete(edge.getId() as string); // its points are the user's now, not ours to clear
+    this.graph.getDataModel().setStyle(edge, { ...style, [PIN_STYLE_KEY]: 1 } as CellStyle);
+  }
+
+  private pinnedSelection(): Cell[] {
+    return this.graph.getSelectionCells().filter((c) => c.isEdge() && isAvoidStyle(c.getStyle() as Record<string, unknown>) && isPinned(c.getStyle() as Record<string, unknown>));
+  }
+
+  hasPinnedSelection(): boolean {
+    return this.pinnedSelection().length > 0;
+  }
+
+  unpinSelection(): number {
+    const edges = this.pinnedSelection();
+    if (!edges.length) return 0;
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const edge of edges) {
+        const style: Record<string, unknown> = { ...(edge.getStyle() as Record<string, unknown>) };
+        delete style[PIN_STYLE_KEY];
+        model.setStyle(edge, style as CellStyle);
+        const geo = edge.getGeometry()?.clone();
+        if (geo) {
+          geo.points = [];
+          model.setGeometry(edge, geo);
+        }
+      }
+    } finally {
+      model.endUpdate();
+    }
+    return edges.length;
+  }
+
   zoomIn = () => void this.graph.zoomIn();
   zoomOut = () => void this.graph.zoomOut();
   zoomReset = () => void this.graph.zoomActual();
@@ -467,7 +580,8 @@ export class MaxGraphEngine implements DiagramEngine {
         } else if (cell.isEdge()) {
           const from = cell.source?.getId();
           const to = cell.target?.getId();
-          if (from && to && isAvoidStyle(cell.getStyle() as Record<string, unknown>)) {
+          const style = cell.getStyle() as Record<string, unknown>;
+          if (from && to && isAvoidStyle(style) && !isPinned(style)) {
             edges.push({ id: cell.getId() as string, from, to });
           }
         } else walk(cell, ox, oy);
@@ -528,6 +642,7 @@ export class MaxGraphEngine implements DiagramEngine {
       const cell = model.getCell(edgeId);
       // Ignore routes for edges that were deleted or switched to another preset while the worker was busy.
       if (!cell || !cell.isEdge() || !isAvoidStyle(cell.getStyle() as Record<string, unknown>)) continue;
+      if (isPinned(cell.getStyle() as Record<string, unknown>)) continue; // hand-placed waypoints win over a stale response
       const geo = cell.getGeometry();
       if (!geo) continue;
       const o = this.originOf(cell);

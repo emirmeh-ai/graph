@@ -24,6 +24,9 @@ export const SHAPE_SIZES: Record<ShapeKind, { width: number; height: number }> =
 /** Style key marking an edge as routed by libavoid. */
 export const AVOID_STYLE_KEY = 'libavoid';
 
+/** Style key marking an avoid edge whose waypoints the user set by hand; the router leaves it alone. */
+export const PIN_STYLE_KEY = 'libavoid_pinned';
+
 const EDGE_BASE: StyleMap = { html: 1, jettySize: 'auto', orthogonalLoop: 1 };
 
 export const EDGE_PRESETS: Record<EdgePreset, StyleMap> = {
@@ -36,4 +39,4 @@ export const EDGE_PRESETS: Record<EdgePreset, StyleMap> = {
 };
 
 /** Keys owned by a preset; cleared from an edge before another preset is applied. */
-export const EDGE_PRESET_KEYS = ['edgeStyle', 'rounded', 'curved', 'elbow', 'orthogonalLoop', 'jettySize', AVOID_STYLE_KEY] as const;
+export const EDGE_PRESET_KEYS = ['edgeStyle', 'rounded', 'curved', 'elbow', 'orthogonalLoop', 'jettySize', AVOID_STYLE_KEY, PIN_STYLE_KEY] as const;

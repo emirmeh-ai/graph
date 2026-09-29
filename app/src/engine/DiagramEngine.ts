@@ -75,6 +75,13 @@ export interface DiagramEngine {
   setTheme(theme: Theme): void;
   /** Applies to the selected edges and becomes the style of edges created from now on. */
   setEdgePreset(preset: EdgePreset): void;
+  /** Line hops (draw.io jumpStyle=arc): applies to the selected edges and to edges created from now on. One undo step. */
+  setLineJumps(on: boolean): void;
+
+  /** Un-pins the selected pinned avoid edges (drops their hand-placed waypoints) so they are auto-routed again. One undo step. Returns how many. */
+  unpinSelection(): number;
+  /** True when the selection contains a pinned avoid edge. */
+  hasPinnedSelection(): boolean;
 
   zoomIn(): void;
   zoomOut(): void;

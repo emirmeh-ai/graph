@@ -11,10 +11,13 @@ export interface EditorState {
   tool: Tool;
   theme: Theme;
   edgePreset: EdgePreset;
+  lineJumps: boolean;
   canUndo: boolean;
   canRedo: boolean;
   selectionCount: number;
   selectedIds: string[];
+  /** The selection contains an avoid edge whose waypoints were set by hand (see unpinSelection). */
+  hasPinnedSelection: boolean;
   /** Bumps on every edit and every load; views that read the diagram recompute when it changes. */
   revision: number;
   scheduleOpen: boolean;
@@ -33,10 +36,12 @@ export function createEditorStore(theme: Theme): EditorStore {
     tool: 'select',
     theme,
     edgePreset: 'orthogonal',
+    lineJumps: false,
     canUndo: false,
     canRedo: false,
     selectionCount: 0,
     selectedIds: [],
+    hasPinnedSelection: false,
     revision: 0,
     scheduleOpen: false,
     notice: null,
@@ -63,11 +68,11 @@ export class EditorController {
     engine.setTheme(store.getState().theme);
     this.unsubscribe = engine.subscribe((e) => {
       if (e.type === 'change') {
-        this.set({ dirty: true, revision: this.store.getState().revision + 1 });
+        this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection() });
         this.scheduleAutosave();
       } else if (e.type === 'load') this.set({ revision: this.store.getState().revision + 1 });
       else if (e.type === 'history') this.set({ canUndo: e.canUndo, canRedo: e.canRedo });
-      else this.set({ selectionCount: e.ids.length, selectedIds: e.ids });
+      else this.set({ selectionCount: e.ids.length, selectedIds: e.ids, hasPinnedSelection: engine.hasPinnedSelection() });
     });
   }
 
@@ -174,6 +179,16 @@ export class EditorController {
   setEdgePreset(edgePreset: EdgePreset): void {
     this.engine.setEdgePreset(edgePreset);
     this.set({ edgePreset });
+  }
+
+  setLineJumps(lineJumps: boolean): void {
+    this.engine.setLineJumps(lineJumps);
+    this.set({ lineJumps });
+  }
+
+  /** Un-pins the selected edges so they are auto-routed again. Returns how many were un-pinned. */
+  unpinSelection(): number {
+    return this.engine.unpinSelection();
   }
 
   dispose(): void {

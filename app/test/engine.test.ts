@@ -293,5 +293,174 @@ describe('MaxGraphEngine (headless)', () => {
       expect(workers[1].posts).toHaveLength(1);
       expect(workers[1].posts[0].edges).toHaveLength(1);
     });
+
+    describe('pinned edges', () => {
+      const PINNED = AVOID.replace('libavoid=1;', 'libavoid=1;libavoid_pinned=1;');
+      const WITH_PIN = (extra = '') =>
+        AVOID.replace('</root>', `<mxCell id="p" style="libavoid=1;libavoid_pinned=1;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry">${extra}</mxGeometry></mxCell></root>`);
+
+      it('does not send pinned edges to the router; shapes are still sent', async () => {
+        const workers = setup();
+        engine.load(WITH_PIN());
+        await flush();
+        const req = workers[0].posts[0];
+        expect(req.edges).toEqual([{ id: 'e', from: 'a', to: 'b' }]);
+        expect(req.shapes.map((s) => s.id).sort()).toEqual(['a', 'b']);
+      });
+
+      it('sends no request at all when the only avoid edge is pinned', async () => {
+        const workers = setup();
+        engine.load(PINNED);
+        await flush();
+        expect(workers).toHaveLength(0);
+      });
+
+      it('ignores a route response for a pinned edge', async () => {
+        const workers = setup();
+        engine.load(WITH_PIN('<Array as="points"><mxPoint x="77" y="88"/></Array>'));
+        await flush();
+        const route = (id: string) => ({ edgeId: id, points: [{ x: 40, y: 20 }, { x: 120, y: 90 }, { x: 240, y: 20 }] });
+        workers[0].reply({ seq: 1, routes: [route('p'), route('e')] });
+        const xml = engine.serialize();
+        expect(xml).toContain('x="77" y="88"');
+        expect(xml.match(/<mxPoint x=/g)).toHaveLength(2); // p's own point + e's route
+      });
+
+      it('choosing another preset removes both the avoid and the pin marker', () => {
+        setup();
+        engine.load(PINNED);
+        engine.select(['e']);
+        engine.setEdgePreset('orthogonal');
+        const style = cells(engine).get('e')!.style;
+        expect(style.libavoid).toBeUndefined();
+        expect(style.libavoid_pinned).toBeUndefined();
+      });
+
+      it('keeps the pin marker through serialize and reload', () => {
+        setup();
+        engine.load(PINNED);
+        const xml = engine.serialize();
+        engine.load(xml);
+        expect(cells(engine).get('e')!.style).toMatchObject({ libavoid: '1', libavoid_pinned: '1' });
+      });
+
+      const PINNED_PTS_OUTER = PINNED.replace('<mxGeometry relative="1" as="geometry"/>', '<mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="77" y="88"/></Array></mxGeometry>');
+
+      it('choosing the avoid preset again on a pinned edge un-pins it (the pin key is preset-owned) but keeps its points until routed', async () => {
+        setup();
+        engine.load(PINNED_PTS_OUTER);
+        engine.select(['e']);
+        engine.setEdgePreset('avoid');
+        expect(cells(engine).get('e')!.style).toMatchObject({ libavoid: '1' });
+        expect(cells(engine).get('e')!.style.libavoid_pinned).toBeUndefined();
+        expect(engine.serialize()).toContain('x="77" y="88"');
+      });
+
+      it('hasPinnedSelection ignores a pin marker on an edge that is not avoid-routed', () => {
+        setup();
+        engine.load(AVOID.replace('libavoid=1;', 'libavoid_pinned=1;'));
+        engine.select(['e']);
+        expect(engine.hasPinnedSelection()).toBe(false);
+        expect(engine.unpinSelection()).toBe(0);
+      });
+
+      describe('unpinSelection', () => {
+        const PTS = '<Array as="points"><mxPoint x="77" y="88"/></Array>';
+        const PINNED_PTS = PINNED.replace('<mxGeometry relative="1" as="geometry"/>', `<mxGeometry relative="1" as="geometry">${PTS}</mxGeometry>`);
+
+        it('removes the pin and the waypoints, as one undo step, and asks the router again', async () => {
+          const workers = setup();
+          engine.load(PINNED_PTS);
+          await flush();
+          expect(workers).toHaveLength(0);
+          engine.select(['e']);
+          expect(engine.hasPinnedSelection()).toBe(true);
+          expect(engine.unpinSelection()).toBe(1);
+          expect(engine.hasPinnedSelection()).toBe(false);
+          expect(cells(engine).get('e')!.style.libavoid_pinned).toBeUndefined();
+          expect(cells(engine).get('e')!.style.libavoid).toBe('1');
+          expect(engine.serialize()).not.toContain('as="points"');
+          await flush();
+          expect(workers[0].posts).toHaveLength(1);
+          expect(workers[0].posts[0].edges).toEqual([{ id: 'e', from: 'a', to: 'b' }]);
+          // a route arriving now is applied
+          workers[0].reply({ seq: 1, routes: [{ edgeId: 'e', points: [{ x: 40, y: 20 }, { x: 120, y: 90 }, { x: 240, y: 20 }] }] });
+          expect(engine.serialize()).toContain('x="120" y="90"');
+          // one undo restores the pin and the hand-placed points
+          engine.undo();
+          expect(cells(engine).get('e')!.style.libavoid_pinned).toBe('1');
+          expect(engine.serialize()).toContain('x="77" y="88"');
+          expect(engine.canUndo()).toBe(false);
+        });
+
+        it('returns 0 and changes nothing when no pinned edge is selected', () => {
+          setup();
+          engine.load(AVOID);
+          engine.select(['e']);
+          expect(engine.hasPinnedSelection()).toBe(false);
+          expect(engine.unpinSelection()).toBe(0);
+          expect(engine.canUndo()).toBe(false);
+          engine.select([]);
+          expect(engine.unpinSelection()).toBe(0);
+        });
+      });
+    });
+  });
+});
+
+describe('line hops', () => {
+  const style = (id: string) => cells(engine).get(id)!.style;
+
+  it('setLineJumps turns jumpStyle on and off for the selected edge as one undo step', () => {
+    engine = new MaxGraphEngine();
+    engine.load(TWO_SHAPES_AND_EDGE);
+    engine.select(['e']);
+    engine.setLineJumps(true);
+    expect(style('e')).toMatchObject({ jumpStyle: 'arc', jumpSize: '6' });
+    engine.setLineJumps(false);
+    expect(style('e').jumpStyle).toBeUndefined();
+    expect(style('e').jumpSize).toBeUndefined();
+    engine.undo();
+    expect(style('e').jumpStyle).toBe('arc');
+    engine.undo();
+    expect(style('e').jumpStyle).toBeUndefined();
+    expect(style('e').edgeStyle).toBe('orthogonalEdgeStyle'); // untouched
+  });
+
+  it('edges created afterwards inherit the setting', () => {
+    engine = new MaxGraphEngine({ container: document.createElement('div') });
+    engine.load(TWO_SHAPES_AND_EDGE);
+    engine.setLineJumps(true);
+    const graph = (engine as unknown as { graph: import('@maxgraph/core').Graph }).graph;
+    const connections = graph.getPlugin<import('@maxgraph/core').ConnectionHandler>('ConnectionHandler')!;
+    const model = graph.getDataModel();
+    const edge = connections.insertEdge(graph.getDefaultParent(), 'n1', '', model.getCell('a')!, model.getCell('b')!, {});
+    expect(edge.getStyle()).toMatchObject({ jumpStyle: 'arc', jumpSize: 6 });
+    engine.setLineJumps(false);
+    const edge2 = connections.insertEdge(graph.getDefaultParent(), 'n2', '', model.getCell('a')!, model.getCell('b')!, {});
+    expect(edge2.getStyle()).not.toHaveProperty('jumpStyle');
+  });
+
+  it('setEdgePreset keeps the jump keys', () => {
+    engine = new MaxGraphEngine();
+    engine.load(TWO_SHAPES_AND_EDGE);
+    engine.select(['e']);
+    engine.setLineJumps(true);
+    engine.setEdgePreset('straight');
+    expect(style('e')).toMatchObject({ jumpStyle: 'arc', jumpSize: '6' });
+    expect(style('e').edgeStyle).toBeUndefined();
+  });
+
+  it('survives a serialize and reload as native draw.io keys', () => {
+    engine = new MaxGraphEngine();
+    engine.load(TWO_SHAPES_AND_EDGE);
+    engine.select(['e']);
+    engine.setLineJumps(true);
+    const xml = engine.serialize();
+    expect(xml).toMatch(/jumpStyle=arc/);
+    expect(xml).toMatch(/jumpSize=6/);
+    engine.load(xml);
+    expect(style('e')).toMatchObject({ jumpStyle: 'arc', jumpSize: '6' });
+    expect(engine.serialize()).toBe(xml);
   });
 });

@@ -80,6 +80,7 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
         </Button>
         <select
           aria-label="Edge style"
+          title="Edge style. On an Avoid obstacles edge selected on the canvas, shift-click the edge to add a waypoint and shift-click a waypoint to remove it"
           value={s.edgePreset}
           onChange={(e) => controller.setEdgePreset(e.target.value as EdgePreset)}
           className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm dark:border-slate-600"
@@ -89,6 +90,20 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           <option value="curved">Curved</option>
           <option value="avoid">Avoid obstacles</option>
         </select>
+        <Button
+          onClick={() => controller.setLineJumps(!s.lineJumps)}
+          active={s.lineJumps}
+          title="Hop over crossing edges (selected and new edges)"
+        >
+          Line hops
+        </Button>
+        <Button
+          onClick={() => controller.unpinSelection()}
+          disabled={!s.hasPinnedSelection}
+          title="Unpin waypoints and re-route the selected edge"
+        >
+          Re-route
+        </Button>
         <Sep />
         {SHAPES.map(({ kind, label }) => (
           <Button key={kind} onClick={() => engine.addShape(kind)} title={`Add ${label.toLowerCase()}`}>
