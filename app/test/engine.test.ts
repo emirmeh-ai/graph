@@ -165,6 +165,21 @@ describe('MaxGraphEngine (headless)', () => {
       expect(engine.serialize()).not.toContain('as="points"');
     });
 
+    it('redo of a switch to avoid re-requests routing', async () => {
+      const workers = setup();
+      engine.load(TWO_SHAPES_AND_EDGE);
+      engine.select(['e']);
+      engine.setEdgePreset('avoid');
+      await flush();
+      expect(workers[0].posts).toHaveLength(1);
+      workers[0].reply({ seq: 1, routes: [{ edgeId: 'e', points: [{ x: 40, y: 20 }, { x: 120, y: 20 }, { x: 120, y: 90 }, { x: 240, y: 90 }] }] });
+      engine.undo();
+      await flush();
+      engine.redo();
+      await flush();
+      expect(workers[0].posts).toHaveLength(2);
+    });
+
     it('keeps user waypoints on ordinary edges', async () => {
       setup();
       engine.load(TWO_SHAPES_AND_EDGE.replace('<mxGeometry relative="1" as="geometry"/>', '<mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="100" y="50"/></Array></mxGeometry>'));

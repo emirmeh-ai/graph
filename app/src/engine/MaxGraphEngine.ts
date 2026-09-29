@@ -395,7 +395,10 @@ export class MaxGraphEngine implements DiagramEngine {
   private requestRoutes(): void {
     if (this.loading || this.destroyed) return;
     const snap = this.snapshotForRouter();
-    if (!snap.edges.length) return;
+    if (!snap.edges.length) {
+      this.lastRequestKey = undefined; // routes are gone with the edges; a later identical snapshot must be re-sent
+      return;
+    }
     const tier: Tier = this.dragging ? 'cheap' : 'full';
     const key = tier + JSON.stringify(snap);
     if (key === this.lastRequestKey) return;
@@ -500,6 +503,7 @@ export class MaxGraphEngine implements DiagramEngine {
       if (cell?.getGeometry()?.points?.length) stale.push(cell);
     }
     if (!stale.length) return;
+    this.lastRequestKey = undefined; // cleared points make the last snapshot's routes obsolete
     this.routing = true;
     try {
       model.beginUpdate();
