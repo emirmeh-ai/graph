@@ -69,3 +69,7 @@ Not affected by this decision:
 3. **Keep using the vendor-neutral glyphs** in `app/src/icons/library.ts`, as is done today.
 
 GCP, Azure and Cloudflare kits have not been checked.
+
+## Decision (2026-09-29)
+
+The user chose generic icons only. No AWS artwork is shipped, and AWS is dropped from the Phase 1 plan. The other options (written permission from AWS, or an "import icon library" feature where users load the package themselves) remain open for later.
