@@ -344,6 +344,26 @@ describe('MaxGraphEngine (headless)', () => {
         expect(cells(engine).get('e')!.style).toMatchObject({ libavoid: '1', libavoid_pinned: '1' });
       });
 
+      const PINNED_PTS_OUTER = PINNED.replace('<mxGeometry relative="1" as="geometry"/>', '<mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="77" y="88"/></Array></mxGeometry>');
+
+      it('choosing the avoid preset again on a pinned edge un-pins it (the pin key is preset-owned) but keeps its points until routed', async () => {
+        setup();
+        engine.load(PINNED_PTS_OUTER);
+        engine.select(['e']);
+        engine.setEdgePreset('avoid');
+        expect(cells(engine).get('e')!.style).toMatchObject({ libavoid: '1' });
+        expect(cells(engine).get('e')!.style.libavoid_pinned).toBeUndefined();
+        expect(engine.serialize()).toContain('x="77" y="88"');
+      });
+
+      it('hasPinnedSelection ignores a pin marker on an edge that is not avoid-routed', () => {
+        setup();
+        engine.load(AVOID.replace('libavoid=1;', 'libavoid_pinned=1;'));
+        engine.select(['e']);
+        expect(engine.hasPinnedSelection()).toBe(false);
+        expect(engine.unpinSelection()).toBe(0);
+      });
+
       describe('unpinSelection', () => {
         const PTS = '<Array as="points"><mxPoint x="77" y="88"/></Array>';
         const PINNED_PTS = PINNED.replace('<mxGeometry relative="1" as="geometry"/>', `<mxGeometry relative="1" as="geometry">${PTS}</mxGeometry>`);

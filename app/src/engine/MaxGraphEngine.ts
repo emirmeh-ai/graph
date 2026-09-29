@@ -433,11 +433,12 @@ export class MaxGraphEngine implements DiagramEngine {
   private pinEdge(edge: Cell): void {
     const style = edge.getStyle() as Record<string, unknown>;
     if (isPinned(style)) return;
+    this.routedEdges.delete(edge.getId() as string); // its points are the user's now, not ours to clear
     this.graph.getDataModel().setStyle(edge, { ...style, [PIN_STYLE_KEY]: 1 } as CellStyle);
   }
 
   private pinnedSelection(): Cell[] {
-    return this.graph.getSelectionCells().filter((c) => c.isEdge() && isPinned(c.getStyle() as Record<string, unknown>));
+    return this.graph.getSelectionCells().filter((c) => c.isEdge() && isAvoidStyle(c.getStyle() as Record<string, unknown>) && isPinned(c.getStyle() as Record<string, unknown>));
   }
 
   hasPinnedSelection(): boolean {
@@ -445,7 +446,7 @@ export class MaxGraphEngine implements DiagramEngine {
   }
 
   unpinSelection(): number {
-    const edges = this.pinnedSelection().filter((c) => isAvoidStyle(c.getStyle() as Record<string, unknown>));
+    const edges = this.pinnedSelection();
     if (!edges.length) return 0;
     const model = this.graph.getDataModel();
     model.beginUpdate();
