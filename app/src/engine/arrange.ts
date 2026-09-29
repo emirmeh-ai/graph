@@ -74,7 +74,6 @@ export const elkLayout: LayoutEngine = {
         'elk.spacing.nodeNode': String(nodeSpacing),
         'elk.layered.spacing.nodeNodeBetweenLayers': String(layerSpacing),
         'elk.spacing.componentComponent': String(layerSpacing),
-        'elk.edgeRouting': 'ORTHOGONAL',
       },
       children: nodes.map((n) => ({ id: n.id, width: n.w, height: n.h })),
       edges: edges

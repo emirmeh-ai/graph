@@ -3,6 +3,8 @@
  * MaxGraphEngine.ts; nothing outside src/engine imports maxGraph, so an engine swap stays local.
  */
 import type { IconDef } from '../icons/types';
+import type { AlignMode, DistributeAxis } from './align';
+import type { ArrangeDirection, ArrangeOptions } from './arrange';
 
 export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'diamond';
 export type EdgePreset = 'orthogonal' | 'straight' | 'curved' | 'avoid';
@@ -11,8 +13,6 @@ export type ConnectorType = 'fibre' | 'copper' | 'wan';
 export type Tool = 'select' | 'connect';
 export type { AlignMode, DistributeAxis } from './align';
 export type { ArrangeDirection, ArrangeOptions } from './arrange';
-import type { AlignMode, DistributeAxis } from './align';
-import type { ArrangeDirection, ArrangeOptions } from './arrange';
 export type Theme = 'light' | 'dark';
 
 export interface Point {
@@ -116,6 +116,10 @@ export interface DiagramEngine {
    * Works in absolute coordinates, so members of different groups line up. One undo step. Returns how many moved.
    */
   alignSelection(mode: AlignMode): number;
+  /** True when alignSelection would do something: two or more vertices are selected (a child of a selected group does not count). */
+  canAlignSelection(): boolean;
+  /** True when distributeSelection would do something: three or more vertices are selected (a child of a selected group does not count). */
+  canDistributeSelection(): boolean;
   /** Spaces three or more selected vertices evenly between the two outermost, which stay put. One undo step. Returns how many moved. */
   distributeSelection(axis: DistributeAxis): number;
   /**
@@ -123,7 +127,9 @@ export interface DiagramEngine {
    * selected. Groups are laid out as one block and their children move with them. The block keeps its top-left corner.
    * Positions change in one undo step. Edges whose ends moved by different amounts lose their hand-placed waypoints and
    * pin (they re-route; avoid edges through the router as after any move); edges between untouched ends keep both.
-   * Resolves to how many cells were positioned (0 for an empty diagram).
+   * Resolves to how many cells were positioned (0 for an empty diagram). Only one arrange runs at a time (a second is refused
+   * with a `refused` event and resolves to 0), and if the diagram changed or was loaded while the layout ran, nothing is
+   * applied: a `refused` event is emitted and it resolves to 0.
    */
   arrange(direction: ArrangeDirection, options?: ArrangeOptions): Promise<number>;
 

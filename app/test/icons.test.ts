@@ -38,7 +38,7 @@ describe('icon registry', () => {
       expect(doc.documentElement.getAttribute('viewBox')).toBe('0 0 48 48');
       expect(i.svg, i.id).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
       expect(i.svg, i.id).not.toMatch(/href|<script|<image|<foreignObject|url\(/i);
-      expect(`${i.id} ${i.label} ${i.tags.join(' ')}`, i.id).not.toMatch(/aws|amazon|azure|gcp|google|cisco|lambda|s3/i);
+      expect(`${i.id} ${i.label} ${i.tags.join(' ')}`, i.id).not.toMatch(/(aws|amazon|azure|gcp|google|cisco|lambda|s3)/i);
     }
   });
 

@@ -14,6 +14,7 @@ const FILL = `fill="${STROKE}" fill-opacity="0.18"`;
 const svg = (body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="${STROKE}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
+// Roles are the schedule's coarse device classes, so mappings are deliberate: laptop -> workstation, compute chip -> server.
 const icon = (id: string, label: string, category: IconCategory, tags: string[], body: string, role?: string): IconDef => ({
   id,
   label,

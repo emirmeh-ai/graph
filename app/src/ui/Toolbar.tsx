@@ -48,8 +48,8 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
   // Recomputed on every render; `revision` in the store state re-renders us after each edit.
   const cells = engine.getCells();
   const connectorType = toolbarConnectorType(cells, s.selectedIds, s.connectorType);
-  const selected = new Set(s.selectedIds);
-  const vertexCount = cells.filter((c) => c.kind === 'vertex' && selected.has(c.id)).length;
+  const canAlign = engine.canAlignSelection();
+  const canDistribute = engine.canDistributeSelection();
   return (
     <header className="border-b border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
       <div className="flex flex-wrap items-center gap-1 px-2 py-1">
@@ -84,8 +84,8 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           aria-label="Align"
           title="Align the selected shapes (select two or more)"
           value=""
-          disabled={vertexCount < 2}
-          onChange={(e) => e.target.value && engine.alignSelection(e.target.value as AlignMode)}
+          disabled={!canAlign}
+          onChange={(e) => e.target.value && controller.alignSelection(e.target.value as AlignMode)}
           className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm disabled:opacity-40 dark:border-slate-600"
         >
           <option value="">Align…</option>
@@ -96,16 +96,17 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           <option value="middle">Middle</option>
           <option value="bottom">Bottom</option>
         </select>
-        <Button onClick={() => engine.distributeSelection('h')} disabled={vertexCount < 3} title="Space evenly, left to right (select three or more)">
+        <Button onClick={() => controller.distributeSelection('h')} disabled={!canDistribute} title="Space evenly, left to right (select three or more)">
           Space H
         </Button>
-        <Button onClick={() => engine.distributeSelection('v')} disabled={vertexCount < 3} title="Space evenly, top to bottom (select three or more)">
+        <Button onClick={() => controller.distributeSelection('v')} disabled={!canDistribute} title="Space evenly, top to bottom (select three or more)">
           Space V
         </Button>
         <select
           aria-label="Arrange"
           title="Auto-arrange the selected shapes, or the whole diagram when nothing is selected"
           value=""
+          disabled={s.arranging}
           onChange={(e) => e.target.value && void controller.arrange(e.target.value as ArrangeDirection)}
           className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm dark:border-slate-600"
         >

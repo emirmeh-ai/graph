@@ -158,6 +158,9 @@ export class MaxGraphEngine implements DiagramEngine {
   private previewEnabled?: boolean;
 
   private readonly layoutEngine: LayoutEngine;
+  /** Bumps on load and on every edit that is not a route write; arrange() drops its result if it changed while ELK ran. */
+  private docGen = 0;
+  private arranging = false;
 
   constructor({ container, createAvoidWorker, layoutEngine }: MaxGraphEngineOptions = {}) {
     this.container = container;
@@ -342,6 +345,7 @@ export class MaxGraphEngine implements DiagramEngine {
     this.undoManager.addListener(InternalEvent.ADD, () => this.emitHistory());
     model.addListener(InternalEvent.CHANGE, () => {
       if (this.loading) return;
+      if (!this.routing) this.docGen++;
       if (this.previewing && this.dropping && !this.routing) this.droppedDuringPreview = true;
       // Any other edit while held routes are shown (pin, waypoint, undo) must not be painted over by them.
       else if (this.holdingPreview && !this.routing) this.finishHold();
@@ -360,6 +364,7 @@ export class MaxGraphEngine implements DiagramEngine {
   }
 
   load(modelXml: string): void {
+    this.docGen++;
     this.loading = true;
     try {
       this.graph.clearSelection();
@@ -497,6 +502,18 @@ export class MaxGraphEngine implements DiagramEngine {
     return released.map((c) => c.getId() as string);
   }
 
+  private alignable(): Cell[] {
+    return this.topLevel(this.graph.getSelectionCells().filter((c) => c.isVertex() && c.getGeometry()));
+  }
+
+  canAlignSelection(): boolean {
+    return this.alignable().length >= 2;
+  }
+
+  canDistributeSelection(): boolean {
+    return this.alignable().length >= 3;
+  }
+
   alignSelection(mode: AlignMode): number {
     return this.shiftSelection((boxes) => alignBoxes(boxes, mode), 2);
   }
@@ -507,7 +524,7 @@ export class MaxGraphEngine implements DiagramEngine {
 
   /** Applies shifts computed from the selection's absolute boxes, as one undo step. Fewer than `min` vertices: nothing. */
   private shiftSelection(compute: (boxes: Box[]) => Shifts, min: number): number {
-    const cells = this.topLevel(this.graph.getSelectionCells().filter((c) => c.isVertex() && c.getGeometry()));
+    const cells = this.alignable();
     if (cells.length < min) return 0;
     const byId = new Map(cells.map((c) => [c.getId() as string, c]));
     const shifts = compute(
@@ -517,24 +534,43 @@ export class MaxGraphEngine implements DiagramEngine {
         return { id: c.getId() as string, x: o.x + g.x, y: o.y + g.y, w: g.width, h: g.height };
       }),
     );
-    if (!shifts.size) return 0;
+    const moved = new Map<string, { dx: number; dy: number }>();
+    for (const [id, { dx, dy }] of shifts) {
+      const r = { dx: Math.round(dx), dy: Math.round(dy) };
+      if (r.dx || r.dy) moved.set(id, r);
+    }
+    if (!moved.size) return 0;
     const model = this.graph.getDataModel();
     model.beginUpdate();
     try {
-      for (const [id, { dx, dy }] of shifts) {
+      for (const [id, { dx, dy }] of moved) {
         const cell = byId.get(id)!;
         const geo = cell.getGeometry()!.clone();
         geo.x += dx;
         geo.y += dy;
         model.setGeometry(cell, geo);
       }
+      this.releaseMovedEdges(moved, new Set(cells));
     } finally {
       model.endUpdate();
     }
-    return shifts.size;
+    return moved.size;
   }
 
   async arrange(direction: ArrangeDirection, options: ArrangeOptions = {}): Promise<number> {
+    if (this.arranging) {
+      this.emit({ type: 'refused', text: 'An arrange is already running.' });
+      return 0;
+    }
+    this.arranging = true;
+    try {
+      return await this.arrangeNow(direction, options);
+    } finally {
+      this.arranging = false;
+    }
+  }
+
+  private async arrangeNow(direction: ArrangeDirection, options: ArrangeOptions): Promise<number> {
     const model = this.graph.getDataModel();
     const usable = (c: Cell) => c.isVertex() && !!c.getGeometry() && !this.isHidden(c) && !this.underLock(c);
     const selected = this.graph.getSelectionCells().filter(usable);
@@ -546,8 +582,9 @@ export class MaxGraphEngine implements DiagramEngine {
     }
     if (!nodes.length) return 0;
     const key = (n: Cell) => n.getId() as string;
+    const nodeSet = new Set(nodes);
     const nodeOf = (v: Cell | null): string | undefined => {
-      for (let c = v; c; c = c.getParent()) if (nodes.includes(c)) return key(c);
+      for (let c = v; c; c = c.getParent()) if (nodeSet.has(c)) return key(c);
       return undefined;
     };
     const edges: { id: string; from: string; to: string }[] = [];
@@ -563,6 +600,7 @@ export class MaxGraphEngine implements DiagramEngine {
         return [key(n), { x: o.x + g.x, y: o.y + g.y }] as const;
       }),
     );
+    const gen = this.docGen;
     const placed = await this.layoutEngine.layout({
       nodes: nodes.map((n) => ({ id: key(n), w: n.getGeometry()!.width, h: n.getGeometry()!.height })),
       edges,
@@ -571,6 +609,10 @@ export class MaxGraphEngine implements DiagramEngine {
       layerSpacing: options.layerSpacing ?? DEFAULT_LAYER_SPACING,
     });
     if (this.destroyed) return 0;
+    if (gen !== this.docGen) {
+      this.emit({ type: 'refused', text: 'The diagram changed during arrange; nothing was moved. Try again.' });
+      return 0;
+    }
     // Anchor the result at the block's original top-left so it does not jump across the canvas.
     const ids = nodes.map(key).filter((id) => placed.has(id) && model.getCell(id));
     if (!ids.length) return 0;
@@ -592,7 +634,7 @@ export class MaxGraphEngine implements DiagramEngine {
         model.setGeometry(cell, geo);
         moved.set(id, { dx, dy });
       }
-      if (moved.size) this.releaseMovedEdges(moved, nodes);
+      if (moved.size) this.releaseMovedEdges(moved, nodeSet);
     } finally {
       model.endUpdate();
     }
@@ -604,24 +646,31 @@ export class MaxGraphEngine implements DiagramEngine {
    * route would cut across the new layout; avoid edges are then re-routed by the router). An edge whose ends moved together
    * is translated, or left alone when it lives inside a moved group. Edges with unmoved ends are not touched.
    */
-  private releaseMovedEdges(moved: Map<string, { dx: number; dy: number }>, nodes: Cell[]): void {
+  private releaseMovedEdges(moved: Map<string, { dx: number; dy: number }>, nodes: Set<Cell>): void {
     const model = this.graph.getDataModel();
     const none = { dx: 0, dy: 0 };
     const shiftOf = (v: Cell | null) => {
-      for (let c = v; c; c = c.getParent()) if (nodes.includes(c)) return moved.get(c.getId() as string) ?? none;
+      for (let c = v; c; c = c.getParent()) if (nodes.has(c)) return moved.get(c.getId() as string) ?? none;
       return none;
     };
-    const insideMoved = (e: Cell) => {
-      for (let c = e.getParent(); c; c = c.getParent()) if (nodes.includes(c) && moved.has(c.getId() as string)) return true;
+    const within = (v: Cell | null, group: Cell) => {
+      for (let c = v; c; c = c.getParent()) if (c === group) return true;
       return false;
+    };
+    /** The moved node that carries this edge along, because the edge is parented inside it. */
+    const carrier = (e: Cell) => {
+      for (let c = e.getParent(); c; c = c.getParent()) if (nodes.has(c) && moved.has(c.getId() as string)) return c;
+      return undefined;
     };
     for (const e of this.allEdges()) {
       const a = shiftOf(e.source);
       const b = shiftOf(e.target);
       if (!a.dx && !a.dy && !b.dx && !b.dy) continue;
-      if (insideMoved(e)) continue;
+      const group = carrier(e);
+      // Inside a moved group with both ends in it: the whole edge travels with the group unchanged.
+      if (group && within(e.source, group) && within(e.target, group)) continue;
       const geo = e.getGeometry()?.clone();
-      if (a.dx === b.dx && a.dy === b.dy) {
+      if (!group && a.dx === b.dx && a.dy === b.dy) {
         if (geo) {
           this.shiftGeometry(e, geo, a.dx, a.dy);
           model.setGeometry(e, geo);

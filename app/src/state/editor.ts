@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { ArrangeDirection, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
+import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
 import type { IconDef } from '../icons/types';
 import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
 import { buildSchedule, scheduleToCsv } from '../schedule/schedule';
@@ -24,6 +24,8 @@ export interface EditorState {
   /** Bumps on every edit and every load; views that read the diagram recompute when it changes. */
   revision: number;
   scheduleOpen: boolean;
+  /** An arrange is running (ELK is loading or laying out); the Arrange control is disabled meanwhile. */
+  arranging: boolean;
   /** Layer that new shapes go into (mirrors the engine, which does not emit for it). */
   activeLayerId: string;
   /** Last user-visible message: a failure, or a note such as "Recovered from autosave". */
@@ -50,6 +52,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     hasPinnedSelection: false,
     revision: 0,
     scheduleOpen: false,
+    arranging: false,
     activeLayerId: '',
     notice: null,
   }));
@@ -212,12 +215,29 @@ export class EditorController {
 
   /** Auto-layout of the selected shapes (all when none is selected); says so when it fails or there is nothing to lay out. */
   async arrange(direction: ArrangeDirection): Promise<void> {
+    if (this.store.getState().arranging) return;
+    this.set({ arranging: true, notice: null });
     try {
-      if ((await this.engine.arrange(direction)) === 0) this.set({ notice: { kind: 'info', text: 'Nothing to arrange: add shapes first.' } });
-      else this.set({ notice: null });
+      // A refusal (diagram changed mid-arrange) arrives as its own notice; only an empty result with no notice means nothing to lay out.
+      const n = await this.engine.arrange(direction);
+      if (n === 0 && !this.store.getState().notice) this.set({ notice: { kind: 'info', text: 'Nothing to arrange: add shapes first.' } });
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not arrange: ${message(e)}` } });
+    } finally {
+      this.set({ arranging: false });
     }
+  }
+
+  /** Aligns the selection; says so when it was already aligned. */
+  alignSelection(mode: AlignMode): void {
+    if (this.engine.alignSelection(mode) === 0) this.set({ notice: { kind: 'info', text: 'Nothing to align: the selected shapes are already in line.' } });
+    else this.set({ notice: null });
+  }
+
+  /** Spaces the selection evenly; says so when it already was. */
+  distributeSelection(axis: DistributeAxis): void {
+    if (this.engine.distributeSelection(axis) === 0) this.set({ notice: { kind: 'info', text: 'Nothing to space: the selected shapes are already evenly spaced.' } });
+    else this.set({ notice: null });
   }
 
   addLayer(): void {

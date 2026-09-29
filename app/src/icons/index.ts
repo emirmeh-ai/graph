@@ -9,10 +9,15 @@ export async function loadIcons(): Promise<{ icons: IconDef[]; categories: strin
   return { icons: ICONS, categories: CATEGORIES };
 }
 
+const uris = new Map<string, string>();
 /** Draw.io's embedded-image form: `data:image/svg+xml,<base64>`. No ";base64" because ';' separates style keys. */
 export function iconDataUri(svg: string): string {
+  const hit = uris.get(svg);
+  if (hit) return hit;
   const bytes = new TextEncoder().encode(svg);
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
-  return `data:image/svg+xml,${btoa(bin)}`;
+  const uri = `data:image/svg+xml,${btoa(bin)}`;
+  uris.set(svg, uri);
+  return uri;
 }

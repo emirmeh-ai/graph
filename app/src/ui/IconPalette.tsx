@@ -56,8 +56,8 @@ export function IconPalette({ controller }: { controller: EditorController }) {
             onChange={(e) => setQuery(e.target.value)}
             className="w-full rounded border border-slate-300 bg-transparent px-1 py-0.5 dark:border-slate-600"
           />
-          {failed && <p className="text-red-600">Could not load the icons.</p>}
-          {!library && !failed && <p className="text-slate-500">Loading...</p>}
+          {failed && <p role="status" className="text-red-600">Could not load the icons.</p>}
+          {!library && !failed && <p role="status" className="text-slate-500">Loading...</p>}
           {library && groups.length === 0 && <p className="text-slate-500">No icons match.</p>}
           {groups.map(({ category, icons }) => (
             <div key={category}>
