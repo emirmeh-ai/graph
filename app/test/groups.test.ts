@@ -22,6 +22,20 @@ function moveCell(id: string, dx: number, dy: number) {
 }
 
 describe('groupSelection / ungroupSelection', () => {
+  it('a new group is visible: dashed border, translucent fill, label top-left, still a draw.io group', () => {
+    engine = new MaxGraphEngine();
+    engine.load(MODEL);
+    engine.select(['a', 'b']);
+    const g = engine.groupSelection()!;
+    expect(cells().get(g)!.style).toMatchObject({ group: '', dashed: '1', strokeColor: '#64748b', fillColor: '#94a3b8', fillOpacity: '15', verticalAlign: 'top', align: 'left' });
+  });
+
+  it('a plain group loaded from a draw.io file keeps its own style', () => {
+    engine = new MaxGraphEngine();
+    engine.load(MODEL.replace('<mxCell id="e"', '<mxCell id="grp" style="group" vertex="1" connectable="0" parent="1"><mxGeometry x="0" y="0" width="50" height="50" as="geometry"/></mxCell><mxCell id="e"'));
+    expect(cells().get('grp')!.style).toEqual({ group: '' });
+  });
+
   it('wraps the selected vertices in a group vertex with padding, children relative to it', () => {
     engine = new MaxGraphEngine();
     engine.load(MODEL);
@@ -201,5 +215,28 @@ describe('routing with grouped children', () => {
     moveCell(g, 50, 20);
     await flush();
     expect(workers[0].posts.at(-1)!.shapes.find((s) => s.id === 'a')).toMatchObject({ x: 150, y: 120 });
+  });
+});
+
+describe('routes written after load are derived data', () => {
+  it('a route response is announced as a derived change, a user edit is not', async () => {
+    const posts: RouteRequest[] = [];
+    let onmessage: ((e: MessageEvent<RouteResponse>) => void) | null = null;
+    const worker = {
+      postMessage: (r: RouteRequest) => posts.push(r),
+      set onmessage(f: typeof onmessage) {
+        onmessage = f;
+      },
+    };
+    engine = new MaxGraphEngine({ createAvoidWorker: () => worker as never });
+    const events: unknown[] = [];
+    engine.subscribe((e) => e.type === 'change' && events.push(e));
+    engine.load(MODEL.replace('edgeStyle=orthogonalEdgeStyle;', 'libavoid=1;'));
+    await new Promise<void>((r) => queueMicrotask(r));
+    onmessage!({ data: { seq: posts.at(-1)!.seq, degraded: false, routes: [{ edgeId: 'e', points: [{ x: 140, y: 120 }, { x: 400, y: 120 }, { x: 640, y: 120 }] }] } } as MessageEvent<RouteResponse>);
+    expect(events).toEqual([{ type: 'change', derived: true }]);
+    engine.select(['a']);
+    engine.updateAttributes([{ id: 'a', attrs: { role: 'router' } }]);
+    expect(events.at(-1)).toEqual({ type: 'change' });
   });
 });

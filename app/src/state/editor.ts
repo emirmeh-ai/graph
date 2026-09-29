@@ -78,7 +78,10 @@ export class EditorController {
     engine.setTheme(store.getState().theme);
     this.set({ activeLayerId: engine.activeLayerId() });
     this.unsubscribe = engine.subscribe((e) => {
-      if (e.type === 'change') {
+      if (e.type === 'change' && e.derived) {
+        // Route waypoints follow from the geometry; recomputing them after a load is not a user edit.
+        this.set({ revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection() });
+      } else if (e.type === 'change') {
         this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection(), activeLayerId: engine.activeLayerId() });
         this.scheduleAutosave();
       } else if (e.type === 'refused') this.set({ notice: { kind: 'error', text: e.text } });
@@ -194,7 +197,8 @@ export class EditorController {
   }
 
   setConnectorType(connectorType: ConnectorType | null): void {
-    this.engine.setConnectorType(connectorType);
+    // The toolbar sets the default for new edges only; the properties panel edits the selection.
+    this.engine.setConnectorType(connectorType, { defaultOnly: true });
     this.set({ connectorType });
   }
 
@@ -219,7 +223,10 @@ export class EditorController {
     this.set({ arranging: true, notice: null });
     try {
       // A refusal (diagram changed mid-arrange) arrives as its own notice; only an empty result with no notice means nothing to lay out.
+      const before = this.store.getState().revision;
       const n = await this.engine.arrange(direction);
+      // Arranged shapes can land outside the view; fit it, but only when something actually moved.
+      if (n > 0 && this.store.getState().revision !== before) this.engine.zoomFit();
       if (n === 0 && !this.store.getState().notice) this.set({ notice: { kind: 'info', text: 'Nothing to arrange: add shapes first.' } });
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not arrange: ${message(e)}` } });

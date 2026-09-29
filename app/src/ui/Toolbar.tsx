@@ -141,7 +141,7 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
         </select>
         <select
           aria-label="Connector type"
-          title="Connector type for the selected edges and new edges"
+          title="Default connector type for new edges (change a selected edge in the Properties panel)"
           value={connectorType}
           onChange={(e) => controller.setConnectorType((e.target.value || null) as ConnectorType | null)}
           className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm dark:border-slate-600"

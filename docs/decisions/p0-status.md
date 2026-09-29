@@ -20,13 +20,13 @@ Set: 5 files in `spikes/fixtures/real/` (2 built in our own app, 3 hand-written;
 
 | File | original vs draw.io re-save | our round trip, original | our round trip, draw.io copy |
 |---|---|---|---|
-| network-dogfood | PASS | FAIL (10, padding only) | FAIL (10, padding only) |
-| cloud-dogfood | PASS | FAIL (5, padding only) | FAIL (5, padding only) |
+| network-dogfood | PASS | PASS (after fix) | PASS (after fix) |
+| cloud-dogfood | PASS | PASS (after fix) | PASS (after fix) |
 | hand-cisco-network | PASS | PASS | PASS |
 | hand-swimlane-cloud | PASS | PASS | PASS |
 | hand-multipage-mixed | PASS | PASS | PASS |
 
-**The only loss:** the trailing `=`/`==` base64 padding of `image=data:image/svg+xml,...` styles is dropped when we open a file (maxGraph splits `key=value` at every `=`). Nothing else differs: ids, parents, labels, custom attributes (`anim_*`, `connector_type`), style keys/values, geometry and waypoints, multi-page, compressed pages, hidden layers. The images still decode (padding is optional in browsers), and the browser opens all five draw.io copies without a notice, but this is a real byte-level loss on every icon shape. It is fixable in our layer (protect `=` in style values before import, or restore the padding) and is pinned by an `it.fails` test. **Not fixed here** (app/src was off-limits during this run).
+**The only loss:** the trailing `=`/`==` base64 padding of `image=data:image/svg+xml,...` styles is dropped when we open a file (maxGraph splits `key=value` at every `=`). Nothing else differs: ids, parents, labels, custom attributes (`anim_*`, `connector_type`), style keys/values, geometry and waypoints, multi-page, compressed pages, hidden layers. The images still decode (padding is optional in browsers), and the browser opens all five draw.io copies without a notice, but this is a real byte-level loss on every icon shape. It is fixable in our layer (protect `=` in style values before import, or restore the padding) and was pinned by an `it.fails` test, now a normal passing test. **Fixed afterwards (2026-09-29):** `=` is masked around maxGraph's style parser on load; all five files now round-trip with zero differences.
 
 Limits, stated plainly: draw.io's CLI export is a proxy, not a person opening, editing and saving in the GUI or in web draw.io. Stencil shapes (`mxgraph.cisco.*`) render as plain squares in our app and swimlane headers render badly, so the visual side is not preserved even though the data is. The hand-written files are not evidence about what draw.io writes.
 
@@ -40,7 +40,7 @@ Verified with `spikes/scripts/spike-maxgraph.mjs` under jsdom, six synthetic `.d
 
 Not verified: real draw.io-authored files, editing (only load and save), browser rendering, opening our output in draw.io. Fallback stays the draw.io fork (Apache-2.0; name and logo not usable).
 
-Decision after the real-file check: keep maxGraph. The one loss is small and fixable in our code, so the fork is not needed. Still owed before calling it final: fix the padding loss, and one human GUI open/edit/save in draw.io desktop and web.
+Decision after the real-file check: keep maxGraph. The one loss is small and fixable in our code, so the fork is not needed. Still owed before calling it final: one human GUI open/edit/save in draw.io desktop and web.
 
 ## libavoid (open)
 
@@ -87,5 +87,5 @@ gravelgraph.com states diagrams are "self-contained `.gravel` files" and lists n
 
 1. ~~Real `.drawio` files~~ **Done as a substitute 2026-09-29** (5 files, none draw.io-authored). Real files from the user's own work are still better.
 2. **Manual draw.io check (still open):** open our exported file in draw.io, edit, save, and diff with `semanticDiff`. The CLI proxy passed 5/5, including `anim_*` and waypoints.
-3. Fix the base64 padding loss on open.
+3. ~~Fix the base64 padding loss on open.~~ Done.
 4. ~~libavoid gate decision~~ **Decided 2026-09-28: revised gate accepted.** Next: build the two-tier router (Web Worker + cancellation + neighbourhood routing while dragging).

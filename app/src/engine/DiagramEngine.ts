@@ -66,7 +66,8 @@ export type EngineEvent =
   | { type: 'load' }
   /** An action was refused (e.g. drawing an edge while the active layer is locked); `text` is fit to show the user. */
   | { type: 'refused'; text: string }
-  | { type: 'change' }
+  /** `derived`: written by the router, not by the user, so it does not make the document modified. */
+  | { type: 'change'; derived?: boolean }
   | { type: 'selection'; ids: string[] }
   | { type: 'history'; canUndo: boolean; canRedo: boolean };
 
@@ -177,7 +178,7 @@ export interface DiagramEngine {
    * Edges already at that type, and (for `null`) edges without one, are skipped, so a hand-styled untyped edge is never touched.
    * Style and attribute change in one undo step; routing keys are untouched. Unless `selectionOnly`, it also becomes the type of edges created from now on.
    */
-  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean }): void;
+  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean; defaultOnly?: boolean }): void;
   /** Line hops (draw.io jumpStyle=arc): applies to the selected edges and to edges created from now on. One undo step. */
   setLineJumps(on: boolean): void;
 

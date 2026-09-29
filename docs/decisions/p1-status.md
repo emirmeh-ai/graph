@@ -32,11 +32,11 @@ Built entirely through the UI in Chrome (Playwright, real mouse and keyboard): `
 
 Bugs and friction found, by priority:
 
-1. Base64 padding is dropped from icon `image=` styles on open (data loss, see `p0-status.md`).
-2. Groups have no visible boundary or fill, so DMZ/VPC/subnet grouping cannot be seen. The label sits at the group's top-left.
-3. Changing the Connector type dropdown retypes the edge that was just drawn (it stays selected), so a per-edge type needs a deselect first.
-4. Shift-click does not extend the selection (Ctrl-click does); draw.io uses Shift.
-5. Files that contain avoid edges show as modified right after opening (the dirty bullet), presumably from the automatic re-route.
-6. Arrange does not fit the view afterwards, and can leave edges overlapping (internet to router edges) until re-routed.
-7. Edges route through labels (labels are not obstacles). Palette labels are truncated ("Access ...").
-8. Rendering of imported draw.io files: `mxgraph.cisco.*` stencils show as plain squares, and swimlane headers/labels are misplaced (data is preserved).
+1. ~~Base64 padding dropped from icon `image=` styles on open~~ Fixed (`=` masked around maxGraph's style parser).
+2. ~~Groups invisible~~ Fixed: new groups get a dashed frame, faint fill and a top-left label. Groups loaded from draw.io files keep their own style.
+3. ~~Toolbar connector type retyped the selected edge~~ Fixed: the toolbar sets the default for new edges only; the Properties panel edits the selection.
+4. Shift-click does not extend the selection (Ctrl-click does); draw.io uses Shift. Open (assigned to another task).
+5. ~~Avoid edges marked a freshly opened file modified~~ Fixed: router writes are announced as derived changes and do not set dirty.
+6. ~~Arrange did not fit the view~~ Fixed: the view fits after an arrange that moved something. Open: edges can still overlap after an arrange until re-routed.
+7. Open (deferred): edges route through labels (labels are not obstacles). Palette labels are truncated ("Access ...").
+8. Open (deferred): rendering of imported draw.io files: `mxgraph.cisco.*` stencils show as plain squares, and swimlane headers/labels are misplaced (data is preserved).

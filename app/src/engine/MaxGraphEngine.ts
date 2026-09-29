@@ -79,6 +79,18 @@ function isPinned(style: Record<string, unknown> | undefined | null): boolean {
 const GRID = 10;
 const GROUP_PADDING = 10;
 
+/** What a group made in the editor looks like: a faint dashed frame with its label inside, top-left. Plain `group` cells from draw.io files keep their own style. */
+const GROUP_LOOK = {
+  dashed: 1,
+  strokeColor: '#64748b',
+  fillColor: '#94a3b8',
+  fillOpacity: 15,
+  verticalAlign: 'top',
+  align: 'left',
+  spacingLeft: 6,
+  spacingTop: 2,
+  html: 1,
+};
 const isLockedStyle = (style: Record<string, unknown> | undefined | null) => String(style?.locked) === '1';
 const isGroupStyle = (style: Record<string, unknown> | undefined | null) =>
   ((style?.baseStyleNames as string[] | undefined) ?? []).includes('group');
@@ -399,7 +411,7 @@ export class MaxGraphEngine implements DiagramEngine {
       if (this.previewing && this.dropping && !this.routing) this.droppedDuringPreview = true;
       // Any other edit while held routes are shown (pin, waypoint, undo) must not be painted over by them.
       else if (this.holdingPreview && !this.routing) this.finishHold();
-      this.emit({ type: 'change' });
+      this.emit(this.routing ? { type: 'change', derived: true } : { type: 'change' });
       this.scheduleHopRefresh();
       if (!this.routing) {
         this.clearOrphanedRoutes();
@@ -499,7 +511,7 @@ export class MaxGraphEngine implements DiagramEngine {
     const top = Math.min(...abs.map((b) => b.y)) - GROUP_PADDING;
     const right = Math.max(...abs.map((b) => b.x + b.w)) + GROUP_PADDING;
     const bottom = Math.max(...abs.map((b) => b.y + b.h)) + GROUP_PADDING;
-    const group = new MxCell('', new Geometry(left - frame.x, top - frame.y, right - left, bottom - top), { baseStyleNames: ['group'] } as CellStyle);
+    const group = new MxCell('', new Geometry(left - frame.x, top - frame.y, right - left, bottom - top), { baseStyleNames: ['group'], ...GROUP_LOOK } as unknown as CellStyle);
     group.setVertex(true);
     group.setConnectable(false);
     const model = this.graph.getDataModel();
@@ -1089,8 +1101,9 @@ export class MaxGraphEngine implements DiagramEngine {
     };
   }
 
-  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean }): void {
+  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean; defaultOnly?: boolean }): void {
     if (!options?.selectionOnly) this.connectorType = type;
+    if (options?.defaultOnly) return;
     // Only edges that would actually change: same type again is a no-op, and clearing leaves untyped edges (which may be hand-styled) alone.
     const edges = this.graph
       .getSelectionCells()
