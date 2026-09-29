@@ -53,8 +53,14 @@ export interface SvgExport {
   height: number;
 }
 
+/** Why a layer cannot take new or moved cells: cells there could not be selected. */
+export type LayerRefusal = 'locked' | 'hidden';
+export type MoveToLayerResult = { ok: true } | { ok: false; reason: LayerRefusal };
+
 export type EngineEvent =
   | { type: 'load' }
+  /** An action was refused (e.g. drawing an edge while the active layer is locked); `text` is fit to show the user. */
+  | { type: 'refused'; text: string }
   | { type: 'change' }
   | { type: 'selection'; ids: string[] }
   | { type: 'history'; canUndo: boolean; canRedo: boolean };
@@ -65,8 +71,11 @@ export interface DiagramEngine {
   /** The current diagram as a draw.io `<mxGraphModel>`. */
   serialize(): string;
 
-  /** Adds a shape (at `at`, or near the visible centre) and selects it. Returns its id. */
-  addShape(kind: ShapeKind, at?: Point): string;
+  /**
+   * Adds a shape (at `at`, or near the visible centre) in the active layer and selects it. Returns its id, or null
+   * (nothing created) when no layer is both visible and unlocked, since the shape could not be selected.
+   */
+  addShape(kind: ShapeKind, at?: Point): string | null;
   /** Deletes the selected cells and the edges attached to them. Returns how many cells were selected. */
   deleteSelection(): number;
   selectionIds(): string[];
@@ -88,6 +97,8 @@ export interface DiagramEngine {
    * Returns the ids of the released cells, which are selected afterwards.
    */
   ungroupSelection(): string[];
+  /** True when ungroupSelection would do something: the selection holds a vertex with children or a child of a `group`. */
+  canUngroupSelection(): boolean;
 
   /** The layers, bottom to top. */
   listLayers(): LayerInfo[];
@@ -99,11 +110,15 @@ export interface DiagramEngine {
   setLayerVisible(id: string, visible: boolean): void;
   /** A locked layer's cells cannot be selected, moved, edited or deleted on the canvas. */
   setLayerLocked(id: string, locked: boolean): void;
-  /** Layer that new shapes and edges are created in (not part of the document, so not undoable). */
+  /**
+   * Layer that new shapes and edges are created in (not part of the document, so not undoable). It is never a locked or
+   * hidden layer while another exists: locking or hiding it moves the role to the first visible, unlocked layer.
+   */
   activeLayerId(): string;
-  setActiveLayer(id: string): void;
-  /** Moves the selected cells to the layer, keeping their absolute positions. One undo step. */
-  moveSelectionToLayer(id: string): void;
+  /** False (and no change) when the layer is locked or hidden. */
+  setActiveLayer(id: string): boolean;
+  /** Moves the selected cells to the layer, keeping their absolute positions. One undo step. Refused for a locked or hidden layer. */
+  moveSelectionToLayer(id: string): MoveToLayerResult;
 
   /** Replaces the selection with the cells that have these ids (unknown ids are ignored). */
   select(ids: string[]): void;

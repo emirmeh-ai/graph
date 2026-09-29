@@ -108,10 +108,10 @@ describe('layers', () => {
   it('new shapes go into the active layer', () => {
     load();
     const id = engine.addLayer('Two');
-    const s = engine.addShape('rectangle', { x: 0, y: 0 });
+    const s = engine.addShape('rectangle', { x: 0, y: 0 })!;
     expect(cells().get(s)!.parent).toBe(id);
     engine.setActiveLayer('1');
-    const t = engine.addShape('ellipse', { x: 0, y: 0 });
+    const t = engine.addShape('ellipse', { x: 0, y: 0 })!;
     expect(cells().get(t)!.parent).toBe('1');
     expect(() => engine.setActiveLayer('nope')).toThrow();
   });
@@ -152,19 +152,72 @@ describe('layers', () => {
     expect(cells().get(g)!.parent).toBe(two);
   });
 
-  it('moving to a hidden or locked layer drops the cells from the selection; the same layer is a no-op', () => {
+  it('moving to the cells own layer is a no-op; moving to a hidden or locked layer is refused and changes nothing', () => {
+    load();
+    engine.select(['a']);
+    expect(engine.moveSelectionToLayer('1')).toEqual({ ok: true });
+    expect(engine.canUndo()).toBe(false);
+    const two = engine.addLayer('Two');
+    engine.setActiveLayer('1');
+    engine.setLayerVisible(two, false);
+    engine.select(['a']);
+    expect(engine.moveSelectionToLayer(two)).toEqual({ ok: false, reason: 'hidden' });
+    expect(engine.selectionIds()).toEqual(['a']);
+    expect(cells().get('a')!.parent).toBe('1');
+    engine.setLayerVisible(two, true);
+    engine.setLayerLocked(two, true);
+    expect(engine.moveSelectionToLayer(two)).toEqual({ ok: false, reason: 'locked' });
+    expect(cells().get('a')!.parent).toBe('1');
+  });
+
+  it('setActiveLayer refuses a locked or hidden layer', () => {
     load();
     const two = engine.addLayer('Two');
+    engine.setLayerLocked(two, true);
+    expect(engine.setActiveLayer(two)).toBe(false);
+    expect(engine.activeLayerId()).toBe('1');
+    engine.setLayerLocked(two, false);
+    engine.setLayerVisible(two, false);
+    expect(engine.setActiveLayer(two)).toBe(false);
+    engine.setLayerVisible(two, true);
+    expect(engine.setActiveLayer(two)).toBe(true);
+    expect(engine.activeLayerId()).toBe(two);
+  });
+
+  it('locking or hiding the active layer hands the role to the first usable layer, and the store follows', () => {
+    load();
+    const two = engine.addLayer('Two'); // active
+    engine.setLayerLocked(two, true);
+    expect(engine.activeLayerId()).toBe('1');
+    engine.setLayerLocked(two, false);
+    expect(engine.activeLayerId()).toBe('1'); // does not snap back
+    engine.setActiveLayer(two);
+    engine.setLayerVisible(two, false);
+    expect(engine.activeLayerId()).toBe('1');
+  });
+
+  it('with no usable layer left, addShape returns null and creates nothing', () => {
+    load();
+    engine.setLayerLocked('1', true);
+    const before = engine.serialize();
+    expect(engine.addShape('rectangle')).toBeNull();
+    expect(engine.serialize()).toBe(before);
+    engine.setLayerLocked('1', false);
+    expect(engine.addShape('rectangle')).not.toBeNull();
+  });
+
+  it('canUngroupSelection: false for plain shapes, true for a group or a child of one', () => {
+    load();
     engine.select(['a']);
-    engine.moveSelectionToLayer('1');
-    expect(engine.canUndo()).toBe(true); // only addLayer
-    engine.undo();
-    const two2 = engine.addLayer('Two');
-    engine.setLayerVisible(two2, false);
+    expect(engine.canUngroupSelection()).toBe(false);
+    engine.select(['a', 'b']);
+    const g = engine.groupSelection()!;
+    expect(engine.canUngroupSelection()).toBe(true);
     engine.select(['a']);
-    engine.moveSelectionToLayer(two2);
-    expect(engine.selectionIds()).toEqual([]);
-    void two;
+    expect(engine.canUngroupSelection()).toBe(true);
+    engine.select([g]);
+    engine.ungroupSelection();
+    expect(engine.canUngroupSelection()).toBe(false); // released a and b are plain shapes
   });
 
   it('getCells flags cells of a hidden layer; the schedule leaves out their edges', () => {

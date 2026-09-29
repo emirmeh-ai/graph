@@ -27,6 +27,7 @@ import type {
   EdgePreset,
   EngineEvent,
   LayerInfo,
+  MoveToLayerResult,
   Point,
   RemoveLayerResult,
   ShapeKind,
@@ -195,6 +196,12 @@ export class MaxGraphEngine implements DiagramEngine {
       if (connections) {
         // The connect tool drags from anywhere on a shape, so the whole shape is the hotspot.
         connections.marker.hotspot = 1;
+        // An edge in a locked or hidden layer could not be selected: refuse rather than create it.
+        const connect = connections.connect.bind(connections);
+        connections.connect = (source, target, evt, dropTarget) => {
+          if (this.canCreate()) connect(source, target, evt, dropTarget);
+          else this.emit({ type: 'refused', text: this.noLayerText() });
+        };
         connections.insertEdge = (parent, id, value, source, target) =>
           graph.insertEdge({
             parent,
@@ -367,7 +374,8 @@ export class MaxGraphEngine implements DiagramEngine {
     return exportDrawioModel(this.graph.getDataModel());
   }
 
-  addShape(kind: ShapeKind, at?: Point): string {
+  addShape(kind: ShapeKind, at?: Point): string | null {
+    if (!this.canCreate()) return null;
     const { width, height } = SHAPE_SIZES[kind];
     const p = at ?? this.nextInsertPoint(width, height);
     const cell = this.graph.insertVertex({
@@ -505,6 +513,7 @@ export class MaxGraphEngine implements DiagramEngine {
   setLayerVisible(id: string, visible: boolean): void {
     const layer = this.layerById(id);
     if (!!layer.isVisible() === visible) return;
+    if (!visible) this.leaveActive(layer);
     this.graph.getDataModel().setVisible(layer, visible);
     this.dropUnselectable();
   }
@@ -513,6 +522,7 @@ export class MaxGraphEngine implements DiagramEngine {
     const layer = this.layerById(id);
     const style: Record<string, unknown> = { ...(layer.getStyle() as Record<string, unknown>) };
     if (isLockedStyle(style) === locked) return;
+    if (locked) this.leaveActive(layer);
     if (locked) style.locked = 1;
     else delete style.locked;
     this.graph.getDataModel().setStyle(layer, style as CellStyle);
@@ -523,14 +533,19 @@ export class MaxGraphEngine implements DiagramEngine {
     return this.activeLayer().getId() as string;
   }
 
-  setActiveLayer(id: string): void {
-    this.activeLayerKey = this.layerById(id).getId() as string;
+  setActiveLayer(id: string): boolean {
+    const layer = this.layerById(id);
+    if (this.refusal(layer)) return false;
+    this.activeLayerKey = layer.getId() as string;
+    return true;
   }
 
-  moveSelectionToLayer(id: string): void {
+  moveSelectionToLayer(id: string): MoveToLayerResult {
     const layer = this.layerById(id);
+    const reason = this.refusal(layer);
+    if (reason) return { ok: false, reason };
     const cells = this.topLevel(this.graph.getSelectionCells()).filter((c) => c.getParent() !== layer);
-    if (!cells.length) return;
+    if (!cells.length) return { ok: true };
     const model = this.graph.getDataModel();
     model.beginUpdate();
     try {
@@ -546,6 +561,35 @@ export class MaxGraphEngine implements DiagramEngine {
       model.endUpdate();
     }
     this.dropUnselectable();
+    return { ok: true };
+  }
+
+  canUngroupSelection(): boolean {
+    return this.graph
+      .getSelectionCells()
+      .some((c) => (c.isVertex() && c.getChildCount() > 0) || (c.getParent()?.isVertex() && isGroupStyle(c.getParent()!.getStyle() as Record<string, unknown>)));
+  }
+
+  /** Why the layer cannot take new cells, if it cannot. */
+  private refusal(layer: Cell): 'locked' | 'hidden' | null {
+    if (isLockedStyle(layer.getStyle() as Record<string, unknown>)) return 'locked';
+    return layer.isVisible() ? null : 'hidden';
+  }
+
+  /** True when the active layer can hold cells the user can then select. */
+  private canCreate(): boolean {
+    return this.refusal(this.activeLayer()) === null;
+  }
+
+  private noLayerText(): string {
+    return 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.';
+  }
+
+  /** The active layer is about to be locked or hidden: hand the role to the first usable other layer, if there is one. */
+  private leaveActive(layer: Cell): void {
+    if (this.activeLayer() !== layer) return;
+    const next = this.layerCells().find((l) => l !== layer && this.refusal(l) === null);
+    if (next) this.activeLayerKey = next.getId() as string;
   }
 
   private layerCells(): Cell[] {
@@ -561,7 +605,9 @@ export class MaxGraphEngine implements DiagramEngine {
   /** The chosen layer, or the first one when none was chosen or it is gone (removed, undone, a new document). */
   private activeLayer(): Cell {
     const layers = this.layerCells();
-    return layers.find((l) => l.getId() === this.activeLayerKey) ?? layers[0];
+    const chosen = layers.find((l) => l.getId() === this.activeLayerKey) ?? layers[0];
+    // Undo or a loaded file can leave the choice locked or hidden.
+    return this.refusal(chosen) ? (layers.find((l) => this.refusal(l) === null) ?? chosen) : chosen;
   }
 
   /** True when the cell or an ancestor is hidden (a hidden layer hides everything in it). */

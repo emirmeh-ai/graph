@@ -74,7 +74,7 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
         <Button onClick={() => engine.groupSelection()} disabled={s.selectionCount === 0} title="Group selected shapes (Ctrl+G)">
           Group
         </Button>
-        <Button onClick={() => engine.ungroupSelection()} disabled={s.selectionCount === 0} title="Ungroup (Ctrl+Shift+G)">
+        <Button onClick={() => engine.ungroupSelection()} disabled={!engine.canUngroupSelection()} title="Ungroup (Ctrl+Shift+G)">
           Ungroup
         </Button>
         <Sep />
@@ -130,7 +130,7 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
         </Button>
         <Sep />
         {SHAPES.map(({ kind, label }) => (
-          <Button key={kind} onClick={() => engine.addShape(kind)} title={`Add ${label.toLowerCase()}`}>
+          <Button key={kind} onClick={() => controller.addShape(kind)} title={`Add ${label.toLowerCase()}`}>
             + {label}
           </Button>
         ))}

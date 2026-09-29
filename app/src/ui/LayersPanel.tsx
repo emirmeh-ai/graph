@@ -50,8 +50,9 @@ function LayerRow({
         type="radio"
         name="active-layer"
         aria-label={`Draw on ${layer.name}`}
-        title="New shapes go on this layer"
+        title={layer.locked || !layer.visible ? 'Unlock and show the layer to draw on it' : 'New shapes go on this layer'}
         checked={active}
+        disabled={layer.locked || !layer.visible}
         onChange={() => controller.setActiveLayer(layer.id)}
       />
       <button
@@ -118,12 +119,12 @@ export function LayersPanel({ engine, controller }: { engine: DiagramEngine; con
           aria-label="Move selection to layer"
           value=""
           disabled={selectionCount === 0}
-          onChange={(e) => e.target.value && engine.moveSelectionToLayer(e.target.value)}
+          onChange={(e) => e.target.value && controller.moveSelectionToLayer(e.target.value)}
           className="w-full rounded border border-slate-300 bg-transparent px-1 py-0.5 text-sm disabled:opacity-40 dark:border-slate-600"
         >
           <option value="">Choose layer…</option>
           {layers.map((l) => (
-            <option key={l.id} value={l.id}>
+            <option key={l.id} value={l.id} disabled={l.locked || !l.visible}>
               {l.name}
             </option>
           ))}

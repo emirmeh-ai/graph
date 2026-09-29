@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { ConnectorType, DiagramEngine, EdgePreset, Theme, Tool } from '../engine/DiagramEngine';
+import type { ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
 import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
 import { buildSchedule, scheduleToCsv } from '../schedule/schedule';
 import type { AutosaveStorage } from '../io/autosave';
@@ -77,7 +77,8 @@ export class EditorController {
       if (e.type === 'change') {
         this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection(), activeLayerId: engine.activeLayerId() });
         this.scheduleAutosave();
-      } else if (e.type === 'load') this.set({ revision: this.store.getState().revision + 1, activeLayerId: engine.activeLayerId() });
+      } else if (e.type === 'refused') this.set({ notice: { kind: 'error', text: e.text } });
+      else if (e.type === 'load') this.set({ revision: this.store.getState().revision + 1, activeLayerId: engine.activeLayerId() });
       else if (e.type === 'history') this.set({ canUndo: e.canUndo, canRedo: e.canRedo });
       else this.set({ selectionCount: e.ids.length, selectedIds: e.ids, hasPinnedSelection: engine.hasPinnedSelection() });
     });
@@ -214,8 +215,22 @@ export class EditorController {
   }
 
   setActiveLayer(id: string): void {
-    this.engine.setActiveLayer(id);
-    this.set({ activeLayerId: id });
+    if (this.engine.setActiveLayer(id)) this.set({ activeLayerId: id, notice: null });
+    else this.set({ notice: { kind: 'error', text: 'Unlock and show the layer before drawing on it.' } });
+  }
+
+  /** Adds a shape to the active layer; says so (and adds nothing) when that layer is locked or hidden. */
+  addShape(kind: ShapeKind): void {
+    if (this.engine.addShape(kind) === null) {
+      this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
+    }
+  }
+
+  moveSelectionToLayer(id: string): void {
+    const result = this.engine.moveSelectionToLayer(id);
+    if (!result.ok) {
+      this.set({ notice: { kind: 'error', text: `Cannot move to a ${result.reason} layer. Unlock and show it first.` } });
+    }
   }
 
   /** Removes an empty layer; otherwise says why not. */
