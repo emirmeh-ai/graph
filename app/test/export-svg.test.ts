@@ -22,3 +22,19 @@ describe('exportSvg (headless)', () => {
     expect(out).not.toBeNull();
   });
 });
+
+describe('exportSvg line hops', () => {
+  it('draws a hop (quadratic command) where an edge with jumpStyle=arc crosses an earlier edge', () => {
+    engine = new MaxGraphEngine({ container: document.body.appendChild(document.createElement('div')) });
+    engine.load(`<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="a" vertex="1" parent="1"><mxGeometry x="0" y="100" width="40" height="40" as="geometry"/></mxCell>
+<mxCell id="b" vertex="1" parent="1"><mxGeometry x="300" y="100" width="40" height="40" as="geometry"/></mxCell>
+<mxCell id="c" vertex="1" parent="1"><mxGeometry x="150" y="0" width="40" height="40" as="geometry"/></mxCell>
+<mxCell id="d" vertex="1" parent="1"><mxGeometry x="150" y="220" width="40" height="40" as="geometry"/></mxCell>
+<mxCell id="v" style="jumpStyle=arc;jumpSize=6;" edge="1" parent="1" source="c" target="d"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="h" style="jumpStyle=arc;jumpSize=6;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel>`);
+    const svg = engine.exportSvg()!.svg;
+    expect(svg).toMatch(/ Q /);
+  });
+});

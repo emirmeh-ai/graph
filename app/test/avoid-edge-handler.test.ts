@@ -75,7 +75,7 @@ describe('AvoidEdgeHandler', () => {
     expect(engine.canUndo()).toBe(false);
   });
   it('shift-click on the edge adds a waypoint, shift-click on a waypoint removes it', () => {
-    const { handler } = setup('libavoid=1;');
+    const { handler } = setup('libavoid=1;', '<Array as="points"><mxPoint x="100" y="60"/></Array>');
     const h = handler as AvoidEdgeHandler;
     const add = vi.spyOn(h, 'addPoint').mockImplementation(() => {});
     const remove = vi.spyOn(h, 'removePoint').mockImplementation(() => {});
@@ -88,5 +88,25 @@ describe('AvoidEdgeHandler', () => {
     h.mouseDown({} as never, me(true));
     expect(remove).toHaveBeenCalledWith(expect.anything(), 1);
     expect(add).toHaveBeenCalledOnce();
+  });
+
+  it('shift on a terminal or label handle falls through to the default behaviour', () => {
+    const { handler } = setup('libavoid=1;', '<Array as="points"><mxPoint x="100" y="60"/></Array>');
+    const h = handler as AvoidEdgeHandler;
+    const remove = vi.spyOn(h, 'removePoint').mockImplementation(() => {});
+    const sup = vi.spyOn(EdgeHandler.prototype, 'mouseDown').mockImplementation(() => {});
+    const handle = vi.spyOn(h, 'getHandleForEvent');
+    const me = { isConsumed: () => false, consume: vi.fn(), getEvent: () => ({ shiftKey: true }) } as never;
+    const last = h.abspoints.length - 1;
+    for (const idx of [0, last, -1000000000]) {
+      handle.mockReturnValue(idx);
+      h.mouseDown({} as never, me);
+    }
+    expect(remove).not.toHaveBeenCalled();
+    expect(sup).toHaveBeenCalledTimes(3);
+    handle.mockReturnValue(1);
+    h.mouseDown({} as never, me);
+    expect(remove).toHaveBeenCalledOnce();
+    sup.mockRestore();
   });
 });

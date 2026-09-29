@@ -80,7 +80,7 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
         </Button>
         <select
           aria-label="Edge style"
-          title="Avoid obstacles: shift-click an edge to add a waypoint"
+          title="Edge style. On an Avoid obstacles edge selected on the canvas, shift-click the edge to add a waypoint and shift-click a waypoint to remove it"
           value={s.edgePreset}
           onChange={(e) => controller.setEdgePreset(e.target.value as EdgePreset)}
           className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm dark:border-slate-600"

@@ -1,5 +1,6 @@
 import {
   ConnectionHandler,
+  ConnectorShape,
   EdgeHandler,
   Graph,
   InternalEvent,
@@ -153,6 +154,13 @@ export class MaxGraphEngine implements DiagramEngine {
     if (container) {
       // Edges hop over the edges drawn before them when their style says jumpStyle; others draw as before.
       graph.getCellRenderer().defaultEdgeShape = JumpConnectorShape;
+      // The default edge style names the registered 'connector' shape, which bypasses defaultEdgeShape.
+      const renderer = graph.getCellRenderer();
+      const shapeConstructor = renderer.getShapeConstructor.bind(renderer);
+      renderer.getShapeConstructor = (state) => {
+        const ctor = shapeConstructor(state);
+        return ctor === ConnectorShape ? JumpConnectorShape : ctor;
+      };
       // Hand-editing an avoid edge's waypoints pins it (in the same undo step) so the router stops overwriting them.
       graph.createEdgeHandlerInstance = (state) =>
         isAvoidStyle(state.style as Record<string, unknown>)
@@ -224,6 +232,7 @@ export class MaxGraphEngine implements DiagramEngine {
     this.gaveUp = false;
     this.routedEdges.clear();
     this.scheduleRoute();
+    this.scheduleHopRefresh();
   }
 
   serialize(): string {

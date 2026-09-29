@@ -20,6 +20,14 @@ interface Crossing {
   d: number;
 }
 
+function bbox(pts: Pt[]) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of pts) {
+    x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+  }
+  return { x0, y0, x1, y1 };
+}
+
 function crossingsOn(a: Pt, b: Pt, len: number, others: Pt[][], size: number): Crossing[] {
   const rx = b.x - a.x;
   const ry = b.y - a.y;
@@ -34,8 +42,11 @@ function crossingsOn(a: Pt, b: Pt, len: number, others: Pt[][], size: number): C
       if (Math.abs(denom) < EPS) continue; // parallel or collinear
       const t = ((p.x - a.x) * sy - (p.y - a.y) * sx) / denom;
       const u = ((p.x - a.x) * ry - (p.y - a.y) * rx) / denom;
-      // The other segment must be crossed properly: an endpoint touching (T-junction) is a join, not a crossing.
-      if (u <= EPS || u >= 1 - EPS) continue;
+      // Half-open on the other segment, so a crossing exactly at one of its bend vertices is counted once, by the
+      // segment that starts there. The polyline's own first and last points are joins (T-junction), not crossings.
+      if (u < -EPS || u >= 1 - EPS) continue;
+      if (j === 0 && u <= EPS) continue;
+      if (t < 0 || t > 1) continue;
       const d = t * len;
       if (d < size || len - d < size) continue; // no room for a hop
       found.push({ d });
@@ -57,6 +68,12 @@ function crossingsOn(a: Pt, b: Pt, len: number, others: Pt[][], size: number): C
  */
 export function computeHops(pts: Pt[], others: Pt[][], style: JumpStyle, size: number): Seg[] {
   if (!pts.length) return [];
+  const box = bbox(pts);
+  const near = others.filter((o) => {
+    if (o.length < 2) return false;
+    const q = bbox(o);
+    return q.x1 >= box.x0 - size && q.x0 <= box.x1 + size && q.y1 >= box.y0 - size && q.y0 <= box.y1 + size;
+  });
   const out: Seg[] = [{ op: 'moveTo', x: pts[0].x, y: pts[0].y }];
   for (let i = 0; i + 1 < pts.length; i++) {
     const a = pts[i];
@@ -67,7 +84,7 @@ export function computeHops(pts: Pt[], others: Pt[][], style: JumpStyle, size: n
       const uy = (b.y - a.y) / len;
       const nx = uy; // hop to the left of travel
       const ny = -ux;
-      for (const { d } of crossingsOn(a, b, len, others, size)) {
+      for (const { d } of crossingsOn(a, b, len, near, size)) {
         const before = { x: a.x + ux * (d - size), y: a.y + uy * (d - size) };
         const mid = { x: a.x + ux * d, y: a.y + uy * d };
         const after = { x: a.x + ux * (d + size), y: a.y + uy * (d + size) };

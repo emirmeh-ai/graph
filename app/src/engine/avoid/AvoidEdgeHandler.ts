@@ -24,8 +24,9 @@ export class AvoidEdgeHandler extends EdgeHandler {
         me.consume();
         return;
       }
-      if (handle !== null && this.isRemovePointEvent(me.getEvent())) {
-        this.removePoint(this.state, handle); // ignores the terminals and the label handle
+      // Only a real bend: the terminals and the label handle must still get their normal press.
+      if (handle !== null && handle > 0 && handle < this.abspoints.length - 1 && this.isRemovePointEvent(me.getEvent())) {
+        this.removePoint(this.state, handle);
         me.consume();
         return;
       }

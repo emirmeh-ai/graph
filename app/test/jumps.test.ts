@@ -66,6 +66,24 @@ describe('computeHops', () => {
     expect(segs.map((s) => s.x)).toEqual([0, 44, 56, 100]);
   });
 
+  it('hops exactly once when the crossing is at the bend vertex of the other edge', () => {
+    const bend = [{ x: 50, y: 0 }, { x: 50, y: 50 }, { x: 50, y: 100 }]; // vertex right on the line
+    const segs = computeHops(H, [bend], 'gap', 6);
+    expect(segs.map((s) => s.x)).toEqual([0, 44, 56, 100]);
+  });
+
+  it('does not hop when the other polyline only ends on this edge', () => {
+    const ends = [{ x: 50, y: 0 }, { x: 50, y: 50 }]; // last point on the line
+    expect(computeHops(H, [ends], 'arc', 6)).toHaveLength(2);
+    const starts = [{ x: 50, y: 50 }, { x: 50, y: 100 }]; // first point on the line
+    expect(computeHops(H, [starts], 'arc', 6)).toHaveLength(2);
+  });
+
+  it('ignores edges whose bounding box is far away', () => {
+    const far = [{ x: 500, y: 0 }, { x: 500, y: 100 }];
+    expect(computeHops(H, [far], 'arc', 6)).toHaveLength(2);
+  });
+
   it('does not hop at a T-junction where another edge ends on this one', () => {
     const t = [{ x: 50, y: 50 }, { x: 50, y: 100 }];
     expect(computeHops(H, [t], 'arc', 6)).toHaveLength(2);

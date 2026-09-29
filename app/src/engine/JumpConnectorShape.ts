@@ -17,7 +17,7 @@ export class JumpConnectorShape extends ConnectorShape {
     const style = this.style as Record<string, unknown> | null;
     const jump = String(style?.[JUMP_STYLE_KEY] ?? '');
     const state = this.state;
-    if (!JUMP_STYLES.has(jump) || !state) return super.paintLine(c, pts, rounded);
+    if (!JUMP_STYLES.has(jump) || !state || !state.view.states.has(state.cell)) return super.paintLine(c, pts, rounded);
 
     const size = Number(style?.[JUMP_SIZE_KEY]);
     const others: Pt[][] = [];
@@ -28,6 +28,8 @@ export class JumpConnectorShape extends ConnectorShape {
       if (abs.length >= 2 && abs.every((p) => p)) others.push(abs as Point[]);
     }
     const segs = computeHops(pts, others, jump as JumpStyle, size > 0 ? size : DEFAULT_JUMP_SIZE);
+    // Known limitation: a hopping edge is drawn with sharp corners (rounded corners are only kept while nothing
+    // is crossed), since replaying rounded corners around hops would mean re-implementing addPoints.
     // No crossings: the plain polyline, so rounded corners still apply.
     if (segs.length === pts.length) return super.paintLine(c, pts, rounded);
 
