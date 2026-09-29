@@ -25,7 +25,7 @@ async function handle({ seq, shapes, edges, tier }: RouteRequest): Promise<Route
     return { seq, routes, degraded };
   } catch (err) {
     console.error('avoid router worker: request failed', err);
-    return { seq, routes: [], degraded: true };
+    return { seq, routes: [], degraded: true, error: true };
   }
 }
 

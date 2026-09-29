@@ -11,4 +11,6 @@ export interface RouteResponse {
   seq: number;
   routes: Route[];
   degraded: boolean;
+  /** Set only when the worker threw; routes is empty and must not be applied. */
+  error?: true;
 }
