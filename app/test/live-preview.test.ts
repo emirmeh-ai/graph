@@ -38,6 +38,7 @@ function setup() {
   /** What maxGraph's start()/checkPreview() leave behind for a live-preview drag of `cells`. */
   const beginDrag = (cells: Cell[]) => {
     selection.cells = cells;
+    selection.cell = cells[0];
     for (const c of cells) selection.cellCount += selection.addStates(c, selection.allCells);
     selection.livePreviewActive = true;
     selection.livePreviewUsed = true;
@@ -116,7 +117,7 @@ describe('live preview routing', () => {
     beginDrag([a]);
     selection.updateLivePreview(20, 10);
     const previewSeq = workers[0].posts.at(-1)!.seq;
-    graph.moveCells([a], 20, 10); // what mouseUp does
+    selection.moveCells([a], 20, 10, false, null, new MouseEvent('mouseup')); // what mouseUp does
     selection.reset();
     await flush();
     const full = workers[0].posts.at(-1)!;
@@ -152,7 +153,7 @@ describe('live preview routing', () => {
     beginDrag([a]);
     selection.updateLivePreview(20, 10);
     workers[0].reply({ seq: workers[0].posts.at(-1)!.seq, routes: [{ edgeId: 'e', points: ROUTE }] });
-    graph.moveCells([a], 20, 10);
+    selection.moveCells([a], 20, 10, false, null, new MouseEvent('mouseup'));
     selection.reset();
     const { relayout } = probe(graph);
     expect(relayout()).toContain(1); // still the preview route, not the stale model points
@@ -174,7 +175,7 @@ describe('live preview routing', () => {
       beginDrag([a]);
       selection.updateLivePreview(20, 10);
       workers[0].reply({ seq: workers[0].posts.at(-1)!.seq, routes: [{ edgeId: 'e', points: ROUTE }] });
-      graph.moveCells([a], 20, 10);
+      selection.moveCells([a], 20, 10, false, null, new MouseEvent('mouseup'));
       selection.reset();
       expect(priv().holdingPreview).toBe(true);
       vi.advanceTimersByTime(5000);
@@ -268,6 +269,53 @@ describe('live preview routing', () => {
     expect(priv().holdingPreview).toBe(false);
   });
 
+  const dragAndDrop = async () => {
+    const ctx = setup();
+    await flush();
+    ctx.workers[0].reply({ seq: 1 });
+    ctx.beginDrag([ctx.a]);
+    ctx.selection.updateLivePreview(20, 10);
+    ctx.workers[0].reply({ seq: ctx.workers[0].posts.at(-1)!.seq, routes: [{ edgeId: 'e', points: ROUTE }] });
+    return ctx;
+  };
+
+  it('a new drag starting during the hold clears the held routes', async () => {
+    const { selection, a } = await dragAndDrop();
+    selection.moveCells([a], 20, 10, false, null, new MouseEvent('mouseup'));
+    selection.reset();
+    expect(priv().holdingPreview).toBe(true);
+    selection.start(a, 0, 0);
+    expect(priv().holdingPreview).toBe(false);
+    expect(priv().previewPoints.size).toBe(0);
+  });
+
+  it('a clone drop does not hold the preview', async () => {
+    const { selection, a } = await dragAndDrop();
+    selection.cloning = true;
+    selection.moveCells([a], 20, 10, true, null, new MouseEvent('mouseup'));
+    selection.reset();
+    expect(priv().holdingPreview).toBe(false);
+    expect(priv().previewPoints.size).toBe(0);
+  });
+
+  it('an unrelated model change mid-drag (undo, script) is not mistaken for a drop', async () => {
+    const { selection, graph } = await dragAndDrop();
+    graph.getDataModel().setStyle(graph.getDataModel().getCell('b')!, { fillColor: '#ff0000' });
+    selection.reset();
+    expect(priv().holdingPreview).toBe(false);
+    expect(priv().previewPoints.size).toBe(0);
+  });
+
+  it('an edit during the hold ends it, so held routes do not override a pin or waypoint edit', async () => {
+    const { selection, a, graph } = await dragAndDrop();
+    selection.moveCells([a], 20, 10, false, null, new MouseEvent('mouseup'));
+    selection.reset();
+    expect(priv().holdingPreview).toBe(true);
+    graph.getDataModel().setStyle(graph.getDataModel().getCell('b')!, { fillColor: '#ff0000' });
+    expect(priv().holdingPreview).toBe(false);
+    expect(priv().previewPoints.size).toBe(0);
+  });
+
   describe('edges inside a dragged group, view scale 2', () => {
     const NESTED = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
 <mxCell id="g" vertex="1" parent="1"><mxGeometry x="100" y="100" width="200" height="100" as="geometry"/></mxCell>
@@ -292,7 +340,7 @@ describe('live preview routing', () => {
       workers[0].reply({ seq: req.seq, routes: [{ edgeId: 'e', points: route }] });
       // during the frame the group's state origin is still (100,100)
       expect(seen.some((pts) => pts.length === 1 && pts[0].x === 100 && pts[0].y === 100)).toBe(true);
-      graph.moveCells([g], 20, 10);
+      selection.moveCells([g], 20, 10, false, null, new MouseEvent('mouseup'));
       selection.reset();
       seen.length = 0;
       graph.getView().invalidate(graph.getDataModel().getCell('e')!);
