@@ -113,7 +113,7 @@ Status: **verified** = licence read from the project's own page this session; **
 
 ## Phase 1: Editor Core (1 dev 9-13 wks / 2-3 devs 6-9 wks)
 
-- Canvas on the chosen engine: drag and drop, libavoid routing with live re-route, line hops, manual waypoint override. *Status: libavoid routing is implemented and re-routes on drop (see `docs/plans/2026-09-28-libavoid-integration-design.md`, Implementation notes). Live preview while dragging is still pending; line hops and manual waypoint override are not started.*
+- Canvas on the chosen engine: drag and drop, libavoid routing with live re-route, line hops, manual waypoint override. *Status: libavoid routing is implemented, with live re-route while dragging (cheap-tier preview routes, full tier on drop), line hops, and manual waypoint pinning (see `docs/plans/2026-09-28-libavoid-integration-design.md`, Implementation notes). Browser verification of the live preview is still pending.*
 - Typed connectors as style presets, device role/VLAN/circuit metadata with an editing panel.
 - Groups, containers, layers, align and arrange (elkjs for arrange).
 - `.drawio` open/save, PNG/SVG/PDF export, File System Access API save, IndexedDB autosave, light/dark theme.

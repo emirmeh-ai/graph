@@ -55,7 +55,7 @@ app/src/engine/avoid/
 
 ## Implementation notes
 
-Status: implemented on branch `feature/libavoid-routing`. Routes update on drop; live preview while dragging is NOT working yet (see Known gap). Deviations from the design above:
+Status: implemented (branches `feature/libavoid-routing`, `feature/routing-finish`). Routes re-route live while dragging and at full quality on drop. Deviations from the design above:
 
 - **Edge marker**: avoid-routed edges are marked with a `libavoid=1` style entry; the engine detects them by that marker rather than by preset alone.
 - **Coordinates**: the engine sends the worker a snapshot of shapes in absolute coordinates on each request, not incremental diffs.
@@ -70,7 +70,17 @@ Status: implemented on branch `feature/libavoid-routing`. Routes update on drop;
 - **Pin placement**: connection pins sit at shape centres, so routes pass over the tops of shapes rather than attaching at the border.
 - **ConnType**: `A.ConnType` is missing from the `.d.ts` and was confirmed at runtime, as the spike suggested; no other empirical discovery was needed.
 - **Node detection**: the Node-vs-browser wasm load path is chosen via `process.versions` so the same core runs under Vitest and in the browser.
+- **Manual pins**: an edge with hand-placed waypoints carries the style marker `libavoid_pinned=1`; the router skips pinned edges (excluded from the snapshot) and never overwrites their points. Shift-click on an avoid edge adds or removes a waypoint via `AvoidEdgeHandler`, which sets the pin in the same undo step. Dragging the whole edge does not pin it.
+- **Line hops**: the edge shape constructor is wrapped (`getShapeConstructor`) so connector edges render as `JumpConnectorShape`, driven by the `jumpStyle` / `jumpSize` styles. Rounded corners are lost on an edge while it hops.
+- **Live preview**: see the next section; preview routes are view-only and never enter the model or `routedEdges`.
 
-### KNOWN GAP: no live preview during drag
+### Live re-route while dragging
 
-maxGraph's SelectionHandler moves a preview and does not change the model until mouse-up, so the mirror never sees intermediate positions. The cheap tier therefore never fires; routes update on drop only, at full quality. Follow-up: route from `CellState` (the live preview geometry) during the drag.
+maxGraph's SelectionHandler previews a drag only in the view and writes the model on mouse-up. We turn on its live preview (`maxLivePreview = 20`; above 20 dragged cells maxGraph falls back to the outline preview) and hook it:
+
+- `selection.updateLivePreview(dx, dy)` is wrapped. After the original shifts the dragged vertices' view states, the engine builds offsets for the top-level moved vertices (screen px divided by view scale) and calls `requestPreviewRoutes`, which posts a cheap-tier snapshot with those vertices shifted. The model and undo history are untouched; the request reuses the `lastRequestKey` dedupe.
+- `AvoidRouter` is latest-wins for cheap requests: while a response is outstanding only the newest cheap request is held, and it is posted when that response lands (N mouse moves cause at most 2 posts, no backlog in the worker). A full request posts at once and drops the held one. Every response, stale or error, decrements the outstanding counter.
+- While a drag is previewing, a cheap-tier response (the router reports the tier of the request it answers) fills `previewPoints` (absolute interior bends) instead of `applyRoutes`, then the engine re-invokes `selection.updateLivePreview(currentDx, currentDy)`. The patched `GraphView.updatePoints` substitutes preview points only inside such a frame (or the post-drop hold), converting them against the edge state's own origin, so edges inside a dragged group or after a drop land on the routed absolute position. Revalidating an edge outside a frame would lay it out against the undragged shapes and flicker.
+- On a drop (`moveCells` changed the model), `reset()` keeps the preview routes until the full-tier response is applied (or a 1.5 s timeout), then re-lays those edges out from the model; on Escape (no model change) they are cleared at once. A worker respawn mid-drag re-requests the shifted positions. Clone drags, drags without unpinned avoid edges, and drags of over 20 cells do no preview work.
+
+Not verified in a browser yet: real mouse drags, visual smoothness, and behaviour with the 20-cell cap.
