@@ -124,5 +124,36 @@ describe('AvoidRouter', () => {
       router.request(cheap(2)); // nothing outstanding: posts at once
       expect(worker.sent).toHaveLength(3);
     });
+    it('passes the tier of the answered request to the consumer', () => {
+      const worker = new FakeWorker();
+      const tiers: string[] = [];
+      const router = new AvoidRouter(worker as never, (_res, tier) => tiers.push(tier));
+      router.request(cheap(1));
+      ok(worker, 0);
+      router.request({ shapes: [], edges: [], tier: 'full' });
+      ok(worker, 1);
+      expect(tiers).toEqual(['cheap', 'full']);
+    });
+
+    it('still posts the held request when the consumer throws', () => {
+      const worker = new FakeWorker();
+      const router = new AvoidRouter(worker as never, () => {
+        throw new Error('boom');
+      });
+      router.request(cheap(1));
+      router.request(cheap(2));
+      expect(() => ok(worker, 0)).toThrow('boom');
+      expect(worker.sent).toHaveLength(2);
+    });
+
+    it('a full request forgets lost replies so cheap requests are not blocked forever', () => {
+      const worker = new FakeWorker();
+      const router = new AvoidRouter(worker as never, () => {});
+      router.request(cheap(1)); // never answered
+      router.request({ shapes: [], edges: [], tier: 'full' });
+      ok(worker, 1);
+      router.request(cheap(2));
+      expect(worker.sent).toHaveLength(3);
+    });
   });
 });

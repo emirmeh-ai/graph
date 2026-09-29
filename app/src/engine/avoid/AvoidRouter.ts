@@ -27,20 +27,25 @@ export class AvoidRouter {
   private outstanding = 0;
   /** Newest cheap request that arrived while a response was outstanding; posted when that response lands. */
   private held?: RouteInput;
+  /** Tier of the most recently posted request; a response that passes the seq check answers exactly that one. */
+  private latestTier: Tier = 'full';
 
   constructor(
     private readonly worker: WorkerLike,
-    private readonly onRoutes: (res: RouteResponse) => void,
+    private readonly onRoutes: (res: RouteResponse, tier: Tier) => void,
     private readonly onFatal?: () => void,
   ) {
     this.worker.onmessage = (e) => {
       this.outstanding = Math.max(0, this.outstanding - 1);
-      this.handle(e.data);
-      // The handler may have respawned the router (onFatal); a held request then belongs to a dead worker's queue.
-      const held = this.held;
-      if (held && this.outstanding === 0) {
-        this.held = undefined;
-        this.post(held);
+      try {
+        this.handle(e.data);
+      } finally {
+        // Even if the consumer threw, the held request must go out or the drag would stall until the next full one.
+        const held = this.held;
+        if (held && this.outstanding === 0) {
+          this.held = undefined;
+          this.post(held);
+        }
       }
     };
   }
@@ -53,12 +58,13 @@ export class AvoidRouter {
       return;
     }
     this.consecutiveErrors = 0;
-    this.onRoutes(res);
+    this.onRoutes(res, this.latestTier);
   }
 
   private post(input: RouteInput): void {
     this.seq += 1;
     this.latestSeq = this.seq;
+    this.latestTier = input.tier;
     this.outstanding += 1;
     this.worker.postMessage({ seq: this.seq, ...input });
   }
@@ -71,6 +77,8 @@ export class AvoidRouter {
       return;
     }
     this.held = undefined;
+    // A full request is the recovery point: forget replies that never came so a lost one cannot block cheap requests forever.
+    if (input.tier === 'full') this.outstanding = 0;
     this.post(input);
   }
 }

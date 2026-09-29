@@ -47,6 +47,7 @@ export interface AvoidWorker {
 
 /** Gives up respawning a crashing worker after this many consecutive fatal errors. */
 const MAX_RESPAWNS = 3;
+const HOLD_TIMEOUT_MS = 1500;
 
 function createBrowserWorker(): AvoidWorker | undefined {
   if (typeof Worker === 'undefined') return undefined; // vitest/jsdom, very old browsers
@@ -121,8 +122,19 @@ export class MaxGraphEngine implements DiagramEngine {
   private previewing = false;
   /** True while our own response handler re-invokes updateLivePreview, so that call does not request again. */
   private applyingPreview = false;
-  /** Preview routes by edge id, relative to the edge's parent origin like geometry.points. View-only, never serialized. */
-  private previewPoints = new Map<string, MxPoint[]>();
+  /** Preview routes by edge id: absolute interior bend points, converted against the edge state's own origin when laid out,
+   * so they stay right whether an ancestor is being dragged (preview) or has just been moved (drop). View-only, never serialized. */
+  private previewPoints = new Map<string, Point[]>();
+  /** True only inside a live-preview frame (view states shifted); outside it the states are unshifted and preview points would mislay edges. */
+  private inPreviewFrame = false;
+  /** After a drop the preview routes stay until the full-quality response replaces them, so edges do not pop back to stale points. */
+  private holdingPreview = false;
+  private holdTimer?: ReturnType<typeof setTimeout>;
+  /** A non-routing model change happened during the drag: a drop (kept preview) rather than a cancel. */
+  private droppedDuringPreview = false;
+  private lastOffsets?: Map<Cell, { dx: number; dy: number }>;
+  /** Whether this drag has any unpinned avoid edge; decided once per drag so idle drags cost nothing per mouse move. */
+  private previewEnabled?: boolean;
 
   constructor({ container, createAvoidWorker }: MaxGraphEngineOptions = {}) {
     this.container = container;
@@ -176,8 +188,6 @@ export class MaxGraphEngine implements DiagramEngine {
 
     // Model edits during a gesture are routed with the cheap tier; the reset() that ends the gesture
     // clears the flag before the (microtask-coalesced) request is built, so a drop routes once, at full quality.
-    // Note: maxGraph only previews a drag in the view (no live preview by default), so the model normally
-    // changes once, at the drop; the cheap tier applies if a live-preview gesture ever writes mid-drag.
     const selection = graph.getPlugin<SelectionHandler>('SelectionHandler');
     // While dragging, edges follow the moving shapes: maxGraph's live preview shifts the dragged shapes' view states
     // each mouse move; the router computes preview routes for those positions, and updatePoints below substitutes them.
@@ -186,35 +196,69 @@ export class MaxGraphEngine implements DiagramEngine {
     const view = graph.getView();
     const updatePoints = view.updatePoints.bind(view);
     view.updatePoints = (edge, points, source, target) => {
-      const preview = this.previewPoints.get(edge.cell.getId() as string);
-      updatePoints(edge, preview ?? points, source, target);
+      const preview = this.inPreviewFrame || this.holdingPreview ? this.previewPoints.get(edge.cell.getId() as string) : undefined;
+      updatePoints(edge, preview ? preview.map((p) => new MxPoint(p.x - edge.origin.x, p.y - edge.origin.y)) : points, source, target);
     };
     if (selection) {
       const start = selection.start.bind(selection);
       const reset = selection.reset.bind(selection);
+      const mouseUp = selection.mouseUp.bind(selection);
       const updateLivePreview = selection.updateLivePreview.bind(selection);
+      const frame = (dx: number, dy: number) => {
+        this.inPreviewFrame = true;
+        try {
+          updateLivePreview(dx, dy);
+        } finally {
+          this.inPreviewFrame = false;
+        }
+      };
       selection.updateLivePreview = (dx, dy) => {
-        updateLivePreview(dx, dy);
-        if (this.applyingPreview) return;
+        if (this.applyingPreview) return frame(dx, dy);
+        if (selection.cloning || !this.hasPreviewEdges()) return updateLivePreview(dx, dy);
         const offsets = this.previewOffsets(selection.cells ?? [], dx / view.scale, dy / view.scale);
-        if (!offsets.size) return;
-        this.previewing = true;
+        if (!offsets.size) return updateLivePreview(dx, dy);
+        if (!this.previewing) {
+          this.previewing = true;
+          this.droppedDuringPreview = false;
+          this.clearHold();
+        }
+        this.lastOffsets = offsets;
+        frame(dx, dy);
         this.requestPreviewRoutes(offsets);
+      };
+      // maxGraph applies the drop (moveCells) inside mouseUp and calls reset() afterwards; if the move throws, still end the gesture.
+      selection.mouseUp = (sender, me) => {
+        try {
+          mouseUp(sender, me);
+        } catch (err) {
+          if (this.dragging) selection.reset();
+          throw err;
+        }
       };
       selection.start = (...args) => {
         this.dragging = true;
+        this.previewEnabled = undefined;
+        this.clearHold();
         start(...args);
       };
       selection.reset = () => {
         const wasPreviewing = this.previewing;
-        this.previewPoints.clear();
+        const dropped = wasPreviewing && this.droppedDuringPreview;
         this.previewing = false;
+        this.previewEnabled = undefined;
+        this.lastOffsets = undefined;
+        this.droppedDuringPreview = false;
+        if (dropped && this.previewPoints.size) this.startHold();
+        else this.previewPoints.clear(); // Escape/cancel: the model is unchanged, edges go straight back
         const was = this.dragging;
         this.dragging = false;
-        reset();
-        // A cheap-tier request went out mid-drag: follow it with a full-quality one.
-        if ((was || wasPreviewing) && this.avoidRouter && this.lastRequestTier === 'cheap') this.scheduleRoute();
-        if (was) this.scheduleHopRefresh();
+        try {
+          reset();
+        } finally {
+          // A cheap-tier request went out mid-drag: follow it with a full-quality one.
+          if ((was || wasPreviewing) && this.avoidRouter && this.lastRequestTier === 'cheap') this.scheduleRoute();
+          if (was) this.scheduleHopRefresh();
+        }
       };
     }
 
@@ -231,6 +275,7 @@ export class MaxGraphEngine implements DiagramEngine {
     this.undoManager.addListener(InternalEvent.ADD, () => this.emitHistory());
     model.addListener(InternalEvent.CHANGE, () => {
       if (this.loading) return;
+      if (this.previewing && !this.routing) this.droppedDuringPreview = true;
       this.emit({ type: 'change' });
       this.scheduleHopRefresh();
       if (!this.routing) {
@@ -259,6 +304,7 @@ export class MaxGraphEngine implements DiagramEngine {
     this.emit({ type: 'load' });
     this.gaveUp = false;
     this.routedEdges.clear();
+    this.endPreview();
     this.scheduleRoute();
     this.scheduleHopRefresh();
   }
@@ -516,6 +562,7 @@ export class MaxGraphEngine implements DiagramEngine {
 
   destroy(): void {
     this.destroyed = true;
+    this.endPreview();
     this.listeners.clear();
     this.avoidWorker?.terminate?.();
     this.avoidWorker = undefined;
@@ -535,6 +582,8 @@ export class MaxGraphEngine implements DiagramEngine {
 
   private requestRoutes(): void {
     if (this.loading || this.destroyed) return;
+    // A respawn or model change mid-drag: keep asking for the shifted positions, not the model's.
+    if (this.previewing && this.lastOffsets) return this.requestPreviewRoutes(this.lastOffsets);
     const snap = this.snapshotForRouter();
     if (!snap.edges.length) {
       this.lastRequestKey = undefined; // routes are gone with the edges; a later identical snapshot must be re-sent
@@ -548,6 +597,50 @@ export class MaxGraphEngine implements DiagramEngine {
     this.lastRequestKey = key;
     this.lastRequestTier = tier;
     router.request({ ...snap, tier });
+  }
+
+  private hasPreviewEdges(): boolean {
+    if (this.previewEnabled === undefined) this.previewEnabled = this.snapshotForRouter().edges.length > 0;
+    return this.previewEnabled;
+  }
+
+  private startHold(): void {
+    this.holdingPreview = true;
+    clearTimeout(this.holdTimer);
+    // If no full response ever arrives (worker gone, nothing to route) the model layout takes over again.
+    this.holdTimer = setTimeout(() => this.finishHold(), HOLD_TIMEOUT_MS);
+  }
+
+  private clearHold(): void {
+    clearTimeout(this.holdTimer);
+    this.holdTimer = undefined;
+    this.holdingPreview = false;
+  }
+
+  /** Drops the held preview routes and re-lays out those edges from the model (a no-op if the model already matches). */
+  private finishHold(): void {
+    if (!this.holdingPreview) return;
+    const ids = [...this.previewPoints.keys()];
+    this.clearHold();
+    this.previewPoints.clear();
+    if (this.destroyed) return;
+    const model = this.graph.getDataModel();
+    const view = this.graph.getView();
+    for (const id of ids) {
+      const cell = model.getCell(id);
+      if (cell) view.invalidate(cell);
+    }
+    view.validate();
+  }
+
+  private endPreview(): void {
+    this.previewing = false;
+    this.droppedDuringPreview = false;
+    this.previewEnabled = undefined;
+    this.lastOffsets = undefined;
+    this.dragging = false;
+    this.clearHold();
+    this.previewPoints.clear();
   }
 
   /** Top-level moved vertices only: a moved cell's descendants shift with it, so listing them would shift them twice. */
@@ -580,15 +673,14 @@ export class MaxGraphEngine implements DiagramEngine {
   /** Stores preview routes and has the selection handler re-lay-out the dragged frame through them (view only). */
   private applyPreviewRoutes(res: RouteResponse): void {
     const selection = this.graph.getPlugin<SelectionHandler>('SelectionHandler');
-    if (!selection) return;
+    if (!selection || this.destroyed) return;
     const model = this.graph.getDataModel();
     this.previewPoints.clear();
     for (const { edgeId, points } of res.routes) {
       const cell = model.getCell(edgeId);
       const style = cell?.getStyle() as Record<string, unknown> | undefined;
       if (!cell || !cell.isEdge() || !isAvoidStyle(style) || isPinned(style)) continue;
-      const o = this.originOf(cell);
-      this.previewPoints.set(edgeId, points.slice(1, -1).map((p) => new MxPoint(p.x - o.x, p.y - o.y)));
+      this.previewPoints.set(edgeId, points.slice(1, -1).map((p) => ({ x: p.x, y: p.y })));
     }
     // The handler restores the dragged states after each frame, so an edge revalidated on its own would be laid out
     // against the undragged shapes: re-run the frame, which shifts the states, validates, and restores.
@@ -612,10 +704,14 @@ export class MaxGraphEngine implements DiagramEngine {
     this.avoidWorker = worker;
     this.avoidRouter = new AvoidRouter(
       worker,
-      (res) => {
+      (res, tier) => {
         this.respawns = 0;
-        if (this.previewing) this.applyPreviewRoutes(res);
-        else this.applyRoutes(res);
+        // Only a cheap answer to a drag frame is a preview; anything else is a real route for the model.
+        if (this.previewing && tier === 'cheap') this.applyPreviewRoutes(res);
+        else {
+          this.applyRoutes(res);
+          if (tier === 'full') this.finishHold();
+        }
       },
       () => this.respawnAvoidRouter(),
     );
@@ -716,6 +812,7 @@ export class MaxGraphEngine implements DiagramEngine {
   }
 
   private applyRoutes(res: RouteResponse): void {
+    if (this.destroyed) return;
     const model = this.graph.getDataModel();
     const writes: [Cell, MxPoint[]][] = [];
     for (const { edgeId, points } of res.routes) {
