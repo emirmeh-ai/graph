@@ -36,7 +36,7 @@ describe('round trip through the real app code (open -> engine -> save)', () => 
     const src = readFileSync(join(dir, 'network-campus.drawio'), 'utf8');
     engine = new MaxGraphEngine();
     const doc = await openDocument(engine, src);
-    const id = engine.addShape('rounded', { x: 500, y: 500 });
+    const id = engine.addShape('rounded', { x: 500, y: 500 })!;
     const diff = semanticDiff(src, saveDocument(engine, doc));
     expect(diff).toEqual([{ cellId: id, kind: 'extra-cell', detail: 'unexpected new cell' }]);
   });
@@ -44,7 +44,7 @@ describe('round trip through the real app code (open -> engine -> save)', () => 
   it('rejects a non-draw.io file and leaves the open diagram alone', async () => {
     engine = new MaxGraphEngine();
     const doc = newDocument(engine);
-    const id = engine.addShape('rectangle');
+    const id = engine.addShape('rectangle')!;
     await expect(openDocument(engine, '<html/>')).rejects.toThrow();
     expect(saveDocument(engine, doc)).toContain(`id="${id}"`);
   });

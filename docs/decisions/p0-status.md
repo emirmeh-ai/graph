@@ -42,7 +42,7 @@ Sources: npm registry metadata (fetched this session) and primary pages via web 
 | draw.io (jgraph/drawio) | Apache-2.0 | LICENSE file. Trademark and its stencil libraries: not to be used. |
 | libavoid / adaptagrams | LGPL-2.1-or-later | Repo statement. Commercial dual licence offered. |
 | libavoid-js | LGPL-2.1-or-later | npm. 0.5.0-beta.5, published 2026-02-23. Single-maintainer wrapper (small project). |
-| elkjs | **EPL-2.0 OR GPL-3.0-or-later** | npm. We take EPL-2.0. LICENSE.md in the package is EPL-2.0. Obligations (source availability for modified EPL files, licence notice) not reviewed. |
+| elkjs | **EPL-2.0 OR GPL-3.0-or-later** | npm. We take EPL-2.0. LICENSE.md in the package is EPL-2.0. Obligations (source availability for modified EPL files, licence notice) not reviewed. P1 Task 3: used unmodified as an npm dependency (`elkjs/lib/elk.bundled.js`, lazy-loaded for Arrange); the licence notice ships with the package. |
 | mermaid | MIT | npm and repo LICENSE. Current 12.0.0. |
 | gifenc | MIT | Last published 2022-05. Works, unmaintained. |
 | mp4-muxer, webm-muxer | MIT | **Deprecated** by their author: "superseded by Mediabunny". |

@@ -1,4 +1,4 @@
-import type { EdgePreset, ShapeKind } from './DiagramEngine';
+import type { ConnectorType, EdgePreset, ShapeKind } from './DiagramEngine';
 
 /**
  * Presets are written into each cell's own style (not only a stylesheet default) so the saved
@@ -40,3 +40,19 @@ export const EDGE_PRESETS: Record<EdgePreset, StyleMap> = {
 
 /** Keys owned by a preset; cleared from an edge before another preset is applied. */
 export const EDGE_PRESET_KEYS = ['edgeStyle', 'rounded', 'curved', 'elbow', 'orthogonalLoop', 'jettySize', AVOID_STYLE_KEY, PIN_STYLE_KEY] as const;
+
+/** Cell attribute holding the connector type, so the cable schedule can read it. */
+export const CONNECTOR_ATTR = 'connector_type';
+
+/**
+ * Connector types are a separate axis from the routing presets: they only touch stroke look, never the
+ * routing keys above. Copper is solid dark green, so it is distinct from an untyped edge (theme default colour, width 1).
+ */
+export const CONNECTOR_STYLES: Record<ConnectorType, StyleMap> = {
+  fibre: { strokeColor: '#d97706', strokeWidth: 2, dashed: 1, dashPattern: '8 4' },
+  copper: { strokeColor: '#2e7d32', strokeWidth: 2 },
+  wan: { strokeColor: '#2563eb', strokeWidth: 3, dashed: 1, dashPattern: '2 4' },
+};
+
+/** Keys owned by a connector type; cleared from an edge before another type is applied. */
+export const CONNECTOR_STYLE_KEYS = ['strokeColor', 'strokeWidth', 'dashed', 'dashPattern'] as const;

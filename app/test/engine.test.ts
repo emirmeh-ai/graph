@@ -19,8 +19,8 @@ const TWO_SHAPES_AND_EDGE = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" 
 describe('MaxGraphEngine (headless)', () => {
   it('adds each shape kind with its size and a draw.io style', () => {
     engine = new MaxGraphEngine();
-    const rect = engine.addShape('rectangle', { x: 13, y: 27 });
-    const ell = engine.addShape('ellipse', { x: 300, y: 300 });
+    const rect = engine.addShape('rectangle', { x: 13, y: 27 })!;
+    const ell = engine.addShape('ellipse', { x: 300, y: 300 })!;
     const c = cells(engine);
     expect(c.get(rect)!.geometry).toEqual({ x: 10, y: 30, width: 120, height: 60 }); // snapped to the 10px grid
     expect(c.get(ell)!.style).toMatchObject({ shape: 'ellipse', perimeter: 'ellipsePerimeter' });
@@ -29,14 +29,14 @@ describe('MaxGraphEngine (headless)', () => {
 
   it('writes style flags as 1/0, not true/false', () => {
     engine = new MaxGraphEngine();
-    const id = engine.addShape('rounded', { x: 0, y: 0 });
+    const id = engine.addShape('rounded', { x: 0, y: 0 })!;
     expect(cells(engine).get(id)!.style).toMatchObject({ rounded: '1', html: '1' });
     expect(engine.serialize()).not.toMatch(/=(true|false)/);
   });
 
   it('selects the new shape and deletes it, with undo and redo', () => {
     engine = new MaxGraphEngine();
-    const id = engine.addShape('diamond', { x: 0, y: 0 });
+    const id = engine.addShape('diamond', { x: 0, y: 0 })!;
     expect(engine.selectionIds()).toEqual([id]);
     expect(engine.deleteSelection()).toBe(1);
     expect(cells(engine).has(id)).toBe(false);

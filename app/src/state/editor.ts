@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { DiagramEngine, EdgePreset, Theme, Tool } from '../engine/DiagramEngine';
+import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
+import type { IconDef } from '../icons/types';
 import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
 import { buildSchedule, scheduleToCsv } from '../schedule/schedule';
 import type { AutosaveStorage } from '../io/autosave';
@@ -11,6 +12,8 @@ export interface EditorState {
   tool: Tool;
   theme: Theme;
   edgePreset: EdgePreset;
+  /** Connector type for the selected edges and new edges; null = none. */
+  connectorType: ConnectorType | null;
   lineJumps: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -21,6 +24,10 @@ export interface EditorState {
   /** Bumps on every edit and every load; views that read the diagram recompute when it changes. */
   revision: number;
   scheduleOpen: boolean;
+  /** An arrange is running (ELK is loading or laying out); the Arrange control is disabled meanwhile. */
+  arranging: boolean;
+  /** Layer that new shapes go into (mirrors the engine, which does not emit for it). */
+  activeLayerId: string;
   /** Last user-visible message: a failure, or a note such as "Recovered from autosave". */
   notice: { kind: 'error' | 'info'; text: string } | null;
 }
@@ -36,6 +43,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     tool: 'select',
     theme,
     edgePreset: 'orthogonal',
+    connectorType: null,
     lineJumps: false,
     canUndo: false,
     canRedo: false,
@@ -44,6 +52,8 @@ export function createEditorStore(theme: Theme): EditorStore {
     hasPinnedSelection: false,
     revision: 0,
     scheduleOpen: false,
+    arranging: false,
+    activeLayerId: '',
     notice: null,
   }));
 }
@@ -66,11 +76,13 @@ export class EditorController {
   ) {
     this.doc = newDocument(engine);
     engine.setTheme(store.getState().theme);
+    this.set({ activeLayerId: engine.activeLayerId() });
     this.unsubscribe = engine.subscribe((e) => {
       if (e.type === 'change') {
-        this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection() });
+        this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection(), activeLayerId: engine.activeLayerId() });
         this.scheduleAutosave();
-      } else if (e.type === 'load') this.set({ revision: this.store.getState().revision + 1 });
+      } else if (e.type === 'refused') this.set({ notice: { kind: 'error', text: e.text } });
+      else if (e.type === 'load') this.set({ revision: this.store.getState().revision + 1, activeLayerId: engine.activeLayerId() });
       else if (e.type === 'history') this.set({ canUndo: e.canUndo, canRedo: e.canRedo });
       else this.set({ selectionCount: e.ids.length, selectedIds: e.ids, hasPinnedSelection: engine.hasPinnedSelection() });
     });
@@ -181,6 +193,16 @@ export class EditorController {
     this.set({ edgePreset });
   }
 
+  setConnectorType(connectorType: ConnectorType | null): void {
+    this.engine.setConnectorType(connectorType);
+    this.set({ connectorType });
+  }
+
+  /** Sets the type of the selected edges only; the default for new edges (the toolbar's) is left alone. */
+  setSelectionConnectorType(type: ConnectorType | null): void {
+    this.engine.setConnectorType(type, { selectionOnly: true });
+  }
+
   setLineJumps(lineJumps: boolean): void {
     this.engine.setLineJumps(lineJumps);
     this.set({ lineJumps });
@@ -189,6 +211,74 @@ export class EditorController {
   /** Un-pins the selected edges so they are auto-routed again. Returns how many were un-pinned. */
   unpinSelection(): number {
     return this.engine.unpinSelection();
+  }
+
+  /** Auto-layout of the selected shapes (all when none is selected); says so when it fails or there is nothing to lay out. */
+  async arrange(direction: ArrangeDirection): Promise<void> {
+    if (this.store.getState().arranging) return;
+    this.set({ arranging: true, notice: null });
+    try {
+      // A refusal (diagram changed mid-arrange) arrives as its own notice; only an empty result with no notice means nothing to lay out.
+      const n = await this.engine.arrange(direction);
+      if (n === 0 && !this.store.getState().notice) this.set({ notice: { kind: 'info', text: 'Nothing to arrange: add shapes first.' } });
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not arrange: ${message(e)}` } });
+    } finally {
+      this.set({ arranging: false });
+    }
+  }
+
+  /** Aligns the selection; says so when it was already aligned. */
+  alignSelection(mode: AlignMode): void {
+    if (this.engine.alignSelection(mode) === 0) this.set({ notice: { kind: 'info', text: 'Nothing to align: the selected shapes are already in line.' } });
+    else this.set({ notice: null });
+  }
+
+  /** Spaces the selection evenly; says so when it already was. */
+  distributeSelection(axis: DistributeAxis): void {
+    if (this.engine.distributeSelection(axis) === 0) this.set({ notice: { kind: 'info', text: 'Nothing to space: the selected shapes are already evenly spaced.' } });
+    else this.set({ notice: null });
+  }
+
+  addLayer(): void {
+    this.engine.addLayer();
+    this.set({ activeLayerId: this.engine.activeLayerId() });
+  }
+
+  setActiveLayer(id: string): void {
+    if (this.engine.setActiveLayer(id)) this.set({ activeLayerId: id, notice: null });
+    else this.set({ notice: { kind: 'error', text: 'Unlock and show the layer before drawing on it.' } });
+  }
+
+  /** Adds a shape to the active layer; says so (and adds nothing) when that layer is locked or hidden. */
+  addShape(kind: ShapeKind): void {
+    if (this.engine.addShape(kind) === null) {
+      this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
+    }
+  }
+
+  /** Adds an icon to the active layer at the view centre; says so (and adds nothing) when that layer is locked or hidden. */
+  addIcon(icon: IconDef): void {
+    if (this.engine.addIcon(icon) === null) {
+      this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
+    }
+  }
+
+  moveSelectionToLayer(id: string): void {
+    const result = this.engine.moveSelectionToLayer(id);
+    if (!result.ok) {
+      this.set({ notice: { kind: 'error', text: `Cannot move to a ${result.reason} layer. Unlock and show it first.` } });
+    }
+  }
+
+  /** Removes an empty layer; otherwise says why not. */
+  removeLayer(id: string): void {
+    const result = this.engine.removeLayer(id);
+    if (result.ok) this.set({ notice: null });
+    else {
+      const text = result.reason === 'last' ? 'A diagram needs at least one layer.' : 'Move or delete the layer’s cells before removing it.';
+      this.set({ notice: { kind: 'error', text } });
+    }
   }
 
   dispose(): void {

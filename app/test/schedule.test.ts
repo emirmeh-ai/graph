@@ -25,6 +25,7 @@ describe('buildSchedule', () => {
       e('e1', 'a', 'b', {
         cable_id: 'C-9',
         link_type: 'fiber',
+        connector_type: 'fibre',
         cable: 'om4',
         port_a: 'Te1/0/1',
         port_b: 'ge-0/0/3',
@@ -38,6 +39,7 @@ describe('buildSchedule', () => {
     expect(rows.find((r) => r.id === 'e1')).toMatchObject({
       cableId: 'C-9',
       linkType: 'fiber',
+      connectorType: 'fibre',
       cable: 'om4',
       fromDevice: 'core-1',
       fromPort: 'Te1/0/1',

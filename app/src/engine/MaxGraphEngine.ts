@@ -2,6 +2,9 @@ import {
   ConnectionHandler,
   ConnectorShape,
   EdgeHandler,
+  EventObject,
+  Cell as MxCell,
+  Geometry,
   Graph,
   InternalEvent,
   ImageExport,
@@ -20,18 +23,26 @@ import { exportDrawioModel } from '@graph/drawio/export';
 import type {
   AttributeChange,
   CellInfo,
+  ConnectorType,
   DiagramEngine,
   EdgePreset,
   EngineEvent,
+  LayerInfo,
+  MoveToLayerResult,
   Point,
+  RemoveLayerResult,
   ShapeKind,
   SvgExport,
   Theme,
   Tool,
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
+import { alignBoxes, distributeBoxes, type AlignMode, type Box, type DistributeAxis, type Shifts } from './align';
+import { DEFAULT_LAYER_SPACING, DEFAULT_NODE_SPACING, elkLayout, type ArrangeDirection, type ArrangeOptions, type LayoutEngine } from './arrange';
+import { iconDataUri } from '../icons';
+import { ICON_SIZE, type IconDef } from '../icons/types';
 import { attrsOf, labelOf, withAttributes, withLabel } from './cellValue';
-import { EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
+import { CONNECTOR_ATTR, CONNECTOR_STYLES, CONNECTOR_STYLE_KEYS, EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
 import { JumpConnectorShape, JUMP_STYLE_KEY, JUMP_SIZE_KEY, DEFAULT_JUMP_SIZE } from './JumpConnectorShape';
 import { AvoidEdgeHandler } from './avoid/AvoidEdgeHandler';
 import { AvoidRouter } from './avoid/AvoidRouter';
@@ -66,6 +77,11 @@ function isPinned(style: Record<string, unknown> | undefined | null): boolean {
 }
 
 const GRID = 10;
+const GROUP_PADDING = 10;
+
+const isLockedStyle = (style: Record<string, unknown> | undefined | null) => String(style?.locked) === '1';
+const isGroupStyle = (style: Record<string, unknown> | undefined | null) =>
+  ((style?.baseStyleNames as string[] | undefined) ?? []).includes('group');
 
 /** SVG canvas for export: HTML labels become plain multi-line text, since there is no foreignObject to render them. */
 class ExportCanvas extends SvgCanvas2D {
@@ -87,6 +103,8 @@ export interface MaxGraphEngineOptions {
   container?: HTMLElement;
   /** Test seam: builds the routing worker. Called lazily, only once an avoid-preset edge exists, and again after a fatal worker error. */
   createAvoidWorker?: () => AvoidWorker | undefined;
+  /** Test seam: the auto-layout used by arrange(). Defaults to ELK, loaded on first use. */
+  layoutEngine?: LayoutEngine;
 }
 
 export class MaxGraphEngine implements DiagramEngine {
@@ -95,11 +113,13 @@ export class MaxGraphEngine implements DiagramEngine {
   private readonly undoManager = new UndoManager();
   private readonly listeners = new Set<(event: EngineEvent) => void>();
   private edgePreset: EdgePreset = 'orthogonal';
+  private connectorType: ConnectorType | null = null;
   private lineJumps = false;
   private hopRefreshPending = false;
   private theme: Theme = 'light';
   private loading = false;
   private added = 0;
+  private activeLayerKey?: string;
 
   private readonly createAvoidWorker: () => AvoidWorker | undefined;
   private avoidWorker?: AvoidWorker;
@@ -108,6 +128,7 @@ export class MaxGraphEngine implements DiagramEngine {
   private routing = false;
   /** True between the selection handler's start() and reset(), i.e. while a drag gesture is in progress. */
   private dragging = false;
+  private escapeListener?: (e: KeyboardEvent) => void;
   private routePending = false;
   private lastRequestKey?: string;
   private lastRequestTier?: Tier;
@@ -138,8 +159,14 @@ export class MaxGraphEngine implements DiagramEngine {
   /** Whether this drag has any unpinned avoid edge; decided once per drag so idle drags cost nothing per mouse move. */
   private previewEnabled?: boolean;
 
-  constructor({ container, createAvoidWorker }: MaxGraphEngineOptions = {}) {
+  private readonly layoutEngine: LayoutEngine;
+  /** Bumps on load and on every edit that is not a route write; arrange() drops its result if it changed while ELK ran. */
+  private docGen = 0;
+  private arranging = false;
+
+  constructor({ container, createAvoidWorker, layoutEngine }: MaxGraphEngineOptions = {}) {
     this.container = container;
+    this.layoutEngine = layoutEngine ?? elkLayout;
     this.createAvoidWorker = createAvoidWorker ?? createBrowserWorker;
     this.graph = new Graph(container, undefined, container ? [...getDefaultPlugins(), RubberBandHandler] : []);
     const graph = this.graph;
@@ -149,6 +176,23 @@ export class MaxGraphEngine implements DiagramEngine {
     graph.setHtmlLabels(true);
     graph.setAllowDanglingEdges(false);
     graph.setConnectable(false);
+
+    // draw.io's `group` style: a container that draws nothing.
+    graph.getStylesheet().putCellStyle('group', { fillColor: 'none', strokeColor: 'none', gradientColor: 'none', verticalAlign: 'top', pointerEvents: false } as CellStyle);
+
+    // Edges stay in the layer they were made in when their terminals are regrouped or moved between layers; maxGraph would
+    // otherwise re-parent them to the terminals' common ancestor and their waypoints (in the parent's frame) would shift.
+    graph.getDataModel().maintainEdgeParent = false;
+
+    // New shapes and edges (the connect handler asks the graph too) go into the active layer.
+    graph.getDefaultParent = () => this.activeLayer();
+    // Cells of a locked or hidden layer (or under a locked/hidden ancestor) cannot be selected, edited, moved or deleted.
+    const isCellLocked = graph.isCellLocked.bind(graph);
+    const isCellSelectable = graph.isCellSelectable.bind(graph);
+    const isCellDeletable = graph.isCellDeletable.bind(graph);
+    graph.isCellLocked = (cell) => isCellLocked(cell) || this.underLock(cell);
+    graph.isCellSelectable = (cell) => isCellSelectable(cell) && !this.underLock(cell) && !this.isHidden(cell);
+    graph.isCellDeletable = (cell) => isCellDeletable(cell) && !this.underLock(cell);
 
     // maxGraph's defaults show an <object> cell's tag name ("object") as its label and, on edit, replace
     // the element with a string, which would drop the cell's metadata. Read and write the label attribute instead.
@@ -162,12 +206,31 @@ export class MaxGraphEngine implements DiagramEngine {
 
     if (container) {
       InternalEvent.disableContextMenu(container);
+      // maxGraph cancels a drag on its ESCAPE event, which only its KeyHandler fires and we do not install: fire it ourselves.
+      // The cancel is SelectionHandler.reset(), so shapes and edges return to where they started and no undo entry is made.
+      this.escapeListener = (e) => {
+        if (e.key === 'Escape' && this.dragging) graph.fireEvent(new EventObject(InternalEvent.ESCAPE, { event: e }));
+      };
+      container.ownerDocument.addEventListener('keydown', this.escapeListener);
       const connections = graph.getPlugin<ConnectionHandler>('ConnectionHandler');
       if (connections) {
         // The connect tool drags from anywhere on a shape, so the whole shape is the hotspot.
         connections.marker.hotspot = 1;
+        // An edge in a locked or hidden layer could not be selected: refuse rather than create it.
+        const connect = connections.connect.bind(connections);
+        connections.connect = (source, target, evt, dropTarget) => {
+          if (this.canCreate()) connect(source, target, evt, dropTarget);
+          else this.emit({ type: 'refused', text: this.noLayerText() });
+        };
         connections.insertEdge = (parent, id, value, source, target) =>
-          graph.insertEdge({ parent, id: id || undefined, value, source, target, style: this.newEdgeStyle() });
+          graph.insertEdge({
+            parent,
+            id: id || undefined,
+            value: this.connectorType ? withAttributes(value, { [CONNECTOR_ATTR]: this.connectorType }) : value,
+            source,
+            target,
+            style: this.newEdgeStyle(),
+          });
       }
     }
 
@@ -263,12 +326,18 @@ export class MaxGraphEngine implements DiagramEngine {
         this.previewEnabled = undefined;
         this.lastOffsets = undefined;
         this.droppedDuringPreview = false;
+        let cancelled: string[] = [];
         if (dropped && this.previewPoints.size) this.startHold();
-        else this.previewPoints.clear(); // Escape/cancel: the model is unchanged, edges go straight back
+        else {
+          // Escape/cancel: the model is unchanged, edges go straight back (including edges that only routed around the dragged shape).
+          cancelled = [...this.previewPoints.keys()];
+          this.previewPoints.clear();
+        }
         const was = this.dragging;
         this.dragging = false;
         try {
           reset();
+          this.relayoutEdges(cancelled);
         } finally {
           // A cheap-tier request went out mid-drag: follow it with a full-quality one.
           if ((was || wasPreviewing) && this.avoidRouter && this.lastRequestTier === 'cheap') this.scheduleRoute();
@@ -290,6 +359,7 @@ export class MaxGraphEngine implements DiagramEngine {
     this.undoManager.addListener(InternalEvent.ADD, () => this.emitHistory());
     model.addListener(InternalEvent.CHANGE, () => {
       if (this.loading) return;
+      if (!this.routing) this.docGen++;
       if (this.previewing && this.dropping && !this.routing) this.droppedDuringPreview = true;
       // Any other edit while held routes are shown (pin, waypoint, undo) must not be painted over by them.
       else if (this.holdingPreview && !this.routing) this.finishHold();
@@ -308,6 +378,7 @@ export class MaxGraphEngine implements DiagramEngine {
   }
 
   load(modelXml: string): void {
+    this.docGen++;
     this.loading = true;
     try {
       this.graph.clearSelection();
@@ -315,6 +386,7 @@ export class MaxGraphEngine implements DiagramEngine {
     } finally {
       this.loading = false;
     }
+    this.activeLayerKey = undefined;
     this.undoManager.clear();
     this.emitHistory();
     this.emit({ type: 'selection', ids: [] });
@@ -330,15 +402,38 @@ export class MaxGraphEngine implements DiagramEngine {
     return exportDrawioModel(this.graph.getDataModel());
   }
 
-  addShape(kind: ShapeKind, at?: Point): string {
+  addShape(kind: ShapeKind, at?: Point): string | null {
+    if (!this.canCreate()) return null;
     const { width, height } = SHAPE_SIZES[kind];
     const p = at ?? this.nextInsertPoint(width, height);
     const cell = this.graph.insertVertex({
-      parent: this.graph.getDefaultParent(),
+      parent: this.activeLayer(),
       position: [this.snap(p.x), this.snap(p.y)],
       size: [width, height],
       value: '',
       style: { ...SHAPE_STYLES[kind] } as CellStyle,
+    });
+    this.graph.setSelectionCell(cell);
+    return cell.getId() as string;
+  }
+
+  addIcon(icon: IconDef, at?: Point): string | null {
+    if (!this.canCreate()) return null;
+    const p = at ?? this.nextInsertPoint(ICON_SIZE, ICON_SIZE);
+    const cell = this.graph.insertVertex({
+      parent: this.activeLayer(),
+      position: [this.snap(p.x), this.snap(p.y)],
+      size: [ICON_SIZE, ICON_SIZE],
+      value: icon.role ? withAttributes('', { role: icon.role }) : '',
+      style: {
+        shape: 'image',
+        image: iconDataUri(icon.svg),
+        verticalLabelPosition: 'bottom',
+        verticalAlign: 'top',
+        labelPosition: 'center',
+        align: 'center',
+        html: 1,
+      } as CellStyle,
     });
     this.graph.setSelectionCell(cell);
     return cell.getId() as string;
@@ -349,6 +444,460 @@ export class MaxGraphEngine implements DiagramEngine {
     if (!cells.length) return 0;
     this.graph.removeCells(cells, true);
     return cells.length;
+  }
+
+  groupSelection(): string | null {
+    const vertices = this.topLevel(this.graph.getSelectionCells().filter((c) => c.isVertex() && c.getGeometry()));
+    if (!vertices.length) return null;
+    const order = this.documentOrder();
+    vertices.sort((a, b) => order.get(a)! - order.get(b)!);
+    const parent = vertices[0].getParent()!;
+    const frame = this.originOf(vertices[0]); // group geometry lives in the first cell's parent frame
+    const abs = vertices.map((v) => {
+      const o = this.originOf(v);
+      const g = v.getGeometry()!;
+      return { x: o.x + g.x, y: o.y + g.y, w: g.width, h: g.height };
+    });
+    const left = Math.min(...abs.map((b) => b.x)) - GROUP_PADDING;
+    const top = Math.min(...abs.map((b) => b.y)) - GROUP_PADDING;
+    const right = Math.max(...abs.map((b) => b.x + b.w)) + GROUP_PADDING;
+    const bottom = Math.max(...abs.map((b) => b.y + b.h)) + GROUP_PADDING;
+    const group = new MxCell('', new Geometry(left - frame.x, top - frame.y, right - left, bottom - top), { baseStyleNames: ['group'] } as CellStyle);
+    group.setVertex(true);
+    group.setConnectable(false);
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      model.add(parent, group, parent.getChildCount());
+      vertices.forEach((v, i) => {
+        const geo = v.getGeometry()!.clone();
+        geo.x = abs[i].x - left;
+        geo.y = abs[i].y - top;
+        model.add(group, v, group.getChildCount());
+        model.setGeometry(v, geo);
+      });
+    } finally {
+      model.endUpdate();
+    }
+    this.graph.setSelectionCell(group);
+    return group.getId() as string;
+  }
+
+  ungroupSelection(): string[] {
+    const selected = this.graph.getSelectionCells();
+    let groups = selected.filter((c) => c.isVertex() && c.getChildCount() > 0);
+    if (!groups.length) {
+      const parents = selected.map((c) => c.getParent()).filter((p): p is Cell => !!p && p.isVertex() && isGroupStyle(p.getStyle() as Record<string, unknown>));
+      groups = [...new Set(parents)];
+    }
+    if (!groups.length) return [];
+    const model = this.graph.getDataModel();
+    const released: Cell[] = [];
+    model.beginUpdate();
+    try {
+      for (const group of groups) {
+        const parent = group.getParent()!;
+        const gg = group.getGeometry();
+        let index = parent.getIndex(group);
+        for (const child of [...group.getChildren()]) {
+          // The child's geometry is relative to the group; the group's own position puts it in the parent's frame.
+          const geo = child.getGeometry()?.clone();
+          if (geo && gg) this.shiftGeometry(child, geo, gg.x, gg.y);
+          model.add(parent, child, ++index);
+          if (geo) model.setGeometry(child, geo);
+          released.push(child);
+        }
+        this.graph.removeCells([group], false);
+      }
+    } finally {
+      model.endUpdate();
+    }
+    this.graph.setSelectionCells(released);
+    return released.map((c) => c.getId() as string);
+  }
+
+  private alignable(): Cell[] {
+    return this.topLevel(this.graph.getSelectionCells().filter((c) => c.isVertex() && c.getGeometry()));
+  }
+
+  canAlignSelection(): boolean {
+    return this.alignable().length >= 2;
+  }
+
+  canDistributeSelection(): boolean {
+    return this.alignable().length >= 3;
+  }
+
+  alignSelection(mode: AlignMode): number {
+    return this.shiftSelection((boxes) => alignBoxes(boxes, mode), 2);
+  }
+
+  distributeSelection(axis: DistributeAxis): number {
+    return this.shiftSelection((boxes) => distributeBoxes(boxes, axis), 3);
+  }
+
+  /** Applies shifts computed from the selection's absolute boxes, as one undo step. Fewer than `min` vertices: nothing. */
+  private shiftSelection(compute: (boxes: Box[]) => Shifts, min: number): number {
+    const cells = this.alignable();
+    if (cells.length < min) return 0;
+    const byId = new Map(cells.map((c) => [c.getId() as string, c]));
+    const shifts = compute(
+      cells.map((c) => {
+        const o = this.originOf(c);
+        const g = c.getGeometry()!;
+        return { id: c.getId() as string, x: o.x + g.x, y: o.y + g.y, w: g.width, h: g.height };
+      }),
+    );
+    const moved = new Map<string, { dx: number; dy: number }>();
+    for (const [id, { dx, dy }] of shifts) {
+      const r = { dx: Math.round(dx), dy: Math.round(dy) };
+      if (r.dx || r.dy) moved.set(id, r);
+    }
+    if (!moved.size) return 0;
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const [id, { dx, dy }] of moved) {
+        const cell = byId.get(id)!;
+        const geo = cell.getGeometry()!.clone();
+        geo.x += dx;
+        geo.y += dy;
+        model.setGeometry(cell, geo);
+      }
+      this.releaseMovedEdges(moved, new Set(cells));
+    } finally {
+      model.endUpdate();
+    }
+    return moved.size;
+  }
+
+  async arrange(direction: ArrangeDirection, options: ArrangeOptions = {}): Promise<number> {
+    if (this.arranging) {
+      this.emit({ type: 'refused', text: 'An arrange is already running.' });
+      return 0;
+    }
+    this.arranging = true;
+    try {
+      return await this.arrangeNow(direction, options);
+    } finally {
+      this.arranging = false;
+    }
+  }
+
+  private async arrangeNow(direction: ArrangeDirection, options: ArrangeOptions): Promise<number> {
+    const model = this.graph.getDataModel();
+    const usable = (c: Cell) => c.isVertex() && !!c.getGeometry() && !this.isHidden(c) && !this.underLock(c);
+    const selected = this.graph.getSelectionCells().filter(usable);
+    let nodes: Cell[];
+    if (selected.length) nodes = this.topLevel(selected);
+    else {
+      nodes = [];
+      for (const layer of this.layerCells()) for (const c of layer.getChildren()) if (usable(c)) nodes.push(c);
+    }
+    if (!nodes.length) return 0;
+    const key = (n: Cell) => n.getId() as string;
+    const nodeSet = new Set(nodes);
+    const nodeOf = (v: Cell | null): string | undefined => {
+      for (let c = v; c; c = c.getParent()) if (nodeSet.has(c)) return key(c);
+      return undefined;
+    };
+    const edges: { id: string; from: string; to: string }[] = [];
+    for (const e of this.allEdges().filter((c) => !this.isHidden(c))) {
+      const from = nodeOf(e.source);
+      const to = nodeOf(e.target);
+      if (from && to && from !== to) edges.push({ id: key(e), from, to });
+    }
+    const before = new Map(
+      nodes.map((n) => {
+        const o = this.originOf(n);
+        const g = n.getGeometry()!;
+        return [key(n), { x: o.x + g.x, y: o.y + g.y }] as const;
+      }),
+    );
+    const gen = this.docGen;
+    const placed = await this.layoutEngine.layout({
+      nodes: nodes.map((n) => ({ id: key(n), w: n.getGeometry()!.width, h: n.getGeometry()!.height })),
+      edges,
+      direction,
+      nodeSpacing: options.nodeSpacing ?? DEFAULT_NODE_SPACING,
+      layerSpacing: options.layerSpacing ?? DEFAULT_LAYER_SPACING,
+    });
+    if (this.destroyed) return 0;
+    if (gen !== this.docGen) {
+      this.emit({ type: 'refused', text: 'The diagram changed during arrange; nothing was moved. Try again.' });
+      return 0;
+    }
+    // Anchor the result at the block's original top-left so it does not jump across the canvas.
+    const ids = nodes.map(key).filter((id) => placed.has(id) && model.getCell(id));
+    if (!ids.length) return 0;
+    const originX = Math.min(...ids.map((id) => before.get(id)!.x));
+    const originY = Math.min(...ids.map((id) => before.get(id)!.y));
+    const minX = Math.min(...ids.map((id) => placed.get(id)!.x));
+    const minY = Math.min(...ids.map((id) => placed.get(id)!.y));
+    const moved = new Map<string, { dx: number; dy: number }>();
+    model.beginUpdate();
+    try {
+      for (const id of ids) {
+        const cell = model.getCell(id)!;
+        const dx = Math.round(originX + placed.get(id)!.x - minX) - before.get(id)!.x;
+        const dy = Math.round(originY + placed.get(id)!.y - minY) - before.get(id)!.y;
+        if (!dx && !dy) continue;
+        const geo = cell.getGeometry()!.clone();
+        geo.x += dx;
+        geo.y += dy;
+        model.setGeometry(cell, geo);
+        moved.set(id, { dx, dy });
+      }
+      if (moved.size) this.releaseMovedEdges(moved, nodeSet);
+    } finally {
+      model.endUpdate();
+    }
+    return ids.length;
+  }
+
+  /**
+   * After a layout: an edge whose two ends moved by different amounts loses its waypoints and its pin (a stale hand-placed
+   * route would cut across the new layout; avoid edges are then re-routed by the router). An edge whose ends moved together
+   * is translated, or left alone when it lives inside a moved group. Edges with unmoved ends are not touched.
+   */
+  private releaseMovedEdges(moved: Map<string, { dx: number; dy: number }>, nodes: Set<Cell>): void {
+    const model = this.graph.getDataModel();
+    const none = { dx: 0, dy: 0 };
+    const shiftOf = (v: Cell | null) => {
+      for (let c = v; c; c = c.getParent()) if (nodes.has(c)) return moved.get(c.getId() as string) ?? none;
+      return none;
+    };
+    const within = (v: Cell | null, group: Cell) => {
+      for (let c = v; c; c = c.getParent()) if (c === group) return true;
+      return false;
+    };
+    /** The moved node that carries this edge along, because the edge is parented inside it. */
+    const carrier = (e: Cell) => {
+      for (let c = e.getParent(); c; c = c.getParent()) if (nodes.has(c) && moved.has(c.getId() as string)) return c;
+      return undefined;
+    };
+    for (const e of this.allEdges()) {
+      const a = shiftOf(e.source);
+      const b = shiftOf(e.target);
+      if (!a.dx && !a.dy && !b.dx && !b.dy) continue;
+      const group = carrier(e);
+      // Inside a moved group with both ends in it: the whole edge travels with the group unchanged.
+      if (group && within(e.source, group) && within(e.target, group)) continue;
+      const geo = e.getGeometry()?.clone();
+      if (!group && a.dx === b.dx && a.dy === b.dy) {
+        if (geo) {
+          this.shiftGeometry(e, geo, a.dx, a.dy);
+          model.setGeometry(e, geo);
+        }
+        continue;
+      }
+      const style = e.getStyle() as Record<string, unknown>;
+      if (isPinned(style)) {
+        const next: Record<string, unknown> = { ...style };
+        delete next[PIN_STYLE_KEY];
+        model.setStyle(e, next as CellStyle);
+      }
+      if (geo?.points?.length) {
+        geo.points = [];
+        model.setGeometry(e, geo);
+      }
+    }
+  }
+
+  private allEdges(): Cell[] {
+    const out: Cell[] = [];
+    const walk = (p: Cell) => {
+      for (const c of p.getChildren()) {
+        if (c.isEdge()) out.push(c);
+        walk(c);
+      }
+    };
+    walk(this.graph.getDataModel().getRoot()!);
+    return out;
+  }
+
+  /** Moves a cell's geometry by (dx, dy): a vertex's position, or an edge's waypoints and free end points. */
+  private shiftGeometry(cell: Cell, geo: Geometry, dx: number, dy: number): void {
+    if (!dx && !dy) return;
+    if (cell.isVertex()) {
+      geo.x += dx;
+      geo.y += dy;
+      return;
+    }
+    const shift = (p: MxPoint) => new MxPoint(p.x + dx, p.y + dy);
+    if (geo.points) geo.points = geo.points.map(shift);
+    if (geo.sourcePoint) geo.sourcePoint = shift(geo.sourcePoint);
+    if (geo.targetPoint) geo.targetPoint = shift(geo.targetPoint);
+  }
+
+  listLayers(): LayerInfo[] {
+    return this.layerCells().map((cell, i) => ({
+      id: cell.getId() as string,
+      name: labelOf(cell.getValue()) || `Layer ${i + 1}`,
+      visible: !!cell.isVisible(), // an imported visible="0" arrives as the number 0
+      locked: isLockedStyle(cell.getStyle() as Record<string, unknown>),
+    }));
+  }
+
+  addLayer(name = ''): string {
+    const root = this.graph.getDataModel().getRoot()!;
+    const layer = new MxCell(name || `Layer ${root.getChildCount() + 1}`);
+    this.graph.getDataModel().add(root, layer, root.getChildCount());
+    this.activeLayerKey = layer.getId() as string;
+    return this.activeLayerKey;
+  }
+
+  renameLayer(id: string, name: string): void {
+    const layer = this.layerById(id);
+    this.graph.getDataModel().setValue(layer, withLabel(layer.getValue(), name));
+  }
+
+  removeLayer(id: string): RemoveLayerResult {
+    const layer = this.layerById(id);
+    if (this.layerCells().length === 1) return { ok: false, reason: 'last' };
+    if (layer.getChildCount() > 0) return { ok: false, reason: 'not-empty' };
+    this.graph.getDataModel().remove(layer);
+    return { ok: true };
+  }
+
+  setLayerVisible(id: string, visible: boolean): void {
+    const layer = this.layerById(id);
+    if (!!layer.isVisible() === visible) return;
+    if (!visible) this.leaveActive(layer);
+    this.graph.getDataModel().setVisible(layer, visible);
+    this.dropUnselectable();
+  }
+
+  setLayerLocked(id: string, locked: boolean): void {
+    const layer = this.layerById(id);
+    const style: Record<string, unknown> = { ...(layer.getStyle() as Record<string, unknown>) };
+    if (isLockedStyle(style) === locked) return;
+    if (locked) this.leaveActive(layer);
+    if (locked) style.locked = 1;
+    else delete style.locked;
+    this.graph.getDataModel().setStyle(layer, style as CellStyle);
+    this.dropUnselectable();
+  }
+
+  activeLayerId(): string {
+    return this.activeLayer().getId() as string;
+  }
+
+  setActiveLayer(id: string): boolean {
+    const layer = this.layerById(id);
+    if (this.refusal(layer)) return false;
+    this.activeLayerKey = layer.getId() as string;
+    return true;
+  }
+
+  moveSelectionToLayer(id: string): MoveToLayerResult {
+    const layer = this.layerById(id);
+    const reason = this.refusal(layer);
+    if (reason) return { ok: false, reason };
+    const cells = this.topLevel(this.graph.getSelectionCells()).filter((c) => c.getParent() !== layer);
+    if (!cells.length) return { ok: true };
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const cell of cells) {
+        // Geometry is relative to the old parent (a group); the layer is the origin, so make it absolute.
+        const o = this.originOf(cell);
+        const geo = cell.getGeometry()?.clone();
+        if (geo) this.shiftGeometry(cell, geo, o.x, o.y);
+        model.add(layer, cell, layer.getChildCount());
+        if (geo) model.setGeometry(cell, geo);
+      }
+    } finally {
+      model.endUpdate();
+    }
+    this.dropUnselectable();
+    return { ok: true };
+  }
+
+  canUngroupSelection(): boolean {
+    return this.graph
+      .getSelectionCells()
+      .some((c) => (c.isVertex() && c.getChildCount() > 0) || (c.getParent()?.isVertex() && isGroupStyle(c.getParent()!.getStyle() as Record<string, unknown>)));
+  }
+
+  /** Why the layer cannot take new cells, if it cannot. */
+  private refusal(layer: Cell): 'locked' | 'hidden' | null {
+    if (isLockedStyle(layer.getStyle() as Record<string, unknown>)) return 'locked';
+    return layer.isVisible() ? null : 'hidden';
+  }
+
+  /** True when the active layer can hold cells the user can then select. */
+  private canCreate(): boolean {
+    return this.refusal(this.activeLayer()) === null;
+  }
+
+  private noLayerText(): string {
+    return 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.';
+  }
+
+  /** The active layer is about to be locked or hidden: hand the role to the first usable other layer, if there is one. */
+  private leaveActive(layer: Cell): void {
+    if (this.activeLayer() !== layer) return;
+    const next = this.layerCells().find((l) => l !== layer && this.refusal(l) === null);
+    if (next) this.activeLayerKey = next.getId() as string;
+  }
+
+  private layerCells(): Cell[] {
+    return this.graph.getDataModel().getRoot()!.getChildren();
+  }
+
+  private layerById(id: string): Cell {
+    const layer = this.layerCells().find((l) => l.getId() === id);
+    if (!layer) throw new Error(`No layer with id "${id}"`);
+    return layer;
+  }
+
+  /** The chosen layer, or the first one when none was chosen or it is gone (removed, undone, a new document). */
+  private activeLayer(): Cell {
+    const layers = this.layerCells();
+    const chosen = layers.find((l) => l.getId() === this.activeLayerKey) ?? layers[0];
+    // Undo or a loaded file can leave the choice locked or hidden.
+    return this.refusal(chosen) ? (layers.find((l) => this.refusal(l) === null) ?? chosen) : chosen;
+  }
+
+  /** True when the cell or an ancestor is hidden (a hidden layer hides everything in it). */
+  private isHidden(cell: Cell): boolean {
+    for (let c: Cell | null = cell; c; c = c.getParent()) if (!c.isVisible()) return true;
+    return false;
+  }
+
+  /** True when the cell or an ancestor carries `locked=1` (a locked layer locks everything in it). */
+  private underLock(cell: Cell): boolean {
+    for (let c: Cell | null = cell; c; c = c.getParent()) if (isLockedStyle(c.getStyle() as Record<string, unknown>)) return true;
+    return false;
+  }
+
+  /** Drops cells that a lock or hide just made unselectable from the selection. */
+  private dropUnselectable(): void {
+    const selection = this.graph.getSelectionCells();
+    const keep = selection.filter((c) => this.graph.isCellSelectable(c));
+    if (keep.length !== selection.length) this.graph.setSelectionCells(keep);
+  }
+
+  /** The cells without a selected ancestor: moving or regrouping those carries the rest along. */
+  private topLevel(cells: Cell[]): Cell[] {
+    const set = new Set(cells);
+    return cells.filter((c) => {
+      for (let p = c.getParent(); p; p = p.getParent()) if (set.has(p)) return false;
+      return true;
+    });
+  }
+
+  private documentOrder(): Map<Cell, number> {
+    const order = new Map<Cell, number>();
+    const walk = (cell: Cell) => {
+      for (const child of cell.getChildren()) {
+        order.set(child, order.size);
+        walk(child);
+      }
+    };
+    walk(this.graph.getDataModel().getRoot()!);
+    return order;
   }
 
   selectionIds(): string[] {
@@ -367,6 +916,7 @@ export class MaxGraphEngine implements DiagramEngine {
             source: child.source?.getId() ?? undefined,
             target: child.target?.getId() ?? undefined,
             attrs: attrsOf(child.getValue()),
+            ...(this.isHidden(child) ? { hidden: true } : {}),
           });
         }
         walk(child);
@@ -392,6 +942,13 @@ export class MaxGraphEngine implements DiagramEngine {
     } finally {
       model.endUpdate();
     }
+  }
+
+  setLabel(id: string, label: string): void {
+    const model = this.graph.getDataModel();
+    const cell = model.getCell(id);
+    if (!cell) throw new Error(`No cell with id "${id}"`);
+    model.setValue(cell, withLabel(cell.getValue(), label));
   }
 
   select(ids: string[]): void {
@@ -486,9 +1043,34 @@ export class MaxGraphEngine implements DiagramEngine {
     }
   }
 
-  /** Style for a new edge: the current preset plus line hops when they are switched on. */
+  /** Style for a new edge: the current preset plus connector type and line hops when they are switched on. */
   private newEdgeStyle(): Record<string, string | number> {
-    return { ...EDGE_PRESETS[this.edgePreset], ...(this.lineJumps ? JUMP_STYLE : {}) };
+    return {
+      ...EDGE_PRESETS[this.edgePreset],
+      ...(this.connectorType ? CONNECTOR_STYLES[this.connectorType] : {}),
+      ...(this.lineJumps ? JUMP_STYLE : {}),
+    };
+  }
+
+  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean }): void {
+    if (!options?.selectionOnly) this.connectorType = type;
+    // Only edges that would actually change: same type again is a no-op, and clearing leaves untyped edges (which may be hand-styled) alone.
+    const edges = this.graph
+      .getSelectionCells()
+      .filter((c) => c.isEdge() && (attrsOf(c.getValue())[CONNECTOR_ATTR] ?? null) !== type);
+    if (!edges.length) return;
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const edge of edges) {
+        const style: Record<string, unknown> = { ...(edge.getStyle() as Record<string, unknown>) };
+        for (const key of CONNECTOR_STYLE_KEYS) delete style[key];
+        model.setStyle(edge, { ...style, ...(type ? CONNECTOR_STYLES[type] : {}) } as CellStyle);
+      }
+      this.updateAttributes(edges.map((e) => ({ id: e.getId() as string, attrs: { [CONNECTOR_ATTR]: type } })));
+    } finally {
+      model.endUpdate();
+    }
   }
 
   setLineJumps(on: boolean): void {
@@ -579,6 +1161,7 @@ export class MaxGraphEngine implements DiagramEngine {
 
   destroy(): void {
     this.destroyed = true;
+    if (this.escapeListener) this.container?.ownerDocument.removeEventListener('keydown', this.escapeListener);
     this.endPreview();
     this.listeners.clear();
     this.avoidWorker?.terminate?.();
@@ -707,6 +1290,26 @@ export class MaxGraphEngine implements DiagramEngine {
     } finally {
       this.applyingPreview = false;
     }
+    // Edges not attached to a dragged shape (the dragged shape is only an obstacle) are not part of the handler's frame:
+    // lay them out through their preview routes too, so they move away as the shape nears instead of jumping on the drop.
+    this.relayoutEdges([...this.previewPoints.keys()], true);
+  }
+
+  /** Re-lays out edges from the model, or (`preview`) through the current preview routes. View only. */
+  private relayoutEdges(ids: string[], preview = false): void {
+    if (!ids.length || this.destroyed) return;
+    const model = this.graph.getDataModel();
+    const view = this.graph.getView();
+    for (const id of ids) {
+      const cell = model.getCell(id);
+      if (cell) view.invalidate(cell);
+    }
+    this.inPreviewFrame = preview;
+    try {
+      view.validate();
+    } finally {
+      this.inPreviewFrame = false;
+    }
   }
 
   private ensureAvoidRouter(): AvoidRouter | undefined {
@@ -761,6 +1364,7 @@ export class MaxGraphEngine implements DiagramEngine {
     const edges: EdgeInput[] = [];
     const walk = (parent: Cell, ox: number, oy: number) => {
       for (const cell of parent.getChildren()) {
+        if (!cell.isVisible()) continue; // a hidden layer or group takes no part in routing
         const geo = cell.getGeometry();
         if (cell.isVertex() && geo) {
           const off = offsets?.get(cell);

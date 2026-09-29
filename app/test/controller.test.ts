@@ -36,6 +36,48 @@ describe('EditorController', () => {
     expect(state()).toMatchObject({ canUndo: false, canRedo: true });
   });
 
+  it('layer actions: active layer follows the engine, removing a non-empty or last layer reports why', () => {
+    const { state } = setup();
+    const base = state().activeLayerId;
+    expect(base).toBe(engine.activeLayerId());
+    controller.addLayer();
+    const second = state().activeLayerId;
+    expect(second).not.toBe(base);
+    controller.setActiveLayer(base);
+    engine.addShape('rectangle');
+    controller.removeLayer(base);
+    expect(state().notice).toMatchObject({ kind: 'error' });
+    controller.removeLayer(second);
+    expect(state().notice).toBeNull();
+    expect(engine.listLayers()).toHaveLength(1);
+    controller.removeLayer(base);
+    expect(state().notice?.text).toMatch(/at least one layer/);
+    engine.undo(); // the layer removal comes back, and the active layer follows
+    engine.undo();
+    expect(state().activeLayerId).toBe(engine.activeLayerId());
+  });
+
+  it('layer refusals become notices: locked active layer blocks addShape, and hidden layers cannot be drawn on or moved to', () => {
+    const { state } = setup();
+    const base = state().activeLayerId;
+    controller.addLayer();
+    const second = state().activeLayerId;
+    engine.setLayerLocked(second, true);
+    expect(state().activeLayerId).toBe(base); // fell back
+    controller.setActiveLayer(second);
+    expect(state().notice).toMatchObject({ kind: 'error' });
+    expect(state().activeLayerId).toBe(base);
+    controller.setActiveLayer(base);
+    expect(state().notice).toBeNull();
+    engine.addShape('rectangle');
+    controller.moveSelectionToLayer(second);
+    expect(state().notice?.text).toMatch(/locked/);
+    engine.setLayerLocked(base, true); // no usable layer left
+    controller.addShape('ellipse');
+    expect(state().notice?.text).toMatch(/locked or hidden/);
+    expect(engine.getCells().filter((c) => c.kind === 'vertex')).toHaveLength(1);
+  });
+
   it('unpinSelection delegates to the engine, and hasPinnedSelection follows selection and edits', () => {
     const { state } = setup();
     engine.load(`<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
@@ -124,7 +166,7 @@ describe('EditorController', () => {
     const files = fakeFiles();
     files.next = { name: 'bad.drawio', text: 'not xml at all <<<' };
     const { state } = setup({ files });
-    const id = engine.addShape('rectangle');
+    const id = engine.addShape('rectangle')!;
     await controller.open();
     expect(state().notice?.kind).toBe('error');
     expect(state().notice?.text).toMatch(/Could not open file/);

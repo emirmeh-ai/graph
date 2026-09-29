@@ -2,10 +2,17 @@
  * The editor talks to the canvas only through this interface. The maxGraph implementation lives in
  * MaxGraphEngine.ts; nothing outside src/engine imports maxGraph, so an engine swap stays local.
  */
+import type { IconDef } from '../icons/types';
+import type { AlignMode, DistributeAxis } from './align';
+import type { ArrangeDirection, ArrangeOptions } from './arrange';
 
 export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'diamond';
 export type EdgePreset = 'orthogonal' | 'straight' | 'curved' | 'avoid';
+/** Cable medium, kept apart from the routing preset: it sets the line look and the `connector_type` attribute. */
+export type ConnectorType = 'fibre' | 'copper' | 'wan';
 export type Tool = 'select' | 'connect';
+export type { AlignMode, DistributeAxis } from './align';
+export type { ArrangeDirection, ArrangeOptions } from './arrange';
 export type Theme = 'light' | 'dark';
 
 export interface Point {
@@ -23,7 +30,19 @@ export interface CellInfo {
   target?: string;
   /** Custom attributes (draw.io `<object>` attributes), without `id` and `label`. */
   attrs: Record<string, string>;
+  /** Set (true) when the cell or one of its ancestors, typically its layer, is hidden. */
+  hidden?: boolean;
 }
+
+/** A draw.io layer: a top-level child of the root cell. */
+export interface LayerInfo {
+  id: string;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+}
+
+export type RemoveLayerResult = { ok: true } | { ok: false; reason: 'last' | 'not-empty' };
 
 export interface AttributeChange {
   id: string;
@@ -39,8 +58,14 @@ export interface SvgExport {
   height: number;
 }
 
+/** Why a layer cannot take new or moved cells: cells there could not be selected. */
+export type LayerRefusal = 'locked' | 'hidden';
+export type MoveToLayerResult = { ok: true } | { ok: false; reason: LayerRefusal };
+
 export type EngineEvent =
   | { type: 'load' }
+  /** An action was refused (e.g. drawing an edge while the active layer is locked); `text` is fit to show the user. */
+  | { type: 'refused'; text: string }
   | { type: 'change' }
   | { type: 'selection'; ids: string[] }
   | { type: 'history'; canUndo: boolean; canRedo: boolean };
@@ -51,8 +76,17 @@ export interface DiagramEngine {
   /** The current diagram as a draw.io `<mxGraphModel>`. */
   serialize(): string;
 
-  /** Adds a shape (at `at`, or near the visible centre) and selects it. Returns its id. */
-  addShape(kind: ShapeKind, at?: Point): string;
+  /**
+   * Adds a shape (at `at`, or near the visible centre) in the active layer and selects it. Returns its id, or null
+   * (nothing created) when no layer is both visible and unlocked, since the shape could not be selected.
+   */
+  addShape(kind: ShapeKind, at?: Point): string | null;
+  /**
+   * Adds an icon (a 60x60 `shape=image` vertex with the SVG embedded as draw.io's `data:image/svg+xml,<base64>`, label below,
+   * `role` attribute prefilled when the icon has one). Same placement, layer and null rules as addShape. The icon is passed
+   * in (not looked up by id) so the artwork can stay in its lazy chunk.
+   */
+  addIcon(icon: IconDef, at?: Point): string | null;
   /** Deletes the selected cells and the edges attached to them. Returns how many cells were selected. */
   deleteSelection(): number;
   selectionIds(): string[];
@@ -60,6 +94,65 @@ export interface DiagramEngine {
   getCells(): CellInfo[];
   /** Sets or removes custom attributes. All changes are one undo step and report one `change`. */
   updateAttributes(changes: AttributeChange[]): void;
+  /** Sets a cell's label text (one undo step); attributes are kept. */
+  setLabel(id: string, label: string): void;
+  /**
+   * Wraps the selected vertices in a new group vertex (draw.io style `group`, no visible shape; children keep their absolute
+   * position but store geometry relative to it; bounds are the union plus padding). One undo step. Returns the group's id,
+   * or null when no vertex is selected. The group is selected afterwards.
+   */
+  groupSelection(): string | null;
+  /**
+   * Dissolves the selected groups (vertices that have children; a selected child of a `group` counts as its group when no
+   * group is selected). Children move to the group's parent keeping their absolute positions. One undo step.
+   * Returns the ids of the released cells, which are selected afterwards.
+   */
+  ungroupSelection(): string[];
+  /** True when ungroupSelection would do something: the selection holds a vertex with children or a child of a `group`. */
+  canUngroupSelection(): boolean;
+
+  /**
+   * Aligns the selected vertices (two or more; a child of a selected group moves with it) to the selection's edge or centre line.
+   * Works in absolute coordinates, so members of different groups line up. One undo step. Returns how many moved.
+   */
+  alignSelection(mode: AlignMode): number;
+  /** True when alignSelection would do something: two or more vertices are selected (a child of a selected group does not count). */
+  canAlignSelection(): boolean;
+  /** True when distributeSelection would do something: three or more vertices are selected (a child of a selected group does not count). */
+  canDistributeSelection(): boolean;
+  /** Spaces three or more selected vertices evenly between the two outermost, which stay put. One undo step. Returns how many moved. */
+  distributeSelection(axis: DistributeAxis): number;
+  /**
+   * Layered auto-layout (ELK) of the selected vertices, or of every visible vertex on unlocked layers when nothing is
+   * selected. Groups are laid out as one block and their children move with them. The block keeps its top-left corner.
+   * Positions change in one undo step. Edges whose ends moved by different amounts lose their hand-placed waypoints and
+   * pin (they re-route; avoid edges through the router as after any move); edges between untouched ends keep both.
+   * Resolves to how many cells were positioned (0 for an empty diagram). Only one arrange runs at a time (a second is refused
+   * with a `refused` event and resolves to 0), and if the diagram changed or was loaded while the layout ran, nothing is
+   * applied: a `refused` event is emitted and it resolves to 0.
+   */
+  arrange(direction: ArrangeDirection, options?: ArrangeOptions): Promise<number>;
+
+  /** The layers, bottom to top. */
+  listLayers(): LayerInfo[];
+  /** Adds a layer on top, makes it the active layer and returns its id. */
+  addLayer(name?: string): string;
+  renameLayer(id: string, name: string): void;
+  /** Refuses (and changes nothing) to remove the last layer or a layer that still has cells. */
+  removeLayer(id: string): RemoveLayerResult;
+  setLayerVisible(id: string, visible: boolean): void;
+  /** A locked layer's cells cannot be selected, moved, edited or deleted on the canvas. */
+  setLayerLocked(id: string, locked: boolean): void;
+  /**
+   * Layer that new shapes and edges are created in (not part of the document, so not undoable). It is never a locked or
+   * hidden layer while another exists: locking or hiding it moves the role to the first visible, unlocked layer.
+   */
+  activeLayerId(): string;
+  /** False (and no change) when the layer is locked or hidden. */
+  setActiveLayer(id: string): boolean;
+  /** Moves the selected cells to the layer, keeping their absolute positions. One undo step. Refused for a locked or hidden layer. */
+  moveSelectionToLayer(id: string): MoveToLayerResult;
+
   /** Replaces the selection with the cells that have these ids (unknown ids are ignored). */
   select(ids: string[]): void;
 
@@ -75,6 +168,12 @@ export interface DiagramEngine {
   setTheme(theme: Theme): void;
   /** Applies to the selected edges and becomes the style of edges created from now on. */
   setEdgePreset(preset: EdgePreset): void;
+  /**
+   * Applies a connector type (`null` clears it) to the selected edges; it overwrites their strokeColor/strokeWidth/dashed/dashPattern.
+   * Edges already at that type, and (for `null`) edges without one, are skipped, so a hand-styled untyped edge is never touched.
+   * Style and attribute change in one undo step; routing keys are untouched. Unless `selectionOnly`, it also becomes the type of edges created from now on.
+   */
+  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean }): void;
   /** Line hops (draw.io jumpStyle=arc): applies to the selected edges and to edges created from now on. One undo step. */
   setLineJumps(on: boolean): void;
 

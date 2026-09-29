@@ -7,6 +7,9 @@ import { browserFiles } from '../io/files';
 import { EditorController, createEditorStore } from '../state/editor';
 import { applyTheme, initialTheme } from '../theme';
 import { confirmDiscard } from './confirm';
+import { IconPalette } from './IconPalette';
+import { LayersPanel } from './LayersPanel';
+import { PropertiesPanel } from './PropertiesPanel';
 import { SchedulePanel } from './SchedulePanel';
 import { Toolbar } from './Toolbar';
 
@@ -50,7 +53,20 @@ export function App() {
   return (
     <div className="flex h-full flex-col">
       {session ? <Loaded session={session} /> : <div className="h-10 border-b border-slate-200 dark:border-slate-700" />}
-      <div ref={canvasRef} className="relative min-h-40 flex-1 overflow-auto" data-testid="canvas" />
+      <div className="flex min-h-40 flex-1">
+        {session && (
+          <div className="flex min-h-0 w-44 shrink-0 flex-col overflow-y-auto border-r border-slate-200 dark:border-slate-700">
+            <IconPalette controller={session.controller} />
+          </div>
+        )}
+        <div ref={canvasRef} className="relative min-w-0 flex-1 overflow-auto" data-testid="canvas" />
+        {session && (
+          <div className="flex min-h-0 w-56 shrink-0 flex-col">
+            <PropertiesPanel engine={session.engine} controller={session.controller} />
+            <LayersPanel engine={session.engine} controller={session.controller} />
+          </div>
+        )}
+      </div>
       {session && <ScheduleSlot session={session} />}
     </div>
   );
@@ -80,6 +96,10 @@ function Loaded({ session: { engine, controller } }: { session: Session }) {
         e.preventDefault();
         if (e.shiftKey) engine.redo();
         else engine.undo();
+      } else if (mod && key === 'g') {
+        e.preventDefault(); // the browser's find-next
+        if (e.shiftKey) engine.ungroupSelection();
+        else engine.groupSelection();
       } else if (mod && key === 'y') {
         e.preventDefault();
         engine.redo();
