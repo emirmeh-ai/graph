@@ -7,14 +7,30 @@ Date: 2026-09-28. Evidence is in `spikes/` (scripts, tests, fixtures). "Verified
 
 | Criterion | Status |
 |---|---|
-| Engine chosen with written go/no-go | **Provisional GO: maxGraph.** Needs the real-file check below. |
+| Engine chosen with written go/no-go | **GO: maxGraph, with one known loss to fix (see "Real-file check") and a human GUI round trip still owed.** |
 | libavoid re-routes 200/300 in under 100 ms, stored as waypoints draw.io keeps | **Revised gate accepted (2026-09-28).** Gate as written fails: self-compiled -O3 build is no faster than npm, only crossing-penalty-off + nudging-off meets 100 ms (tidy graph), dense meshes miss it regardless. Adopting the 4-part revised gate in `p0-libavoid-spike.md` (two quality tiers, Web Worker + cancellation, neighbourhood routing while dragging, dense meshes auto-degrade to cheap mode). Not yet built. Waypoint storage in draw.io still untested. |
-| `anim_*` + waypoints preserved 100% through a draw.io edit/save | **Open, blocked.** Needs draw.io app (or real files); not available here. Only the maxGraph side is tested. |
+| `anim_*` + waypoints preserved 100% through a draw.io edit/save | **Passes on the proxy (2026-09-29): 5/5 files, including `anim_*` and waypoints (hand-written file), through draw.io desktop's CLI export.** Not a human GUI edit; see "Real-file check". |
 | Every component confirmed with licence or replaced | **Done, with two flagged items** (below). |
 | libavoid distribution model fixed | **Decided (engineering position, not legal advice).** See below. |
 | `.gravel` go/no-go | **NO-GO** (below). |
 
-## Engine: maxGraph (provisional GO)
+## Real-file check (2026-09-29)
+
+Set: 5 files in `spikes/fixtures/real/` (2 built in our own app, 3 hand-written; **none authored in draw.io**, see `fixtures.md`). Each was re-exported by draw.io desktop (`draw.io.exe --export --format xml --uncompressed`, which runs draw.io's own model load/save code) into `drawio-resaved/`. Then each original and each draw.io copy was passed through our real app code (open, engine, save) and compared with `semanticDiff`. Tests: `app/test/real-fixtures.test.ts`; scripts: `spikes/scripts/spike-drawio-resave.mjs`, `spike-maxgraph.mjs` (`FIXTURE_DIR=../fixtures/real/`).
+
+| File | original vs draw.io re-save | our round trip, original | our round trip, draw.io copy |
+|---|---|---|---|
+| network-dogfood | PASS | FAIL (10, padding only) | FAIL (10, padding only) |
+| cloud-dogfood | PASS | FAIL (5, padding only) | FAIL (5, padding only) |
+| hand-cisco-network | PASS | PASS | PASS |
+| hand-swimlane-cloud | PASS | PASS | PASS |
+| hand-multipage-mixed | PASS | PASS | PASS |
+
+**The only loss:** the trailing `=`/`==` base64 padding of `image=data:image/svg+xml,...` styles is dropped when we open a file (maxGraph splits `key=value` at every `=`). Nothing else differs: ids, parents, labels, custom attributes (`anim_*`, `connector_type`), style keys/values, geometry and waypoints, multi-page, compressed pages, hidden layers. The images still decode (padding is optional in browsers), and the browser opens all five draw.io copies without a notice, but this is a real byte-level loss on every icon shape. It is fixable in our layer (protect `=` in style values before import, or restore the padding) and is pinned by an `it.fails` test. **Not fixed here** (app/src was off-limits during this run).
+
+Limits, stated plainly: draw.io's CLI export is a proxy, not a person opening, editing and saving in the GUI or in web draw.io. Stencil shapes (`mxgraph.cisco.*`) render as plain squares in our app and swimlane headers render badly, so the visual side is not preserved even though the data is. The hand-written files are not evidence about what draw.io writes.
+
+## Engine: maxGraph (GO, conditions above)
 
 Verified with `spikes/scripts/spike-maxgraph.mjs` under jsdom, six synthetic `.drawio` files (network, nested containers, dense edges, multi-page + compressed page, `anim_*`, and a stress file with bare style tokens, HTML entities, `UserObject`, hidden layer, edge label offset, source/target points, unicode):
 - Import of draw.io XML works, including compressed pages and `<object>`/`<UserObject>` custom attributes.
@@ -24,7 +40,7 @@ Verified with `spikes/scripts/spike-maxgraph.mjs` under jsdom, six synthetic `.d
 
 Not verified: real draw.io-authored files, editing (only load and save), browser rendering, opening our output in draw.io. Fallback stays the draw.io fork (Apache-2.0; name and logo not usable).
 
-Do not flip to final GO before the real-file check. If it loses data that cannot be fixed in our exporter, take the fork.
+Decision after the real-file check: keep maxGraph. The one loss is small and fixable in our code, so the fork is not needed. Still owed before calling it final: fix the padding loss, and one human GUI open/edit/save in draw.io desktop and web.
 
 ## libavoid (open)
 
@@ -69,6 +85,7 @@ gravelgraph.com states diagrams are "self-contained `.gravel` files" and lists n
 
 ## What is still needed
 
-1. **Real `.drawio` files** (5+) in `spikes/fixtures/real/`, then rerun `npx tsx scripts/spike-maxgraph.mjs`. **Waiting on user to supply files (2026-09-28).**
-2. **Manual draw.io check:** open our exported file in draw.io, edit, save, and diff with `semanticDiff`. This also settles whether `anim_*` and waypoints survive.
-3. ~~libavoid gate decision~~ **Decided 2026-09-28: revised gate accepted.** Next: build the two-tier router (Web Worker + cancellation + neighbourhood routing while dragging).
+1. ~~Real `.drawio` files~~ **Done as a substitute 2026-09-29** (5 files, none draw.io-authored). Real files from the user's own work are still better.
+2. **Manual draw.io check (still open):** open our exported file in draw.io, edit, save, and diff with `semanticDiff`. The CLI proxy passed 5/5, including `anim_*` and waypoints.
+3. Fix the base64 padding loss on open.
+4. ~~libavoid gate decision~~ **Decided 2026-09-28: revised gate accepted.** Next: build the two-tier router (Web Worker + cancellation + neighbourhood routing while dragging).

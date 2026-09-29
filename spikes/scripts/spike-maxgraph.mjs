@@ -12,7 +12,7 @@ const { GraphDataModel, ModelXmlSerializer } = await import('@maxgraph/core');
 const { semanticDiff } = await import('@graph/drawio/diff');
 const { exportDrawioModel } = await import('@graph/drawio/export');
 
-const dir = new URL('../../fixtures/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const dir = new URL(process.env.FIXTURE_DIR ?? '../../fixtures/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const files = process.argv[2] ? [process.argv[2]] : readdirSync(dir).filter((f) => f.endsWith('.drawio'));
 
 function pageModels(xml) {
