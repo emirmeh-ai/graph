@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
-import type { DiagramEngine, EdgePreset, ShapeKind } from '../engine/DiagramEngine';
+import type { ConnectorType, DiagramEngine, EdgePreset, ShapeKind } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { confirmDiscard } from './confirm';
+import { CONNECTOR_TYPES } from './properties';
 
 const SHAPES: { kind: ShapeKind; label: string }[] = [
   { kind: 'rectangle', label: 'Rectangle' },
@@ -89,6 +90,20 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           <option value="straight">Straight</option>
           <option value="curved">Curved</option>
           <option value="avoid">Avoid obstacles</option>
+        </select>
+        <select
+          aria-label="Connector type"
+          title="Connector type for the selected edges and new edges"
+          value={s.connectorType ?? ''}
+          onChange={(e) => controller.setConnectorType((e.target.value || null) as ConnectorType | null)}
+          className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm dark:border-slate-600"
+        >
+          <option value="">No connector type</option>
+          {CONNECTOR_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
         </select>
         <Button
           onClick={() => controller.setLineJumps(!s.lineJumps)}

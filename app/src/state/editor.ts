@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { DiagramEngine, EdgePreset, Theme, Tool } from '../engine/DiagramEngine';
+import type { ConnectorType, DiagramEngine, EdgePreset, Theme, Tool } from '../engine/DiagramEngine';
 import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
 import { buildSchedule, scheduleToCsv } from '../schedule/schedule';
 import type { AutosaveStorage } from '../io/autosave';
@@ -11,6 +11,8 @@ export interface EditorState {
   tool: Tool;
   theme: Theme;
   edgePreset: EdgePreset;
+  /** Connector type for the selected edges and new edges; null = none. */
+  connectorType: ConnectorType | null;
   lineJumps: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -36,6 +38,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     tool: 'select',
     theme,
     edgePreset: 'orthogonal',
+    connectorType: null,
     lineJumps: false,
     canUndo: false,
     canRedo: false,
@@ -179,6 +182,11 @@ export class EditorController {
   setEdgePreset(edgePreset: EdgePreset): void {
     this.engine.setEdgePreset(edgePreset);
     this.set({ edgePreset });
+  }
+
+  setConnectorType(connectorType: ConnectorType | null): void {
+    this.engine.setConnectorType(connectorType);
+    this.set({ connectorType });
   }
 
   setLineJumps(lineJumps: boolean): void {
