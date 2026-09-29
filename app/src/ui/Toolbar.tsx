@@ -3,7 +3,7 @@ import { useStore } from 'zustand';
 import type { ConnectorType, DiagramEngine, EdgePreset, ShapeKind } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { confirmDiscard } from './confirm';
-import { CONNECTOR_TYPES } from './properties';
+import { CONNECTOR_TYPES, toolbarConnectorType } from './properties';
 
 const SHAPES: { kind: ShapeKind; label: string }[] = [
   { kind: 'rectangle', label: 'Rectangle' },
@@ -45,6 +45,8 @@ const Sep = () => <span className="mx-1 h-5 w-px bg-slate-300 dark:bg-slate-600"
 
 export function Toolbar({ engine, controller }: { engine: DiagramEngine; controller: EditorController }) {
   const s = useStore(controller.store);
+  // Recomputed on every render; `revision` in the store state re-renders us after each edit.
+  const connectorType = toolbarConnectorType(engine.getCells(), s.selectedIds, s.connectorType);
   return (
     <header className="border-b border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
       <div className="flex flex-wrap items-center gap-1 px-2 py-1">
@@ -94,7 +96,7 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
         <select
           aria-label="Connector type"
           title="Connector type for the selected edges and new edges"
-          value={s.connectorType ?? ''}
+          value={connectorType}
           onChange={(e) => controller.setConnectorType((e.target.value || null) as ConnectorType | null)}
           className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm dark:border-slate-600"
         >

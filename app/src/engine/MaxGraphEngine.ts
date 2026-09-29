@@ -511,9 +511,12 @@ export class MaxGraphEngine implements DiagramEngine {
     };
   }
 
-  setConnectorType(type: ConnectorType | null): void {
-    this.connectorType = type;
-    const edges = this.graph.getSelectionCells().filter((c) => c.isEdge());
+  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean }): void {
+    if (!options?.selectionOnly) this.connectorType = type;
+    // Only edges that would actually change: same type again is a no-op, and clearing leaves untyped edges (which may be hand-styled) alone.
+    const edges = this.graph
+      .getSelectionCells()
+      .filter((c) => c.isEdge() && (attrsOf(c.getValue())[CONNECTOR_ATTR] ?? null) !== type);
     if (!edges.length) return;
     const model = this.graph.getDataModel();
     model.beginUpdate();

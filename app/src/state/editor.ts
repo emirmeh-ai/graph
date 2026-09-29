@@ -189,6 +189,11 @@ export class EditorController {
     this.set({ connectorType });
   }
 
+  /** Sets the type of the selected edges only; the default for new edges (the toolbar's) is left alone. */
+  setSelectionConnectorType(type: ConnectorType | null): void {
+    this.engine.setConnectorType(type, { selectionOnly: true });
+  }
+
   setLineJumps(lineJumps: boolean): void {
     this.engine.setLineJumps(lineJumps);
     this.set({ lineJumps });

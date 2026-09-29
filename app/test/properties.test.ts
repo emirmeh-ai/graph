@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
 import type { CellInfo } from '../src/engine/DiagramEngine';
 import { EditorController, createEditorStore } from '../src/state/editor';
-import { attrChange, connectorTypeOf, labelText, panelModel } from '../src/ui/properties';
+import { attrChange, connectorTypeOf, labelText, panelModel, shouldCommit, toolbarConnectorType } from '../src/ui/properties';
 import { buildSchedule } from '../src/schedule/schedule';
 import { fakeFiles, memoryAutosave } from './helpers';
 
@@ -33,6 +33,21 @@ describe('panel field helpers', () => {
     expect(connectorTypeOf(cell('e', 'edge', { connector_type: 'wan' }))).toBe('wan');
     expect(connectorTypeOf(cell('e', 'edge', { connector_type: 'coax' }))).toBe('');
     expect(labelText(cell('a', 'vertex', {}, '<b>core</b>&nbsp;1'))).toBe('core 1');
+  });
+});
+
+describe('field commit and toolbar helpers', () => {
+  it('shouldCommit: changed draft commits, unchanged or cancelled (Escape) does not', () => {
+    expect(shouldCommit('20', '10', false)).toBe(true);
+    expect(shouldCommit('10', '10', false)).toBe(false);
+    expect(shouldCommit('20', '10', true)).toBe(false);
+  });
+  it('toolbarConnectorType shows the selected edge type, else the default', () => {
+    const cells = [cell('a', 'vertex'), cell('e', 'edge', { connector_type: 'fibre' }), cell('f', 'edge')];
+    expect(toolbarConnectorType(cells, ['e'], 'wan')).toBe('fibre');
+    expect(toolbarConnectorType(cells, ['f'], 'wan')).toBe('wan');
+    expect(toolbarConnectorType(cells, ['a'], null)).toBe('');
+    expect(toolbarConnectorType(cells, [], null)).toBe('');
   });
 });
 

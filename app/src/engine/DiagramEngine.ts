@@ -79,8 +79,12 @@ export interface DiagramEngine {
   setTheme(theme: Theme): void;
   /** Applies to the selected edges and becomes the style of edges created from now on. */
   setEdgePreset(preset: EdgePreset): void;
-  /** Applies a connector type (`null` clears it) to the selected edges and to edges created from now on. Style and attribute change in one undo step; routing keys are untouched. */
-  setConnectorType(type: ConnectorType | null): void;
+  /**
+   * Applies a connector type (`null` clears it) to the selected edges; it overwrites their strokeColor/strokeWidth/dashed/dashPattern.
+   * Edges already at that type, and (for `null`) edges without one, are skipped, so a hand-styled untyped edge is never touched.
+   * Style and attribute change in one undo step; routing keys are untouched. Unless `selectionOnly`, it also becomes the type of edges created from now on.
+   */
+  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean }): void;
   /** Line hops (draw.io jumpStyle=arc): applies to the selected edges and to edges created from now on. One undo step. */
   setLineJumps(on: boolean): void;
 

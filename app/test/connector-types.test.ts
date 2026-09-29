@@ -127,6 +127,68 @@ describe('connector types', () => {
   });
 });
 
+describe('connector type edge cases', () => {
+  const RED = MODEL.replace('id="f" style="', 'id="f" style="strokeColor=#ff0000;dashed=1;');
+
+  it('null leaves an untyped, hand-styled edge alone: no style change, no attribute wrapping, no undo step', () => {
+    engine = new MaxGraphEngine();
+    engine.load(RED);
+    engine.select(['f']);
+    engine.setConnectorType(null);
+    expect(cell('f').style).toMatchObject({ strokeColor: '#ff0000', dashed: '1' });
+    expect(engine.serialize()).not.toMatch(/<object/);
+    expect(engine.canUndo()).toBe(false);
+  });
+
+  it('null on a typed edge removes the stroke keys and the attribute', () => {
+    engine = new MaxGraphEngine();
+    engine.load(RED);
+    engine.select(['e']);
+    engine.setConnectorType('fibre');
+    engine.setConnectorType(null);
+    expect(cell('e').style.strokeColor).toBeUndefined();
+    expect(attrs('e').connector_type).toBeUndefined();
+  });
+
+  it('re-applying the same type adds no undo step', () => {
+    engine = new MaxGraphEngine();
+    engine.load(MODEL);
+    engine.select(['e']);
+    engine.setConnectorType('wan');
+    engine.undo();
+    engine.redo();
+    engine.setConnectorType('wan');
+    engine.undo();
+    expect(attrs('e').connector_type).toBeUndefined(); // one undo removed the only step
+    expect(engine.canUndo()).toBe(false);
+  });
+
+  it('selectionOnly does not change the default for new edges', () => {
+    engine = new MaxGraphEngine({ container: document.createElement('div') });
+    engine.load(MODEL);
+    engine.select(['e']);
+    engine.setConnectorType('fibre', { selectionOnly: true });
+    const graph = (engine as unknown as { graph: Graph }).graph;
+    const connections = graph.getPlugin<ConnectionHandler>('ConnectionHandler')!;
+    const model = graph.getDataModel();
+    connections.insertEdge(graph.getDefaultParent(), 'n1', '', model.getCell('a')!, model.getCell('b')!, {});
+    expect(attrs('n1').connector_type).toBeUndefined();
+    expect(attrs('e').connector_type).toBe('fibre');
+  });
+
+  it('pin and line-hop keys survive a type change; a routing preset change keeps the stroke keys', () => {
+    engine = new MaxGraphEngine();
+    engine.load(MODEL.replace('id="e" style="edgeStyle=orthogonalEdgeStyle;', 'id="e" style="libavoid=1;libavoid_pinned=1;jumpStyle=arc;jumpSize=6;'));
+    engine.select(['e']);
+    engine.setConnectorType('fibre');
+    engine.setConnectorType('wan');
+    expect(cell('e').style).toMatchObject({ libavoid: '1', libavoid_pinned: '1', jumpStyle: 'arc', jumpSize: '6' });
+    engine.setEdgePreset('straight');
+    expect(cell('e').style).toMatchObject({ strokeColor: '#2563eb', strokeWidth: '3', dashed: '1', dashPattern: '2 4', jumpStyle: 'arc' });
+    expect(attrs('e').connector_type).toBe('wan');
+  });
+});
+
 describe('setLabel', () => {
   it('changes the label as one undo step and keeps attributes', () => {
     engine = new MaxGraphEngine();

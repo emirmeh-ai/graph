@@ -41,3 +41,16 @@ export function connectorTypeOf(cell: CellInfo): ConnectorType | '' {
 
 /** Labels may be HTML; the panel edits plain text, so a label is only rewritten when the text really changed. */
 export const labelText = (cell: CellInfo) => plainText(cell.label);
+
+/**
+ * Whether a text field's blur writes its draft. Escape cancels (`cancelled`), and an unchanged draft writes nothing.
+ * The cancel flag is needed because the draft state set by Escape is not yet applied when the blur handler runs.
+ */
+export const shouldCommit = (draft: string, stored: string, cancelled: boolean) => !cancelled && draft !== stored;
+
+/** The type the toolbar select shows: the selected edge's own type when it has one, else the default for new edges. */
+export function toolbarConnectorType(cells: CellInfo[], selectedIds: string[], fallback: ConnectorType | null): ConnectorType | '' {
+  const m = panelModel(cells, selectedIds);
+  const own = m.kind === 'edge' ? connectorTypeOf(m.cell) : '';
+  return own || fallback || '';
+}

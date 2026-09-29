@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { CellInfo, ConnectorType, DiagramEngine } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
-import { CONNECTOR_TYPES, ROLES, attrChange, connectorTypeOf, labelText, panelModel } from './properties';
+import { CONNECTOR_TYPES, ROLES, attrChange, connectorTypeOf, labelText, panelModel, shouldCommit } from './properties';
 
 const inputClass = 'w-full rounded border border-slate-300 bg-transparent px-1 py-0.5 text-sm dark:border-slate-600';
 
 /** Commits on blur or Enter, reverts on Escape; never per keystroke, so one edit is one undo step. */
 function TextField({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {
   const [draft, setDraft] = useState(value);
+  const cancelled = useRef(false);
   return (
     <label className="block text-xs text-slate-600 dark:text-slate-300">
       {label}
@@ -16,10 +17,14 @@ function TextField({ label, value, onCommit }: { label: string; value: string; o
         aria-label={label}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => draft !== value && onCommit(draft)}
+        onBlur={() => {
+          if (shouldCommit(draft, value, cancelled.current)) onCommit(draft);
+          cancelled.current = false;
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
           if (e.key === 'Escape') {
+            cancelled.current = true;
             setDraft(value);
             e.currentTarget.blur();
           }
@@ -118,8 +123,8 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
             key={`${model.cell.id}:type:${connectorTypeOf(model.cell)}`}
             label="Connector type"
             value={connectorTypeOf(model.cell)}
-            // Applies to the selection, which is exactly this edge; like the toolbar it also becomes the type for new edges.
-            onCommit={(v) => controller.setConnectorType((v || null) as ConnectorType | null)}
+            // Selection only: the default for new edges is the toolbar's business.
+            onCommit={(v) => controller.setSelectionConnectorType((v || null) as ConnectorType | null)}
             options={CONNECTOR_TYPES}
           />
           {text(model.cell, 'Circuit', 'circuit')}
