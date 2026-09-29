@@ -93,7 +93,7 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
   return (
     <aside
       aria-label="Properties"
-      className="w-56 shrink-0 space-y-2 overflow-auto border-l border-slate-300 bg-white p-3 dark:border-slate-600 dark:bg-slate-900"
+      className="min-h-0 w-56 flex-1 space-y-2 overflow-auto border-l border-slate-300 bg-white p-3 dark:border-slate-600 dark:bg-slate-900"
     >
       <h2 className="text-sm font-semibold">Properties</h2>
       {model.kind === 'none' && (

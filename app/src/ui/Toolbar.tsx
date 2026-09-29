@@ -71,6 +71,13 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           Delete
         </Button>
         <Sep />
+        <Button onClick={() => engine.groupSelection()} disabled={s.selectionCount === 0} title="Group selected shapes (Ctrl+G)">
+          Group
+        </Button>
+        <Button onClick={() => engine.ungroupSelection()} disabled={s.selectionCount === 0} title="Ungroup (Ctrl+Shift+G)">
+          Ungroup
+        </Button>
+        <Sep />
         <Button onClick={() => controller.setTool('select')} active={s.tool === 'select'}>
           Select
         </Button>

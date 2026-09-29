@@ -23,6 +23,8 @@ export interface EditorState {
   /** Bumps on every edit and every load; views that read the diagram recompute when it changes. */
   revision: number;
   scheduleOpen: boolean;
+  /** Layer that new shapes go into (mirrors the engine, which does not emit for it). */
+  activeLayerId: string;
   /** Last user-visible message: a failure, or a note such as "Recovered from autosave". */
   notice: { kind: 'error' | 'info'; text: string } | null;
 }
@@ -47,6 +49,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     hasPinnedSelection: false,
     revision: 0,
     scheduleOpen: false,
+    activeLayerId: '',
     notice: null,
   }));
 }
@@ -69,11 +72,12 @@ export class EditorController {
   ) {
     this.doc = newDocument(engine);
     engine.setTheme(store.getState().theme);
+    this.set({ activeLayerId: engine.activeLayerId() });
     this.unsubscribe = engine.subscribe((e) => {
       if (e.type === 'change') {
-        this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection() });
+        this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection(), activeLayerId: engine.activeLayerId() });
         this.scheduleAutosave();
-      } else if (e.type === 'load') this.set({ revision: this.store.getState().revision + 1 });
+      } else if (e.type === 'load') this.set({ revision: this.store.getState().revision + 1, activeLayerId: engine.activeLayerId() });
       else if (e.type === 'history') this.set({ canUndo: e.canUndo, canRedo: e.canRedo });
       else this.set({ selectionCount: e.ids.length, selectedIds: e.ids, hasPinnedSelection: engine.hasPinnedSelection() });
     });
@@ -202,6 +206,26 @@ export class EditorController {
   /** Un-pins the selected edges so they are auto-routed again. Returns how many were un-pinned. */
   unpinSelection(): number {
     return this.engine.unpinSelection();
+  }
+
+  addLayer(): void {
+    this.engine.addLayer();
+    this.set({ activeLayerId: this.engine.activeLayerId() });
+  }
+
+  setActiveLayer(id: string): void {
+    this.engine.setActiveLayer(id);
+    this.set({ activeLayerId: id });
+  }
+
+  /** Removes an empty layer; otherwise says why not. */
+  removeLayer(id: string): void {
+    const result = this.engine.removeLayer(id);
+    if (result.ok) this.set({ notice: null });
+    else {
+      const text = result.reason === 'last' ? 'A diagram needs at least one layer.' : 'Move or delete the layer’s cells before removing it.';
+      this.set({ notice: { kind: 'error', text } });
+    }
   }
 
   dispose(): void {
