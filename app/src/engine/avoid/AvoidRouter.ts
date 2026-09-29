@@ -23,6 +23,10 @@ export class AvoidRouter {
   private seq = 0;
   private latestSeq = 0;
   private consecutiveErrors = 0;
+  /** Requests posted whose response has not arrived yet (stale and error responses count too). */
+  private outstanding = 0;
+  /** Newest cheap request that arrived while a response was outstanding; posted when that response lands. */
+  private held?: RouteInput;
 
   constructor(
     private readonly worker: WorkerLike,
@@ -30,20 +34,43 @@ export class AvoidRouter {
     private readonly onFatal?: () => void,
   ) {
     this.worker.onmessage = (e) => {
-      if (e.data.seq !== this.latestSeq) return; // stale, drop
-      if (e.data.error) {
-        this.consecutiveErrors += 1;
-        if (this.consecutiveErrors === FATAL_AFTER_ERRORS) this.onFatal?.();
-        return;
+      this.outstanding = Math.max(0, this.outstanding - 1);
+      this.handle(e.data);
+      // The handler may have respawned the router (onFatal); a held request then belongs to a dead worker's queue.
+      const held = this.held;
+      if (held && this.outstanding === 0) {
+        this.held = undefined;
+        this.post(held);
       }
-      this.consecutiveErrors = 0;
-      this.onRoutes(e.data);
     };
   }
 
-  request(input: RouteInput): void {
+  private handle(res: RouteResponse): void {
+    if (res.seq !== this.latestSeq) return; // stale, drop
+    if (res.error) {
+      this.consecutiveErrors += 1;
+      if (this.consecutiveErrors === FATAL_AFTER_ERRORS) this.onFatal?.();
+      return;
+    }
+    this.consecutiveErrors = 0;
+    this.onRoutes(res);
+  }
+
+  private post(input: RouteInput): void {
     this.seq += 1;
     this.latestSeq = this.seq;
+    this.outstanding += 1;
     this.worker.postMessage({ seq: this.seq, ...input });
+  }
+
+  /** Latest-wins for cheap requests: while a response is outstanding only the newest is kept, so a fast drag
+   * never queues a backlog in the worker. A full request goes out at once and discards any held cheap one. */
+  request(input: RouteInput): void {
+    if (input.tier === 'cheap' && this.outstanding > 0) {
+      this.held = input;
+      return;
+    }
+    this.held = undefined;
+    this.post(input);
   }
 }

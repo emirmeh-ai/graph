@@ -76,4 +76,53 @@ describe('AvoidRouter', () => {
     worker.respond({ seq: worker.sent[0].seq, routes: [], degraded: true, error: true });
     expect(onFatal).not.toHaveBeenCalled();
   });
+
+  describe('latest-wins cheap requests', () => {
+    const cheap = (n: number) => ({ shapes: [{ id: 's', x: n, y: 0, w: 1, h: 1 }], edges: [], tier: 'cheap' as const });
+    const ok = (w: FakeWorker, i: number) => w.respond({ seq: w.sent[i].seq, routes: [], degraded: false });
+
+    it('holds only the newest cheap request while a response is outstanding', () => {
+      const worker = new FakeWorker();
+      const router = new AvoidRouter(worker as never, () => {});
+      router.request(cheap(1));
+      router.request(cheap(2));
+      router.request(cheap(3));
+      expect(worker.sent).toHaveLength(1);
+      ok(worker, 0);
+      expect(worker.sent).toHaveLength(2);
+      expect(worker.sent[1].shapes[0].x).toBe(3);
+    });
+
+    it('N cheap requests cause at most 2 posts', () => {
+      const worker = new FakeWorker();
+      const router = new AvoidRouter(worker as never, () => {});
+      for (let i = 0; i < 50; i++) router.request(cheap(i));
+      ok(worker, 0);
+      expect(worker.sent).toHaveLength(2);
+    });
+
+    it('a full request posts immediately and drops the held cheap one', () => {
+      const worker = new FakeWorker();
+      const router = new AvoidRouter(worker as never, () => {});
+      router.request(cheap(1));
+      router.request(cheap(2));
+      router.request({ shapes: [], edges: [], tier: 'full' });
+      expect(worker.sent).toHaveLength(2);
+      expect(worker.sent[1].tier).toBe('full');
+      ok(worker, 0); // stale
+      ok(worker, 1);
+      expect(worker.sent).toHaveLength(2); // held cheap was dropped
+    });
+
+    it('every response, stale or error, decrements the counter (no leak)', () => {
+      const worker = new FakeWorker();
+      const router = new AvoidRouter(worker as never, () => {});
+      router.request(cheap(1));
+      router.request({ shapes: [], edges: [], tier: 'full' });
+      ok(worker, 0); // stale
+      worker.respond({ seq: worker.sent[1].seq, routes: [], degraded: true, error: true });
+      router.request(cheap(2)); // nothing outstanding: posts at once
+      expect(worker.sent).toHaveLength(3);
+    });
+  });
 });
