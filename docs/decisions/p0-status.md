@@ -51,7 +51,7 @@ Sources: npm registry metadata (fetched this session) and primary pages via web 
 | jszip | MIT OR GPL-3.0-or-later | Take MIT. |
 | fast-xml-parser | (installed as dev dep) | Not audited beyond npm. |
 | Drawbridge v0.71.0+ | **PolyForm Shield 1.0.0** | Verified on its licences page: "The one thing you may not do is use it to provide a product that competes with Drawbridge." v0.70.0 and earlier: Apache-2.0. Do not use v0.71+ code. Reading v0.70.0 for reference would still need the tag and grant confirmed in the repo; not done. |
-| AWS Architecture Icons | AWS Architecture Icons terms | Property of AWS; must accept terms to download. The terms text itself was **not read**. GCP, Azure and Cloudflare kits not checked. Decide before Phase 4 icon work. |
+| AWS Architecture Icons | No redistribution licence found | Read 2026-09-29, see `p1-aws-icons.md`. Use is permitted "to create architecture diagrams". The package has no licence file. Site Terms and Trademark Guidelines (§4, §10, §15) grant no right to bundle the icons in a distributed app. **Not bundled**; needs written AWS permission (trademarks@amazon.com). Download is now a direct link with no click-through. GCP, Azure and Cloudflare kits not checked. |
 
 Flagged: (1) LGPL and wasm above; (2) icon-kit terms not read.
 
