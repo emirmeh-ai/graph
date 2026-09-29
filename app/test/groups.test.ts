@@ -74,9 +74,8 @@ describe('groupSelection / ungroupSelection', () => {
 
   it('an edge between two grouped children stays in its layer with its waypoints untouched', () => {
     engine = new MaxGraphEngine();
-    engine.load(MODEL.replace('<mxGeometry relative="1" as="geometry"/></mxCell>
-</root>', '<mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="400" y="50"/></Array></mxGeometry></mxCell>
-</root>').replace('target="c"', 'target="b"'));
+    const pinned = MODEL.replace('<mxGeometry relative="1" as="geometry"/>', '<mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="400" y="50"/></Array></mxGeometry>');
+    engine.load(pinned.replace('target="c"', 'target="b"'));
     engine.select(['a', 'b']);
     engine.groupSelection();
     expect(cells().get('e')).toMatchObject({ parent: '1', points: [{ x: 400, y: 50 }] });
