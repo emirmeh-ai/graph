@@ -101,6 +101,10 @@ export class MaxGraphEngine implements DiagramEngine {
   private respawns = 0;
   private warnedNoWorker = false;
   private destroyed = false;
+  /** Set after MAX_RESPAWNS consecutive worker failures; cleared by load() or choosing the avoid preset again. */
+  private gaveUp = false;
+  /** Edges whose points we wrote, so points can be cleared if an undo strips their avoid marker (route writes bypass undo). */
+  private routedEdges = new Set<string>();
 
   constructor({ container, createAvoidWorker }: MaxGraphEngineOptions = {}) {
     this.container = container;
@@ -170,7 +174,10 @@ export class MaxGraphEngine implements DiagramEngine {
     model.addListener(InternalEvent.CHANGE, () => {
       if (this.loading) return;
       this.emit({ type: 'change' });
-      if (!this.routing) this.scheduleRoute();
+      if (!this.routing) {
+        this.clearOrphanedRoutes();
+        this.scheduleRoute();
+      }
     });
     graph.getSelectionModel().addListener(InternalEvent.CHANGE, () =>
       this.emit({ type: 'selection', ids: this.selectionIds() }),
@@ -191,6 +198,8 @@ export class MaxGraphEngine implements DiagramEngine {
     this.emitHistory();
     this.emit({ type: 'selection', ids: [] });
     this.emit({ type: 'load' });
+    this.gaveUp = false;
+    this.routedEdges.clear();
     this.scheduleRoute();
   }
 
@@ -326,6 +335,10 @@ export class MaxGraphEngine implements DiagramEngine {
 
   setEdgePreset(preset: EdgePreset): void {
     this.edgePreset = preset;
+    if (preset === 'avoid') {
+      this.gaveUp = false;
+      this.respawns = 0;
+    }
     const model = this.graph.getDataModel();
     const edges = this.graph.getSelectionCells().filter((c) => c.isEdge());
     if (!edges.length) return;
@@ -395,6 +408,7 @@ export class MaxGraphEngine implements DiagramEngine {
 
   private ensureAvoidRouter(): AvoidRouter | undefined {
     if (this.avoidRouter) return this.avoidRouter;
+    if (this.gaveUp) return undefined;
     const worker = this.createAvoidWorker();
     if (!worker) {
       if (!this.warnedNoWorker) console.warn('Web Workers are unavailable; avoid-preset edges will not be auto-routed.');
@@ -420,7 +434,8 @@ export class MaxGraphEngine implements DiagramEngine {
     this.avoidRouter = undefined;
     this.lastRequestKey = undefined;
     if (++this.respawns > MAX_RESPAWNS) {
-      console.warn('Avoid router keeps failing; giving up on auto-routing until the next reload.');
+      console.warn('Avoid router keeps failing; giving up on auto-routing until the next load or avoid preset selection.');
+      this.gaveUp = true;
       return;
     }
     // Re-request now (fresh Worker + AvoidRouter, current snapshot) rather than waiting for the next edit.
@@ -473,8 +488,36 @@ export class MaxGraphEngine implements DiagramEngine {
     return { x, y };
   }
 
+  /** An undo can remove an edge's avoid marker while our (non-undoable) route points stay; drop only points we wrote. */
+  private clearOrphanedRoutes(): void {
+    if (!this.routedEdges.size) return;
+    const model = this.graph.getDataModel();
+    const stale: Cell[] = [];
+    for (const id of [...this.routedEdges]) {
+      const cell = model.getCell(id);
+      if (cell && cell.isEdge() && isAvoidStyle(cell.getStyle() as Record<string, unknown>)) continue;
+      this.routedEdges.delete(id);
+      if (cell?.getGeometry()?.points?.length) stale.push(cell);
+    }
+    if (!stale.length) return;
+    this.routing = true;
+    try {
+      model.beginUpdate();
+      try {
+        for (const cell of stale) {
+          const geo = cell.getGeometry()!.clone();
+          geo.points = [];
+          model.setGeometry(cell, geo);
+        }
+      } finally {
+        model.endUpdate();
+      }
+    } finally {
+      this.routing = false;
+    }
+  }
+
   private applyRoutes(res: RouteResponse): void {
-    if (res.error) return;
     const model = this.graph.getDataModel();
     const writes: [Cell, MxPoint[]][] = [];
     for (const { edgeId, points } of res.routes) {
@@ -499,6 +542,7 @@ export class MaxGraphEngine implements DiagramEngine {
       model.beginUpdate();
       try {
         for (const [cell, inner] of writes) {
+          this.routedEdges.add(cell.getId() as string);
           const geo = cell.getGeometry()!.clone();
           geo.points = inner;
           model.setGeometry(cell, geo);

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalize } from '@graph/drawio/diff';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
 import type { EngineEvent } from '../src/engine/DiagramEngine';
@@ -150,6 +150,49 @@ describe('MaxGraphEngine (headless)', () => {
       engine.setEdgePreset('orthogonal');
       expect(cells(engine).get('e')!.style.libavoid).toBeUndefined();
       expect(engine.serialize()).not.toContain('as="points"');
+    });
+
+    it('undoing a switch to avoid leaves no stale route waypoints', async () => {
+      const workers = setup();
+      engine.load(TWO_SHAPES_AND_EDGE);
+      engine.select(['e']);
+      engine.setEdgePreset('avoid');
+      await flush();
+      workers[0].reply({ seq: 1, routes: [{ edgeId: 'e', points: [{ x: 40, y: 20 }, { x: 120, y: 20 }, { x: 120, y: 90 }, { x: 240, y: 90 }] }] });
+      expect(engine.serialize()).toContain('as="points"');
+      engine.undo();
+      expect(cells(engine).get('e')!.style.edgeStyle).toBe('orthogonalEdgeStyle');
+      expect(engine.serialize()).not.toContain('as="points"');
+    });
+
+    it('keeps user waypoints on ordinary edges', async () => {
+      setup();
+      engine.load(TWO_SHAPES_AND_EDGE.replace('<mxGeometry relative="1" as="geometry"/>', '<mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="100" y="50"/></Array></mxGeometry>'));
+      engine.addShape('rectangle', { x: 0, y: 200 });
+      expect(engine.serialize()).toContain('as="points"');
+    });
+
+    it('stops respawning after repeated failures until an avoid preset is chosen again', async () => {
+      const workers = setup();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      engine.load(AVOID);
+      await flush();
+      // each fatal cycle needs two error replies; the fresh worker's request has seq 1 again
+      for (let i = 0; i < 5; i++) {
+        const w = workers.at(-1)!;
+        if (w.posts.length === 0) break;
+        w.reply({ seq: 1, error: true });
+        w.reply({ seq: 1, error: true });
+      }
+      expect(workers).toHaveLength(4); // original + 3 respawns, then gave up
+      engine.addShape('rectangle', { x: 0, y: 300 });
+      await flush();
+      expect(workers).toHaveLength(4); // sticky: no new worker on ordinary edits
+      engine.select(['e']);
+      engine.setEdgePreset('avoid');
+      await flush();
+      expect(workers).toHaveLength(5);
+      warn.mockRestore();
     });
 
     it('never constructs a worker without avoid edges, and survives having no Worker at all', async () => {
