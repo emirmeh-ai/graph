@@ -132,6 +132,8 @@ export class MaxGraphEngine implements DiagramEngine {
   private holdTimer?: ReturnType<typeof setTimeout>;
   /** A non-routing model change happened during the drag: a drop (kept preview) rather than a cancel. */
   private droppedDuringPreview = false;
+  /** True while the selection handler's own moveCells (the drop) runs. */
+  private dropping = false;
   private lastOffsets?: Map<Cell, { dx: number; dy: number }>;
   /** Whether this drag has any unpinned avoid edge; decided once per drag so idle drags cost nothing per mouse move. */
   private previewEnabled?: boolean;
@@ -220,11 +222,23 @@ export class MaxGraphEngine implements DiagramEngine {
         if (!this.previewing) {
           this.previewing = true;
           this.droppedDuringPreview = false;
-          this.clearHold();
+          this.finishHold();
+          this.previewPoints.clear();
         }
         this.lastOffsets = offsets;
         frame(dx, dy);
         this.requestPreviewRoutes(offsets);
+      };
+      // The drop is the one model change that keeps the preview routes; only moveCells called by the handler itself counts
+      // (not an undo or a script during the drag), and a clone drag leaves the originals where they were.
+      const moveCells = selection.moveCells.bind(selection);
+      selection.moveCells = (cells, dx, dy, clone, target, evt) => {
+        this.dropping = !clone;
+        try {
+          moveCells(cells, dx, dy, clone, target, evt);
+        } finally {
+          this.dropping = false;
+        }
       };
       // maxGraph applies the drop (moveCells) inside mouseUp and calls reset() afterwards; if the move throws, still end the gesture.
       selection.mouseUp = (sender, me) => {
@@ -238,7 +252,8 @@ export class MaxGraphEngine implements DiagramEngine {
       selection.start = (...args) => {
         this.dragging = true;
         this.previewEnabled = undefined;
-        this.clearHold();
+        this.finishHold(); // a new drag must not inherit the previous drop's held routes
+        this.previewPoints.clear();
         start(...args);
       };
       selection.reset = () => {
@@ -275,7 +290,9 @@ export class MaxGraphEngine implements DiagramEngine {
     this.undoManager.addListener(InternalEvent.ADD, () => this.emitHistory());
     model.addListener(InternalEvent.CHANGE, () => {
       if (this.loading) return;
-      if (this.previewing && !this.routing) this.droppedDuringPreview = true;
+      if (this.previewing && this.dropping && !this.routing) this.droppedDuringPreview = true;
+      // Any other edit while held routes are shown (pin, waypoint, undo) must not be painted over by them.
+      else if (this.holdingPreview && !this.routing) this.finishHold();
       this.emit({ type: 'change' });
       this.scheduleHopRefresh();
       if (!this.routing) {
