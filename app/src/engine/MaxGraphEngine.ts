@@ -1,5 +1,6 @@
 import {
   ConnectionHandler,
+  EdgeHandler,
   Graph,
   InternalEvent,
   ImageExport,
@@ -30,6 +31,7 @@ import type {
 import { htmlToText } from './htmlText';
 import { attrsOf, labelOf, withAttributes, withLabel } from './cellValue';
 import { EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
+import { AvoidEdgeHandler } from './avoid/AvoidEdgeHandler';
 import { AvoidRouter } from './avoid/AvoidRouter';
 import type { EdgeInput, ShapeInput, Tier } from './avoid/core';
 import type { RouteRequest, RouteResponse } from './avoid/protocol';
@@ -141,6 +143,14 @@ export class MaxGraphEngine implements DiagramEngine {
         connections.insertEdge = (parent, id, value, source, target) =>
           graph.insertEdge({ parent, id: id || undefined, value, source, target, style: { ...EDGE_PRESETS[this.edgePreset] } });
       }
+    }
+
+    if (container) {
+      // Hand-editing an avoid edge's waypoints pins it (in the same undo step) so the router stops overwriting them.
+      graph.createEdgeHandlerInstance = (state) =>
+        isAvoidStyle(state.style as Record<string, unknown>)
+          ? new AvoidEdgeHandler(state, (edge) => this.pinEdge(edge))
+          : new EdgeHandler(state);
     }
 
     // Model edits during a gesture are routed with the cheap tier; the reset() that ends the gesture
@@ -365,6 +375,42 @@ export class MaxGraphEngine implements DiagramEngine {
     } finally {
       model.endUpdate();
     }
+  }
+
+  private pinEdge(edge: Cell): void {
+    const style = edge.getStyle() as Record<string, unknown>;
+    if (isPinned(style)) return;
+    this.graph.getDataModel().setStyle(edge, { ...style, [PIN_STYLE_KEY]: 1 } as CellStyle);
+  }
+
+  private pinnedSelection(): Cell[] {
+    return this.graph.getSelectionCells().filter((c) => c.isEdge() && isPinned(c.getStyle() as Record<string, unknown>));
+  }
+
+  hasPinnedSelection(): boolean {
+    return this.pinnedSelection().length > 0;
+  }
+
+  unpinSelection(): number {
+    const edges = this.pinnedSelection().filter((c) => isAvoidStyle(c.getStyle() as Record<string, unknown>));
+    if (!edges.length) return 0;
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const edge of edges) {
+        const style: Record<string, unknown> = { ...(edge.getStyle() as Record<string, unknown>) };
+        delete style[PIN_STYLE_KEY];
+        model.setStyle(edge, style as CellStyle);
+        const geo = edge.getGeometry()?.clone();
+        if (geo) {
+          geo.points = [];
+          model.setGeometry(edge, geo);
+        }
+      }
+    } finally {
+      model.endUpdate();
+    }
+    return edges.length;
   }
 
   zoomIn = () => void this.graph.zoomIn();

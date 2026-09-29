@@ -36,6 +36,24 @@ describe('EditorController', () => {
     expect(state()).toMatchObject({ canUndo: false, canRedo: true });
   });
 
+  it('unpinSelection delegates to the engine, and hasPinnedSelection follows selection and edits', () => {
+    const { state } = setup();
+    engine.load(`<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="a" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell>
+<mxCell id="b" vertex="1" parent="1"><mxGeometry x="200" y="0" width="80" height="40" as="geometry"/></mxCell>
+<mxCell id="e" style="libavoid=1;libavoid_pinned=1;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel>`);
+    expect(state().hasPinnedSelection).toBe(false);
+    engine.select(['e']);
+    expect(state().hasPinnedSelection).toBe(true);
+    const spy = vi.spyOn(engine, 'unpinSelection');
+    expect(controller.unpinSelection()).toBe(1);
+    expect(spy).toHaveBeenCalledOnce();
+    expect(state().hasPinnedSelection).toBe(false);
+    engine.undo();
+    expect(state().hasPinnedSelection).toBe(true);
+  });
+
   it('save with no handle asks where to save, then saves in place afterwards', async () => {
     const { files, state } = setup();
     engine.addShape('rectangle');

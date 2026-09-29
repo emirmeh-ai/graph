@@ -89,6 +89,13 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           <option value="curved">Curved</option>
           <option value="avoid">Avoid obstacles</option>
         </select>
+        <Button
+          onClick={() => controller.unpinSelection()}
+          disabled={!s.hasPinnedSelection}
+          title="Unpin waypoints and re-route the selected edge"
+        >
+          Re-route
+        </Button>
         <Sep />
         {SHAPES.map(({ kind, label }) => (
           <Button key={kind} onClick={() => engine.addShape(kind)} title={`Add ${label.toLowerCase()}`}>

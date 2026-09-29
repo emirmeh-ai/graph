@@ -76,6 +76,11 @@ export interface DiagramEngine {
   /** Applies to the selected edges and becomes the style of edges created from now on. */
   setEdgePreset(preset: EdgePreset): void;
 
+  /** Un-pins the selected pinned avoid edges (drops their hand-placed waypoints) so they are auto-routed again. One undo step. Returns how many. */
+  unpinSelection(): number;
+  /** True when the selection contains a pinned avoid edge. */
+  hasPinnedSelection(): boolean;
+
   zoomIn(): void;
   zoomOut(): void;
   zoomReset(): void;

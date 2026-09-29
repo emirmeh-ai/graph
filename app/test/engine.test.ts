@@ -343,6 +343,47 @@ describe('MaxGraphEngine (headless)', () => {
         engine.load(xml);
         expect(cells(engine).get('e')!.style).toMatchObject({ libavoid: '1', libavoid_pinned: '1' });
       });
+
+      describe('unpinSelection', () => {
+        const PTS = '<Array as="points"><mxPoint x="77" y="88"/></Array>';
+        const PINNED_PTS = PINNED.replace('<mxGeometry relative="1" as="geometry"/>', `<mxGeometry relative="1" as="geometry">${PTS}</mxGeometry>`);
+
+        it('removes the pin and the waypoints, as one undo step, and asks the router again', async () => {
+          const workers = setup();
+          engine.load(PINNED_PTS);
+          await flush();
+          expect(workers).toHaveLength(0);
+          engine.select(['e']);
+          expect(engine.hasPinnedSelection()).toBe(true);
+          expect(engine.unpinSelection()).toBe(1);
+          expect(engine.hasPinnedSelection()).toBe(false);
+          expect(cells(engine).get('e')!.style.libavoid_pinned).toBeUndefined();
+          expect(cells(engine).get('e')!.style.libavoid).toBe('1');
+          expect(engine.serialize()).not.toContain('as="points"');
+          await flush();
+          expect(workers[0].posts).toHaveLength(1);
+          expect(workers[0].posts[0].edges).toEqual([{ id: 'e', from: 'a', to: 'b' }]);
+          // a route arriving now is applied
+          workers[0].reply({ seq: 1, routes: [{ edgeId: 'e', points: [{ x: 40, y: 20 }, { x: 120, y: 90 }, { x: 240, y: 20 }] }] });
+          expect(engine.serialize()).toContain('x="120" y="90"');
+          // one undo restores the pin and the hand-placed points
+          engine.undo();
+          expect(cells(engine).get('e')!.style.libavoid_pinned).toBe('1');
+          expect(engine.serialize()).toContain('x="77" y="88"');
+          expect(engine.canUndo()).toBe(false);
+        });
+
+        it('returns 0 and changes nothing when no pinned edge is selected', () => {
+          setup();
+          engine.load(AVOID);
+          engine.select(['e']);
+          expect(engine.hasPinnedSelection()).toBe(false);
+          expect(engine.unpinSelection()).toBe(0);
+          expect(engine.canUndo()).toBe(false);
+          engine.select([]);
+          expect(engine.unpinSelection()).toBe(0);
+        });
+      });
     });
   });
 });
