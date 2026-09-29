@@ -83,7 +83,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
 export function buildSchedule(cells: CellInfo[]): ScheduleRow[] {
   const byId = new Map(cells.map((c) => [c.id, c]));
   const rows: ScheduleRow[] = cells
-    .filter((c) => c.kind === 'edge')
+    .filter((c) => c.kind === 'edge' && !c.hidden) // edges on a hidden layer stay out, as they do in the SVG
     .map((edge, order) => {
       const from = edge.source ? byId.get(edge.source) : undefined;
       const to = edge.target ? byId.get(edge.target) : undefined;

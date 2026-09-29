@@ -2,6 +2,8 @@ import {
   ConnectionHandler,
   ConnectorShape,
   EdgeHandler,
+  Cell as MxCell,
+  Geometry,
   Graph,
   InternalEvent,
   ImageExport,
@@ -24,7 +26,9 @@ import type {
   DiagramEngine,
   EdgePreset,
   EngineEvent,
+  LayerInfo,
   Point,
+  RemoveLayerResult,
   ShapeKind,
   SvgExport,
   Theme,
@@ -67,6 +71,11 @@ function isPinned(style: Record<string, unknown> | undefined | null): boolean {
 }
 
 const GRID = 10;
+const GROUP_PADDING = 10;
+
+const isLockedStyle = (style: Record<string, unknown> | undefined | null) => String(style?.locked) === '1';
+const isGroupStyle = (style: Record<string, unknown> | undefined | null) =>
+  ((style?.baseStyleNames as string[] | undefined) ?? []).includes('group');
 
 /** SVG canvas for export: HTML labels become plain multi-line text, since there is no foreignObject to render them. */
 class ExportCanvas extends SvgCanvas2D {
@@ -102,6 +111,7 @@ export class MaxGraphEngine implements DiagramEngine {
   private theme: Theme = 'light';
   private loading = false;
   private added = 0;
+  private activeLayerKey?: string;
 
   private readonly createAvoidWorker: () => AvoidWorker | undefined;
   private avoidWorker?: AvoidWorker;
@@ -151,6 +161,23 @@ export class MaxGraphEngine implements DiagramEngine {
     graph.setHtmlLabels(true);
     graph.setAllowDanglingEdges(false);
     graph.setConnectable(false);
+
+    // draw.io's `group` style: a container that draws nothing.
+    graph.getStylesheet().putCellStyle('group', { fillColor: 'none', strokeColor: 'none', gradientColor: 'none', verticalAlign: 'top', pointerEvents: false } as CellStyle);
+
+    // Edges stay in the layer they were made in when their terminals are regrouped or moved between layers; maxGraph would
+    // otherwise re-parent them to the terminals' common ancestor and their waypoints (in the parent's frame) would shift.
+    graph.getDataModel().maintainEdgeParent = false;
+
+    // New shapes and edges (the connect handler asks the graph too) go into the active layer.
+    graph.getDefaultParent = () => this.activeLayer();
+    // Cells of a locked or hidden layer (or under a locked/hidden ancestor) cannot be selected, edited, moved or deleted.
+    const isCellLocked = graph.isCellLocked.bind(graph);
+    const isCellSelectable = graph.isCellSelectable.bind(graph);
+    const isCellDeletable = graph.isCellDeletable.bind(graph);
+    graph.isCellLocked = (cell) => isCellLocked(cell) || this.underLock(cell);
+    graph.isCellSelectable = (cell) => isCellSelectable(cell) && !this.underLock(cell) && !this.isHidden(cell);
+    graph.isCellDeletable = (cell) => isCellDeletable(cell) && !this.underLock(cell);
 
     // maxGraph's defaults show an <object> cell's tag name ("object") as its label and, on edit, replace
     // the element with a string, which would drop the cell's metadata. Read and write the label attribute instead.
@@ -324,6 +351,7 @@ export class MaxGraphEngine implements DiagramEngine {
     } finally {
       this.loading = false;
     }
+    this.activeLayerKey = undefined;
     this.undoManager.clear();
     this.emitHistory();
     this.emit({ type: 'selection', ids: [] });
@@ -343,7 +371,7 @@ export class MaxGraphEngine implements DiagramEngine {
     const { width, height } = SHAPE_SIZES[kind];
     const p = at ?? this.nextInsertPoint(width, height);
     const cell = this.graph.insertVertex({
-      parent: this.graph.getDefaultParent(),
+      parent: this.activeLayer(),
       position: [this.snap(p.x), this.snap(p.y)],
       size: [width, height],
       value: '',
@@ -358,6 +386,222 @@ export class MaxGraphEngine implements DiagramEngine {
     if (!cells.length) return 0;
     this.graph.removeCells(cells, true);
     return cells.length;
+  }
+
+  groupSelection(): string | null {
+    const vertices = this.topLevel(this.graph.getSelectionCells().filter((c) => c.isVertex() && c.getGeometry()));
+    if (!vertices.length) return null;
+    const order = this.documentOrder();
+    vertices.sort((a, b) => order.get(a)! - order.get(b)!);
+    const parent = vertices[0].getParent()!;
+    const frame = this.originOf(vertices[0]); // group geometry lives in the first cell's parent frame
+    const abs = vertices.map((v) => {
+      const o = this.originOf(v);
+      const g = v.getGeometry()!;
+      return { x: o.x + g.x, y: o.y + g.y, w: g.width, h: g.height };
+    });
+    const left = Math.min(...abs.map((b) => b.x)) - GROUP_PADDING;
+    const top = Math.min(...abs.map((b) => b.y)) - GROUP_PADDING;
+    const right = Math.max(...abs.map((b) => b.x + b.w)) + GROUP_PADDING;
+    const bottom = Math.max(...abs.map((b) => b.y + b.h)) + GROUP_PADDING;
+    const group = new MxCell('', new Geometry(left - frame.x, top - frame.y, right - left, bottom - top), { baseStyleNames: ['group'] } as CellStyle);
+    group.setVertex(true);
+    group.setConnectable(false);
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      model.add(parent, group, parent.getChildCount());
+      vertices.forEach((v, i) => {
+        const geo = v.getGeometry()!.clone();
+        geo.x = abs[i].x - left;
+        geo.y = abs[i].y - top;
+        model.add(group, v, group.getChildCount());
+        model.setGeometry(v, geo);
+      });
+    } finally {
+      model.endUpdate();
+    }
+    this.graph.setSelectionCell(group);
+    return group.getId() as string;
+  }
+
+  ungroupSelection(): string[] {
+    const selected = this.graph.getSelectionCells();
+    let groups = selected.filter((c) => c.isVertex() && c.getChildCount() > 0);
+    if (!groups.length) {
+      const parents = selected.map((c) => c.getParent()).filter((p): p is Cell => !!p && p.isVertex() && isGroupStyle(p.getStyle() as Record<string, unknown>));
+      groups = [...new Set(parents)];
+    }
+    if (!groups.length) return [];
+    const model = this.graph.getDataModel();
+    const released: Cell[] = [];
+    model.beginUpdate();
+    try {
+      for (const group of groups) {
+        const parent = group.getParent()!;
+        const gg = group.getGeometry();
+        let index = parent.getIndex(group);
+        for (const child of [...group.getChildren()]) {
+          // The child's geometry is relative to the group; the group's own position puts it in the parent's frame.
+          const geo = child.getGeometry()?.clone();
+          if (geo && gg) this.shiftGeometry(child, geo, gg.x, gg.y);
+          model.add(parent, child, ++index);
+          if (geo) model.setGeometry(child, geo);
+          released.push(child);
+        }
+        this.graph.removeCells([group], false);
+      }
+    } finally {
+      model.endUpdate();
+    }
+    this.graph.setSelectionCells(released);
+    return released.map((c) => c.getId() as string);
+  }
+
+  /** Moves a cell's geometry by (dx, dy): a vertex's position, or an edge's waypoints and free end points. */
+  private shiftGeometry(cell: Cell, geo: Geometry, dx: number, dy: number): void {
+    if (!dx && !dy) return;
+    if (cell.isVertex()) {
+      geo.x += dx;
+      geo.y += dy;
+      return;
+    }
+    const shift = (p: MxPoint) => new MxPoint(p.x + dx, p.y + dy);
+    if (geo.points) geo.points = geo.points.map(shift);
+    if (geo.sourcePoint) geo.sourcePoint = shift(geo.sourcePoint);
+    if (geo.targetPoint) geo.targetPoint = shift(geo.targetPoint);
+  }
+
+  listLayers(): LayerInfo[] {
+    return this.layerCells().map((cell, i) => ({
+      id: cell.getId() as string,
+      name: labelOf(cell.getValue()) || `Layer ${i + 1}`,
+      visible: !!cell.isVisible(), // an imported visible="0" arrives as the number 0
+      locked: isLockedStyle(cell.getStyle() as Record<string, unknown>),
+    }));
+  }
+
+  addLayer(name = ''): string {
+    const root = this.graph.getDataModel().getRoot()!;
+    const layer = new MxCell(name || `Layer ${root.getChildCount() + 1}`);
+    this.graph.getDataModel().add(root, layer, root.getChildCount());
+    this.activeLayerKey = layer.getId() as string;
+    return this.activeLayerKey;
+  }
+
+  renameLayer(id: string, name: string): void {
+    const layer = this.layerById(id);
+    this.graph.getDataModel().setValue(layer, withLabel(layer.getValue(), name));
+  }
+
+  removeLayer(id: string): RemoveLayerResult {
+    const layer = this.layerById(id);
+    if (this.layerCells().length === 1) return { ok: false, reason: 'last' };
+    if (layer.getChildCount() > 0) return { ok: false, reason: 'not-empty' };
+    this.graph.getDataModel().remove(layer);
+    return { ok: true };
+  }
+
+  setLayerVisible(id: string, visible: boolean): void {
+    const layer = this.layerById(id);
+    if (!!layer.isVisible() === visible) return;
+    this.graph.getDataModel().setVisible(layer, visible);
+    this.dropUnselectable();
+  }
+
+  setLayerLocked(id: string, locked: boolean): void {
+    const layer = this.layerById(id);
+    const style: Record<string, unknown> = { ...(layer.getStyle() as Record<string, unknown>) };
+    if (isLockedStyle(style) === locked) return;
+    if (locked) style.locked = 1;
+    else delete style.locked;
+    this.graph.getDataModel().setStyle(layer, style as CellStyle);
+    this.dropUnselectable();
+  }
+
+  activeLayerId(): string {
+    return this.activeLayer().getId() as string;
+  }
+
+  setActiveLayer(id: string): void {
+    this.activeLayerKey = this.layerById(id).getId() as string;
+  }
+
+  moveSelectionToLayer(id: string): void {
+    const layer = this.layerById(id);
+    const cells = this.topLevel(this.graph.getSelectionCells()).filter((c) => c.getParent() !== layer);
+    if (!cells.length) return;
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const cell of cells) {
+        // Geometry is relative to the old parent (a group); the layer is the origin, so make it absolute.
+        const o = this.originOf(cell);
+        const geo = cell.getGeometry()?.clone();
+        if (geo) this.shiftGeometry(cell, geo, o.x, o.y);
+        model.add(layer, cell, layer.getChildCount());
+        if (geo) model.setGeometry(cell, geo);
+      }
+    } finally {
+      model.endUpdate();
+    }
+    this.dropUnselectable();
+  }
+
+  private layerCells(): Cell[] {
+    return this.graph.getDataModel().getRoot()!.getChildren();
+  }
+
+  private layerById(id: string): Cell {
+    const layer = this.layerCells().find((l) => l.getId() === id);
+    if (!layer) throw new Error(`No layer with id "${id}"`);
+    return layer;
+  }
+
+  /** The chosen layer, or the first one when none was chosen or it is gone (removed, undone, a new document). */
+  private activeLayer(): Cell {
+    const layers = this.layerCells();
+    return layers.find((l) => l.getId() === this.activeLayerKey) ?? layers[0];
+  }
+
+  /** True when the cell or an ancestor is hidden (a hidden layer hides everything in it). */
+  private isHidden(cell: Cell): boolean {
+    for (let c: Cell | null = cell; c; c = c.getParent()) if (!c.isVisible()) return true;
+    return false;
+  }
+
+  /** True when the cell or an ancestor carries `locked=1` (a locked layer locks everything in it). */
+  private underLock(cell: Cell): boolean {
+    for (let c: Cell | null = cell; c; c = c.getParent()) if (isLockedStyle(c.getStyle() as Record<string, unknown>)) return true;
+    return false;
+  }
+
+  /** Drops cells that a lock or hide just made unselectable from the selection. */
+  private dropUnselectable(): void {
+    const selection = this.graph.getSelectionCells();
+    const keep = selection.filter((c) => this.graph.isCellSelectable(c));
+    if (keep.length !== selection.length) this.graph.setSelectionCells(keep);
+  }
+
+  /** The cells without a selected ancestor: moving or regrouping those carries the rest along. */
+  private topLevel(cells: Cell[]): Cell[] {
+    const set = new Set(cells);
+    return cells.filter((c) => {
+      for (let p = c.getParent(); p; p = p.getParent()) if (set.has(p)) return false;
+      return true;
+    });
+  }
+
+  private documentOrder(): Map<Cell, number> {
+    const order = new Map<Cell, number>();
+    const walk = (cell: Cell) => {
+      for (const child of cell.getChildren()) {
+        order.set(child, order.size);
+        walk(child);
+      }
+    };
+    walk(this.graph.getDataModel().getRoot()!);
+    return order;
   }
 
   selectionIds(): string[] {
@@ -376,6 +620,7 @@ export class MaxGraphEngine implements DiagramEngine {
             source: child.source?.getId() ?? undefined,
             target: child.target?.getId() ?? undefined,
             attrs: attrsOf(child.getValue()),
+            ...(this.isHidden(child) ? { hidden: true } : {}),
           });
         }
         walk(child);
@@ -802,6 +1047,7 @@ export class MaxGraphEngine implements DiagramEngine {
     const edges: EdgeInput[] = [];
     const walk = (parent: Cell, ox: number, oy: number) => {
       for (const cell of parent.getChildren()) {
+        if (!cell.isVisible()) continue; // a hidden layer or group takes no part in routing
         const geo = cell.getGeometry();
         if (cell.isVertex() && geo) {
           const off = offsets?.get(cell);

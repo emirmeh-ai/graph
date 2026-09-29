@@ -25,7 +25,19 @@ export interface CellInfo {
   target?: string;
   /** Custom attributes (draw.io `<object>` attributes), without `id` and `label`. */
   attrs: Record<string, string>;
+  /** Set (true) when the cell or one of its ancestors, typically its layer, is hidden. */
+  hidden?: boolean;
 }
+
+/** A draw.io layer: a top-level child of the root cell. */
+export interface LayerInfo {
+  id: string;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+}
+
+export type RemoveLayerResult = { ok: true } | { ok: false; reason: 'last' | 'not-empty' };
 
 export interface AttributeChange {
   id: string;
@@ -64,6 +76,35 @@ export interface DiagramEngine {
   updateAttributes(changes: AttributeChange[]): void;
   /** Sets a cell's label text (one undo step); attributes are kept. */
   setLabel(id: string, label: string): void;
+  /**
+   * Wraps the selected vertices in a new group vertex (draw.io style `group`, no visible shape; children keep their absolute
+   * position but store geometry relative to it; bounds are the union plus padding). One undo step. Returns the group's id,
+   * or null when no vertex is selected. The group is selected afterwards.
+   */
+  groupSelection(): string | null;
+  /**
+   * Dissolves the selected groups (vertices that have children; a selected child of a `group` counts as its group when no
+   * group is selected). Children move to the group's parent keeping their absolute positions. One undo step.
+   * Returns the ids of the released cells, which are selected afterwards.
+   */
+  ungroupSelection(): string[];
+
+  /** The layers, bottom to top. */
+  listLayers(): LayerInfo[];
+  /** Adds a layer on top, makes it the active layer and returns its id. */
+  addLayer(name?: string): string;
+  renameLayer(id: string, name: string): void;
+  /** Refuses (and changes nothing) to remove the last layer or a layer that still has cells. */
+  removeLayer(id: string): RemoveLayerResult;
+  setLayerVisible(id: string, visible: boolean): void;
+  /** A locked layer's cells cannot be selected, moved, edited or deleted on the canvas. */
+  setLayerLocked(id: string, locked: boolean): void;
+  /** Layer that new shapes and edges are created in (not part of the document, so not undoable). */
+  activeLayerId(): string;
+  setActiveLayer(id: string): void;
+  /** Moves the selected cells to the layer, keeping their absolute positions. One undo step. */
+  moveSelectionToLayer(id: string): void;
+
   /** Replaces the selection with the cells that have these ids (unknown ids are ignored). */
   select(ids: string[]): void;
 
