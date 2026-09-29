@@ -29,7 +29,7 @@ import type {
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
 import { attrsOf, labelOf, withAttributes, withLabel } from './cellValue';
-import { EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY } from './presets';
+import { EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
 import { AvoidRouter } from './avoid/AvoidRouter';
 import type { EdgeInput, ShapeInput, Tier } from './avoid/core';
 import type { RouteRequest, RouteResponse } from './avoid/protocol';
@@ -52,6 +52,10 @@ function createBrowserWorker(): AvoidWorker | undefined {
 
 function isAvoidStyle(style: Record<string, unknown> | undefined | null): boolean {
   return String(style?.[AVOID_STYLE_KEY]) === '1';
+}
+
+function isPinned(style: Record<string, unknown> | undefined | null): boolean {
+  return String(style?.[PIN_STYLE_KEY]) === '1';
 }
 
 const GRID = 10;
@@ -467,7 +471,8 @@ export class MaxGraphEngine implements DiagramEngine {
         } else if (cell.isEdge()) {
           const from = cell.source?.getId();
           const to = cell.target?.getId();
-          if (from && to && isAvoidStyle(cell.getStyle() as Record<string, unknown>)) {
+          const style = cell.getStyle() as Record<string, unknown>;
+          if (from && to && isAvoidStyle(style) && !isPinned(style)) {
             edges.push({ id: cell.getId() as string, from, to });
           }
         } else walk(cell, ox, oy);
@@ -528,6 +533,7 @@ export class MaxGraphEngine implements DiagramEngine {
       const cell = model.getCell(edgeId);
       // Ignore routes for edges that were deleted or switched to another preset while the worker was busy.
       if (!cell || !cell.isEdge() || !isAvoidStyle(cell.getStyle() as Record<string, unknown>)) continue;
+      if (isPinned(cell.getStyle() as Record<string, unknown>)) continue; // hand-placed waypoints win over a stale response
       const geo = cell.getGeometry();
       if (!geo) continue;
       const o = this.originOf(cell);

@@ -293,5 +293,56 @@ describe('MaxGraphEngine (headless)', () => {
       expect(workers[1].posts).toHaveLength(1);
       expect(workers[1].posts[0].edges).toHaveLength(1);
     });
+
+    describe('pinned edges', () => {
+      const PINNED = AVOID.replace('libavoid=1;', 'libavoid=1;libavoid_pinned=1;');
+      const WITH_PIN = (extra = '') =>
+        AVOID.replace('</root>', `<mxCell id="p" style="libavoid=1;libavoid_pinned=1;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry">${extra}</mxGeometry></mxCell></root>`);
+
+      it('does not send pinned edges to the router; shapes are still sent', async () => {
+        const workers = setup();
+        engine.load(WITH_PIN());
+        await flush();
+        const req = workers[0].posts[0];
+        expect(req.edges).toEqual([{ id: 'e', from: 'a', to: 'b' }]);
+        expect(req.shapes.map((s) => s.id).sort()).toEqual(['a', 'b']);
+      });
+
+      it('sends no request at all when the only avoid edge is pinned', async () => {
+        const workers = setup();
+        engine.load(PINNED);
+        await flush();
+        expect(workers).toHaveLength(0);
+      });
+
+      it('ignores a route response for a pinned edge', async () => {
+        const workers = setup();
+        engine.load(WITH_PIN('<Array as="points"><mxPoint x="77" y="88"/></Array>'));
+        await flush();
+        const route = (id: string) => ({ edgeId: id, points: [{ x: 40, y: 20 }, { x: 120, y: 90 }, { x: 240, y: 20 }] });
+        workers[0].reply({ seq: 1, routes: [route('p'), route('e')] });
+        const xml = engine.serialize();
+        expect(xml).toContain('x="77" y="88"');
+        expect(xml.match(/<mxPoint x=/g)).toHaveLength(2); // p's own point + e's route
+      });
+
+      it('choosing another preset removes both the avoid and the pin marker', () => {
+        setup();
+        engine.load(PINNED);
+        engine.select(['e']);
+        engine.setEdgePreset('orthogonal');
+        const style = cells(engine).get('e')!.style;
+        expect(style.libavoid).toBeUndefined();
+        expect(style.libavoid_pinned).toBeUndefined();
+      });
+
+      it('keeps the pin marker through serialize and reload', () => {
+        setup();
+        engine.load(PINNED);
+        const xml = engine.serialize();
+        engine.load(xml);
+        expect(cells(engine).get('e')!.style).toMatchObject({ libavoid: '1', libavoid_pinned: '1' });
+      });
+    });
   });
 });
