@@ -36,6 +36,8 @@ import type {
   Tool,
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
+import { iconDataUri } from '../icons';
+import { ICON_SIZE, type IconDef } from '../icons/types';
 import { attrsOf, labelOf, withAttributes, withLabel } from './cellValue';
 import { CONNECTOR_ATTR, CONNECTOR_STYLES, CONNECTOR_STYLE_KEYS, EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
 import { JumpConnectorShape, JUMP_STYLE_KEY, JUMP_SIZE_KEY, DEFAULT_JUMP_SIZE } from './JumpConnectorShape';
@@ -384,6 +386,28 @@ export class MaxGraphEngine implements DiagramEngine {
       size: [width, height],
       value: '',
       style: { ...SHAPE_STYLES[kind] } as CellStyle,
+    });
+    this.graph.setSelectionCell(cell);
+    return cell.getId() as string;
+  }
+
+  addIcon(icon: IconDef, at?: Point): string | null {
+    if (!this.canCreate()) return null;
+    const p = at ?? this.nextInsertPoint(ICON_SIZE, ICON_SIZE);
+    const cell = this.graph.insertVertex({
+      parent: this.activeLayer(),
+      position: [this.snap(p.x), this.snap(p.y)],
+      size: [ICON_SIZE, ICON_SIZE],
+      value: icon.role ? withAttributes('', { role: icon.role }) : '',
+      style: {
+        shape: 'image',
+        image: iconDataUri(icon.svg),
+        verticalLabelPosition: 'bottom',
+        verticalAlign: 'top',
+        labelPosition: 'center',
+        align: 'center',
+        html: 1,
+      } as CellStyle,
     });
     this.graph.setSelectionCell(cell);
     return cell.getId() as string;

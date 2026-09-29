@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
+import type { IconDef } from '../icons/types';
 import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
 import { buildSchedule, scheduleToCsv } from '../schedule/schedule';
 import type { AutosaveStorage } from '../io/autosave';
@@ -222,6 +223,13 @@ export class EditorController {
   /** Adds a shape to the active layer; says so (and adds nothing) when that layer is locked or hidden. */
   addShape(kind: ShapeKind): void {
     if (this.engine.addShape(kind) === null) {
+      this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
+    }
+  }
+
+  /** Adds an icon to the active layer at the view centre; says so (and adds nothing) when that layer is locked or hidden. */
+  addIcon(icon: IconDef): void {
+    if (this.engine.addIcon(icon) === null) {
       this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
     }
   }

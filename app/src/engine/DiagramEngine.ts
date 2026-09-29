@@ -2,6 +2,7 @@
  * The editor talks to the canvas only through this interface. The maxGraph implementation lives in
  * MaxGraphEngine.ts; nothing outside src/engine imports maxGraph, so an engine swap stays local.
  */
+import type { IconDef } from '../icons/types';
 
 export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'diamond';
 export type EdgePreset = 'orthogonal' | 'straight' | 'curved' | 'avoid';
@@ -80,6 +81,12 @@ export interface DiagramEngine {
   deleteSelection(): number;
   selectionIds(): string[];
   /** Every vertex and edge, in document order. */
+  /**
+   * Adds an icon (a 60x60 `shape=image` vertex with the SVG embedded as draw.io's `data:image/svg+xml,<base64>`, label below,
+   * `role` attribute prefilled when the icon has one). Same placement, layer and null rules as addShape. The icon is passed
+   * in (not looked up by id) so the artwork can stay in its lazy chunk.
+   */
+  addIcon(icon: IconDef, at?: Point): string | null;
   getCells(): CellInfo[];
   /** Sets or removes custom attributes. All changes are one undo step and report one `change`. */
   updateAttributes(changes: AttributeChange[]): void;
