@@ -156,7 +156,11 @@ export interface DiagramEngine {
   /** Replaces the selection with the cells that have these ids (unknown ids are ignored). */
   select(ids: string[]): void;
 
-  /** The whole diagram as SVG, independent of the on-screen zoom and theme. Null when the diagram is empty. */
+  /**
+   * The whole diagram as SVG, independent of the on-screen zoom and theme. Null when the diagram is empty.
+   * Exports always use the light palette (black strokes and text, white default fills), also in the dark theme, so a
+   * printed or shared file is readable; the canvas keeps its theme. PNG adds a white background; the PDF embeds this SVG.
+   */
   exportSvg(margin?: number): SvgExport | null;
 
   undo(): void;
