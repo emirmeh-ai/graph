@@ -5,7 +5,10 @@ export type IconCategory = 'Network' | 'Compute & storage' | 'Security' | 'Cloud
 export interface IconDef {
   id: string;
   label: string;
-  category: IconCategory;
+  /** A built-in IconCategory, or the free-form category of an imported pack. */
+  category: string;
+  /** Set for icons from an imported pack: the pack id. Built-in icons have none. Pack artwork is never modified. */
+  pack?: string;
   tags: string[];
   /** Device role written to the `role` attribute on insertion (one of the properties panel's roles), when the icon implies one. */
   role?: string;
