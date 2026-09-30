@@ -8,6 +8,8 @@ export interface VsdxExportInput {
   drawio: string;
   /** Absolute geometry of the page the editor shows. */
   geometry: ModelGeometry;
+  /** Index of the page `geometry` belongs to, so it is matched to that page and no other. */
+  activePage?: number;
 }
 
 /** Rasterises one SVG image so it can be embedded as PNG `ForeignData` (browser only, needs canvas). */

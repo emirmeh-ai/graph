@@ -3,11 +3,12 @@ import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, Diagra
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { loadIcons } from '../icons';
 import type { DrawioFile } from '@graph/drawio';
+import { validateModelXml } from '../io/validateModel';
 import { newDocument, openDocument, openImported, saveDocument, type OpenDocument } from '../io/document';
 import { detectImporter, importerById, type ImportInput, type ImportKind } from '../interop/registry';
 import { ALL, buildSchedule, scheduleToCsv, selectionScope, usableScope, type ScheduleRow, type ScheduleScope } from '../schedule/schedule';
 import type { AutosaveStorage } from '../io/autosave';
-import type { FileAccess, FileHandle } from '../io/files';
+import { MAX_IMPORT_BYTES, type FileAccess, type FileHandle } from '../io/files';
 
 export interface EditorState {
   fileName: string;
@@ -41,8 +42,7 @@ export type EditorStore = StoreApi<EditorState>;
 
 export const UNTITLED = 'Untitled.drawio';
 
-/** Largest file the import path reads; a bigger one is refused before parsing. */
-export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+export { MAX_IMPORT_BYTES };
 /** How many warnings the notice spells out; the rest are counted. */
 const MAX_WARNINGS_SHOWN = 4;
 
@@ -184,7 +184,10 @@ export class EditorController {
    * says why. Warnings from the importer come back as an info notice. One import at a time; if the diagram changed while it ran, it is dropped.
    */
   private async runImport(kind: ImportKind, input: ImportInput): Promise<void> {
-    if (this.importing) return;
+    if (this.importing) {
+      this.set({ notice: { kind: 'error', text: 'An import is already running. Wait for it to finish, then import again.' } });
+      return;
+    }
     this.importing = true;
     const edits = this.edits;
     try {
@@ -196,7 +199,21 @@ export class EditorController {
         return;
       }
       const file: DrawioFile = { fileAttrs: {}, pages: out.pages.map((p) => ({ name: p.name, modelXml: p.modelXml, modelAttrs: {} })) };
-      this.doc = openImported(this.engine, file);
+      for (const page of file.pages) validateModelXml(page.modelXml);
+      // The engine's loader can still fail part-way; put the open diagram back so nothing is half-replaced.
+      const snapshot = this.engine.serialize();
+      let doc: OpenDocument;
+      try {
+        doc = openImported(this.engine, file);
+      } catch (loadError) {
+        try {
+          this.engine.load(snapshot);
+        } catch {
+          // Restoring failed too: the original error is the one worth reporting.
+        }
+        throw loadError;
+      }
+      this.doc = doc;
       this.handle = undefined;
       this.engine.zoomFit();
       const shown = out.warnings.slice(0, MAX_WARNINGS_SHOWN).join(' ');
@@ -243,7 +260,7 @@ export class EditorController {
       }
       if (kind === 'vsdx') {
         const { exportVsdx } = await import('../interop/vsdxExport');
-        const { bytes, warnings } = await exportVsdx({ name: base, drawio: saveDocument(this.engine, this.doc), geometry: this.engine.modelGeometry() });
+        const { bytes, warnings } = await exportVsdx({ name: base, drawio: saveDocument(this.engine, this.doc), geometry: this.engine.modelGeometry(), activePage: this.doc.activeIndex });
         this.files.download(new Blob([bytes as BlobPart], { type: 'application/vnd.ms-visio.drawing' }), `${base}.vsdx`, 'application/vnd.ms-visio.drawing');
         if (warnings.length) this.set({ notice: { kind: 'info', text: `Exported ${base}.vsdx with approximations: ${warnings.join('; ')}.` } });
       } else if (kind === 'svg') this.files.download(diagram!.svg, `${base}.svg`, 'image/svg+xml');

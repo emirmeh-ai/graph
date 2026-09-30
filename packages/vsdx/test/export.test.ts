@@ -162,6 +162,27 @@ describe('shape geometry', () => {
   });
 });
 
+describe('activePage', () => {
+  const two = (cells: string) =>
+    `<mxfile>${['One', 'Two'].map((n) => `<diagram name="${n}">${model(cells)}</diagram>`).join('')}</mxfile>`;
+  const cells = vertex('a', 'rounded=0;', 100, 100, 80, 40) + vertex('b', 'rounded=0;', 300, 100, 80, 40);
+  const moved = { vertices: [{ id: 'a', x: 700, y: 100, w: 80, h: 40, parents: ['1'], rotation: 0, hidden: false }, { id: 'b', x: 300, y: 100, w: 80, h: 40, parents: ['1'], rotation: 0, hidden: false }], edges: [] };
+  const pinX = async (opts: Partial<VsdxExportInput>) => {
+    const { bytes } = await exportVsdx({ name: 'test', drawio: two(cells), now: NOW, geometry: moved, ...opts });
+    const pkg = assertValidPackage(bytes);
+    return [1, 2].map((n) => numCell(shape(page(pkg, n), 'a'), 'PinX'));
+  };
+
+  it('matches the editor geometry to the page it belongs to', async () => {
+    const [p1a, p2a] = await pinX({ activePage: 1 });
+    const [q1a, q2a] = await pinX({ activePage: 0 });
+    expect(p1a).toBeCloseTo(q2a); // untouched page looks the same whichever it is
+    expect(p2a).toBeCloseTo(q1a); // the page carrying the geometry looks the same
+    expect(p2a).not.toBeCloseTo(p1a); // and differs from the untouched one
+    expect(q1a).not.toBeCloseTo(q2a);
+  });
+});
+
 describe('shape style', () => {
   it('writes fill, line, dash and width', async () => {
     const { pkg } = await exportModel(vertex('a', 'fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=3;', 0, 0, 80, 40));

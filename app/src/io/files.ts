@@ -1,6 +1,13 @@
 /** Opening and saving files: File System Access API where the browser has it, input/download otherwise. */
 import { IMPORT_EXTENSIONS } from '../interop/registry';
 
+/** Largest file the import path reads; a bigger one is refused before its bytes are read into memory. */
+export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+
+function assertImportable(file: File): void {
+  if (file.size > MAX_IMPORT_BYTES) throw new Error(`the file is larger than ${MAX_IMPORT_BYTES / 1024 / 1024} MB`);
+}
+
 /** The subset of FileSystemFileHandle we use (the DOM lib does not ship the picker types). */
 export interface FileHandle {
   name: string;
@@ -87,6 +94,7 @@ function pickBinaryWithInput(): Promise<PickedBinary | null> {
       const file = input.files?.[0];
       if (!file) return resolve(null);
       try {
+        assertImportable(file);
         resolve({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
       } catch (e) {
         reject(e);
@@ -130,6 +138,7 @@ export const browserFiles: FileAccess = {
     try {
       const [handle] = await w.showOpenFilePicker({ types: IMPORT_TYPES, multiple: false });
       const file = await handle.getFile();
+      assertImportable(file);
       return { name: handle.name, bytes: new Uint8Array(await file.arrayBuffer()) };
     } catch (e) {
       if (isAbort(e)) return null;
