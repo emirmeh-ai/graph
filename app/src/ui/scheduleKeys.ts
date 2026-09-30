@@ -11,12 +11,21 @@ export interface CellTarget {
  * `null`: the key is handled but there is no row to go to (Enter then just commits).
  * `undefined`: not our key (Tab, left/right and typing stay native).
  */
-export function keyTarget(
-  rowIds: readonly string[],
-  rowId: string,
-  col: string,
-  e: { key: string; shiftKey: boolean },
-): CellTarget | null | undefined {
+export interface KeyInfo {
+  key: string;
+  shiftKey: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
+}
+
+/**
+ * True while an IME is composing (Japanese, Chinese, Korean input): Enter, arrows and Escape then belong to the IME.
+ * keyCode 229 covers browsers that report the composition keydown without `isComposing`.
+ */
+export const composing = (e: { isComposing?: boolean; keyCode?: number }) => !!e.isComposing || e.keyCode === 229;
+
+export function keyTarget(rowIds: readonly string[], rowId: string, col: string, e: KeyInfo): CellTarget | null | undefined {
+  if (composing(e)) return undefined;
   let step: number;
   if (e.key === 'Enter') step = e.shiftKey ? -1 : 1;
   else if (e.key === 'ArrowDown') step = 1;

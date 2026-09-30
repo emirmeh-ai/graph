@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellKey, keyTarget, scopeValue, parseScopeValue } from '../src/ui/scheduleKeys';
+import { cellKey, composing, keyTarget, scopeValue, parseScopeValue } from '../src/ui/scheduleKeys';
 import type { ScheduleScope } from '../src/schedule/schedule';
 
 const rows = ['e1', 'e2', 'e3'];
@@ -19,6 +19,17 @@ describe('keyTarget (schedule table keyboard)', () => {
 
   it('other keys are not handled (Tab and left/right stay native)', () => {
     for (const key of ['Tab', 'ArrowLeft', 'ArrowRight', 'a']) expect(keyTarget(rows, 'e1', 'vlan', { key, shiftKey: false })).toBeUndefined();
+  });
+
+  it('keys pressed while an IME is composing are left to the IME (no commit, no move)', () => {
+    for (const key of ['Enter', 'ArrowDown', 'ArrowUp']) {
+      expect(keyTarget(rows, 'e1', 'vlan', { key, shiftKey: false, isComposing: true })).toBeUndefined();
+      expect(keyTarget(rows, 'e1', 'vlan', { key, shiftKey: false, keyCode: 229 })).toBeUndefined();
+    }
+    expect(composing({ isComposing: true })).toBe(true);
+    expect(composing({ keyCode: 229 })).toBe(true);
+    expect(composing({ isComposing: false, keyCode: 13 })).toBe(false);
+    expect(composing({})).toBe(false);
   });
 
   it('cellKey is unique per row and column', () => {

@@ -6,12 +6,13 @@ import {
   assignCableIds,
   buildSchedule,
   fieldChange,
+  usableScope,
   type EditableField,
   type ScheduleRow,
 } from '../schedule/schedule';
 import type { EditorController } from '../state/editor';
 import { shouldCommit } from './properties';
-import { cellKey, keyTarget, parseScopeValue, scopeValue } from './scheduleKeys';
+import { cellKey, composing, keyTarget, parseScopeValue, scopeValue, type KeyInfo } from './scheduleKeys';
 
 const focusCell = (rowId: string, col: string) =>
   // After the commit has re-rendered (a changed cable ID re-sorts the rows).
@@ -34,7 +35,7 @@ function EditableCell({
   label: string;
   cell: string;
   onCommit: (v: string) => void;
-  onMove: (e: { key: string; shiftKey: boolean }) => boolean;
+  onMove: (e: KeyInfo) => boolean;
 }) {
   const [draft, setDraft] = useState(value);
   // Escape's setDraft has not landed when its blur runs, so the blur is told to skip the commit.
@@ -50,11 +51,13 @@ function EditableCell({
         cancelled.current = false;
       }}
       onKeyDown={(e) => {
+        const info = { key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode };
+        if (composing(info)) return; // the IME owns Enter, arrows and Escape while composing
         if (e.key === 'Escape') {
           cancelled.current = true;
           setDraft(value);
           e.currentTarget.blur();
-        } else if (onMove(e)) {
+        } else if (onMove(info)) {
           e.preventDefault();
           e.currentTarget.blur();
         }
@@ -64,7 +67,10 @@ function EditableCell({
   );
 }
 
-/** Memoised so a selection change re-renders two rows, not the whole table. */
+/**
+ * Memoised so a change of selection alone re-renders only the rows whose selected state changed. Any edit rebuilds
+ * every row object, so after an edit the whole table re-renders (about 30 ms at 500 rows).
+ */
 const Row = memo(function Row({
   row,
   selected,
@@ -76,7 +82,7 @@ const Row = memo(function Row({
   selected: boolean;
   onSelect: (id: string) => void;
   onEdit: (row: ScheduleRow, field: EditableField, value: string) => void;
-  onMove: (rowId: string, col: string, e: { key: string; shiftKey: boolean }) => boolean;
+  onMove: (rowId: string, col: string, e: KeyInfo) => boolean;
 }) {
   return (
     <tr
@@ -112,11 +118,13 @@ const Row = memo(function Row({
 export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; controller: EditorController }) {
   const revision = useStore(controller.store, (s) => s.revision);
   const selectedIds = useStore(controller.store, (s) => s.selectedIds);
-  const scope = useStore(controller.store, (s) => s.scheduleScope);
+  const storedScope = useStore(controller.store, (s) => s.scheduleScope);
   // `revision` is the change signal for the engine's contents, so it is a dependency although not read.
   const cells = useMemo(() => engine.getCells(), [engine, revision]);
   const layers = useMemo(() => engine.listLayers(), [engine, revision]);
   void revision;
+  // A layer scope whose layer was hidden, removed or undone shows the whole diagram (and the select says so).
+  const scope = useMemo(() => usableScope(storedScope, layers), [storedScope, layers]);
   const rows = useMemo(() => buildSchedule(cells, scope), [cells, scope]);
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
   // Assign IDs numbers every cable in the diagram, whatever the scope, so numbering never collides.
@@ -124,14 +132,14 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
   const unnumbered = allRows.filter((r) => !r.cableId).length;
   const problems = rows.filter((r) => r.issues.length).length;
 
-  // Stable callbacks (a ref holds the latest row order) so memoised rows do not re-render on every change.
+  // Stable callbacks (a ref holds the latest row order) so a selection change does not re-render every memoised row.
   const rowIds = useRef<string[]>([]);
   rowIds.current = rows.map((r) => r.id);
   const handlers = useMemo(
     () => ({
       select: (id: string) => engine.select([id]),
       edit: (row: ScheduleRow, field: EditableField, value: string) => engine.updateAttributes([fieldChange(row, field, value)]),
-      move: (rowId: string, col: string, e: { key: string; shiftKey: boolean }) => {
+      move: (rowId: string, col: string, e: KeyInfo) => {
         const target = keyTarget(rowIds.current, rowId, col, e);
         if (target === undefined) return false;
         if (target) focusCell(target.rowId, target.col);

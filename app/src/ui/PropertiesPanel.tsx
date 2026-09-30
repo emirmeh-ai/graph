@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import type { CellInfo, ConnectorType, DiagramEngine } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { CONNECTOR_TYPES, ROLES, attrChange, connectorTypeOf, labelText, panelModel, shouldCommit } from './properties';
+import { composing } from './scheduleKeys';
 
 const inputClass = 'w-full rounded border border-slate-300 bg-transparent px-1 py-0.5 text-sm dark:border-slate-600';
 
@@ -22,6 +23,7 @@ function TextField({ label, value, onCommit }: { label: string; value: string; o
           cancelled.current = false;
         }}
         onKeyDown={(e) => {
+          if (composing({ isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return; // the IME owns Enter/Escape
           if (e.key === 'Enter') e.currentTarget.blur();
           if (e.key === 'Escape') {
             cancelled.current = true;
