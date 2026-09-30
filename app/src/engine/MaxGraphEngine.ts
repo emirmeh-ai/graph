@@ -148,14 +148,20 @@ export function protectStyleEquals(xml: string): string {
   }
   return new XMLSerializer().serializeToString(doc);
 }
-function restoreStyleEquals(cells: Record<string, Cell> | null | undefined): void {
+/** Returns whether anything was restored (the view then needs a refresh: the import already rendered the masked style). */
+function restoreStyleEquals(cells: Record<string, Cell> | null | undefined): boolean {
+  let restored = false;
   for (const cell of Object.values(cells ?? {})) {
     const style = cell.getStyle() as Record<string, unknown> | null;
     if (!style) continue;
     for (const [k, v] of Object.entries(style)) {
-      if (typeof v === 'string' && v.includes(EQ_MASK)) style[k] = v.split(EQ_MASK).join('=');
+      if (typeof v === 'string' && v.includes(EQ_MASK)) {
+        style[k] = v.split(EQ_MASK).join('=');
+        restored = true;
+      }
     }
   }
+  return restored;
 }
 
 export class MaxGraphEngine implements DiagramEngine {
@@ -454,7 +460,7 @@ export class MaxGraphEngine implements DiagramEngine {
     try {
       this.graph.clearSelection();
       new ModelXmlSerializer(this.graph.getDataModel()).import(protectStyleEquals(modelXml));
-      restoreStyleEquals(this.graph.getDataModel().cells);
+      if (restoreStyleEquals(this.graph.getDataModel().cells)) this.graph.refresh();
     } finally {
       this.loading = false;
     }

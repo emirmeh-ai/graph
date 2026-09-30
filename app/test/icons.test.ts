@@ -106,6 +106,22 @@ describe('addIcon', () => {
     second.destroy();
   });
 
+  it('a loaded icon whose base64 ends in "=" renders with its padding (canvas and SVG export)', () => {
+    const b64 = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
+    expect(b64.endsWith('=') && !b64.endsWith('==')).toBe(true);
+    const container = document.body.appendChild(document.createElement('div'));
+    engine = new MaxGraphEngine({ container });
+    engine.load(`<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="i" style="shape=image;image=data:image/svg+xml,${b64};" vertex="1" parent="1"><mxGeometry x="0" y="0" width="60" height="60" as="geometry"/></mxCell>
+</root></mxGraphModel>`);
+    const hrefs = (root: ParentNode) => [...root.querySelectorAll('image')].map((n) => n.getAttribute('href') ?? n.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '');
+    const onCanvas = hrefs(container);
+    expect(onCanvas).toHaveLength(1);
+    expect(onCanvas[0].endsWith(b64)).toBe(true);
+    const exported = hrefs(new DOMParser().parseFromString(engine.exportSvg()!.svg, 'image/svg+xml'));
+    expect(exported[0].endsWith(b64)).toBe(true);
+  });
+
   it('exports the image into the SVG', async () => {
     engine = new MaxGraphEngine();
     engine.addIcon(await find('server'), { x: 10, y: 10 });
