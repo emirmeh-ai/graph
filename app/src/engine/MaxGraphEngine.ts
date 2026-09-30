@@ -36,6 +36,9 @@ import type {
   Theme,
   Tool,
   EdgePath,
+  EdgeGeometry,
+  ModelGeometry,
+  VertexGeometry,
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
 import { polylineData, strokePathData } from './edgePath';
@@ -45,6 +48,7 @@ import { DEFAULT_LAYER_SPACING, DEFAULT_NODE_SPACING, elkLayout, type ArrangeDir
 import { iconDataUri } from '../icons';
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { attrsOf, labelOf, withAttributes, withLabel } from './cellValue';
+import { anchorOf, boundaryPoint, centre, type Pt, type Rect } from './modelGeometry';
 import { CONNECTOR_ATTR, CONNECTOR_STYLES, CONNECTOR_STYLE_KEYS, EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
 import { JumpConnectorShape, JUMP_STYLE_KEY, JUMP_SIZE_KEY, DEFAULT_JUMP_SIZE } from './JumpConnectorShape';
 import { AvoidEdgeHandler } from './avoid/AvoidEdgeHandler';
@@ -1053,6 +1057,58 @@ export class MaxGraphEngine implements DiagramEngine {
     // Top-level children of the root are the layers.
     for (const layer of this.graph.getDataModel().getRoot()!.getChildren()) walk(layer, layer.getId() as string);
     return out;
+  }
+
+  modelGeometry(): ModelGeometry {
+    const vertices: VertexGeometry[] = [];
+    const edges: EdgeGeometry[] = [];
+    const rects = new Map<string, Rect>();
+    const pending: { cell: Cell; parents: string[]; origin: Pt; hidden: boolean }[] = [];
+    const walk = (parent: Cell, parents: string[], ox: number, oy: number, hiddenAbove: boolean) => {
+      for (const cell of parent.getChildren()) {
+        const hidden = hiddenAbove || !cell.isVisible();
+        const geo = cell.getGeometry();
+        const id = cell.getId() as string;
+        if (cell.isVertex() && geo) {
+          const x = ox + geo.x;
+          const y = oy + geo.y;
+          const style = cell.getStyle() as Record<string, unknown>;
+          rects.set(id, { x, y, w: geo.width, h: geo.height });
+          vertices.push({ id, x, y, w: geo.width, h: geo.height, parents, rotation: Number(style.rotation) || 0, hidden });
+          walk(cell, [...parents, id], x, y, hidden);
+        } else if (cell.isEdge()) {
+          pending.push({ cell, parents, origin: { x: ox, y: oy }, hidden });
+        } else walk(cell, [...parents, id], ox, oy, hidden);
+      }
+    };
+    // Top-level children of the root are the layers; their own geometry does not offset anything.
+    for (const layer of this.graph.getDataModel().getRoot()!.getChildren()) walk(layer, [layer.getId() as string], 0, 0, !layer.isVisible());
+    // Edges last: both ends' boxes are known by then.
+    for (const { cell, parents, origin, hidden } of pending) {
+      const geo = cell.getGeometry();
+      const style = cell.getStyle() as Record<string, unknown>;
+      const waypoints = (geo?.points ?? []).map((p) => ({ x: p.x + origin.x, y: p.y + origin.y }));
+      const from = cell.source ? rects.get(cell.source.getId() as string) : undefined;
+      const to = cell.target ? rects.get(cell.target.getId() as string) : undefined;
+      const loose = (p: { x: number; y: number } | null | undefined): Pt | undefined => (p ? { x: p.x + origin.x, y: p.y + origin.y } : undefined);
+      const points: Pt[] = [];
+      const first = waypoints[0] ?? (to ? centre(to) : loose(geo?.targetPoint));
+      const last = waypoints[waypoints.length - 1] ?? (from ? centre(from) : loose(geo?.sourcePoint));
+      const start = from ? boundaryPoint(from, first ?? centre(from), anchorOf(style, 'exit')) : loose(geo?.sourcePoint);
+      const end = to ? boundaryPoint(to, last ?? centre(to), anchorOf(style, 'entry')) : loose(geo?.targetPoint);
+      if (start) points.push(start);
+      points.push(...waypoints);
+      if (end) points.push(end);
+      edges.push({
+        id: cell.getId() as string,
+        source: cell.source?.getId() ?? undefined,
+        target: cell.target?.getId() ?? undefined,
+        parents,
+        points,
+        hidden,
+      });
+    }
+    return { vertices, edges };
   }
 
   updateAttributes(changes: AttributeChange[]): void {
