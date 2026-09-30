@@ -62,7 +62,7 @@ export const IMPORTERS: readonly ImporterEntry[] = [
     extensions: ['.json'],
     binary: false,
     sniff: (head) => /"format_version"\s*:/.test(head) && /"terraform_version"|"planned_values"|"values"/.test(head),
-    load: async () => notImplemented('terraform'),
+    load: async () => (await import('./terraform')).terraformImporter,
   },
   {
     id: 'neighbors',
@@ -70,7 +70,7 @@ export const IMPORTERS: readonly ImporterEntry[] = [
     extensions: ['.txt', '.log'],
     binary: false,
     sniff: (head) => /Device ID\s*:|System Name\s*:|Local Intf|Local Port/i.test(head),
-    load: async () => notImplemented('neighbors'),
+    load: async () => (await import('./neighbors')).neighborsImporter,
   },
   {
     id: 'vsdx',
