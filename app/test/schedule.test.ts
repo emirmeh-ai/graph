@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CellInfo } from '../src/engine/DiagramEngine';
-import { COLUMNS, assignCableIds, buildSchedule, fieldChange, plainText, scheduleToCsv, selectionScope } from '../src/schedule/schedule';
+import { COLUMNS, assignCableIds, buildSchedule, fieldChange, plainText, scheduleToCsv, selectionScope, usableScope } from '../src/schedule/schedule';
 
 const v = (id: string, label = '', attrs: Record<string, string> = {}): CellInfo => ({ id, kind: 'vertex', label, attrs });
 const e = (
@@ -158,6 +158,18 @@ describe('schedule scope', () => {
   it('duplicate IDs are flagged across the whole diagram, not just the rows in scope', () => {
     const dup = [v('a'), v('b'), e('e1', 'a', 'b', { cable_id: 'C-1' }), { ...e('e2', 'b', 'a', { cable_id: 'C-1' }), layer: 'x' }];
     expect(buildSchedule(dup, { kind: 'selection', ids: ['e1'] })[0].issues).toEqual(['Duplicate cable ID']);
+  });
+
+  it('usableScope: a layer scope needs a layer that exists and is visible, else it is the whole diagram', () => {
+    const layers = [
+      { id: '1', name: 'A', visible: true, locked: false },
+      { id: '2', name: 'B', visible: false, locked: true },
+    ];
+    expect(usableScope({ kind: 'layer', layerId: '1' }, layers)).toEqual({ kind: 'layer', layerId: '1' });
+    expect(usableScope({ kind: 'layer', layerId: '2' }, layers)).toEqual({ kind: 'all' });
+    expect(usableScope({ kind: 'layer', layerId: 'gone' }, layers)).toEqual({ kind: 'all' });
+    expect(usableScope({ kind: 'selection', ids: ['x'] }, layers)).toEqual({ kind: 'selection', ids: ['x'] });
+    expect(usableScope({ kind: 'all' }, [])).toEqual({ kind: 'all' });
   });
 
   it('selectionScope keeps a snapshot of the ids, so clicking a row later does not narrow the table', () => {

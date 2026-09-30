@@ -3,7 +3,7 @@ import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, Diagra
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { loadIcons } from '../icons';
 import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
-import { ALL, buildSchedule, scheduleToCsv, selectionScope, type ScheduleRow, type ScheduleScope } from '../schedule/schedule';
+import { ALL, buildSchedule, scheduleToCsv, selectionScope, usableScope, type ScheduleRow, type ScheduleScope } from '../schedule/schedule';
 import type { AutosaveStorage } from '../io/autosave';
 import type { FileAccess, FileHandle } from '../io/files';
 
@@ -187,12 +187,17 @@ export class EditorController {
 
   /** The schedule in the current scope: what the panel shows and what CSV and PDF export. */
   scheduleRows(): ScheduleRow[] {
-    return buildSchedule(this.engine.getCells(), this.store.getState().scheduleScope);
+    return buildSchedule(this.engine.getCells(), this.scheduleScope());
+  }
+
+  /** The stored scope, or the whole diagram when it names a layer that is hidden or gone (see usableScope). */
+  scheduleScope(): ScheduleScope {
+    return usableScope(this.store.getState().scheduleScope, this.engine.listLayers());
   }
 
   /** How the PDF heading names a scope other than the whole diagram. */
   scheduleNote(): string | undefined {
-    const scope = this.store.getState().scheduleScope;
+    const scope = this.scheduleScope();
     if (scope.kind === 'selection') return 'selection';
     if (scope.kind === 'layer') return `layer ${this.engine.listLayers().find((l) => l.id === scope.layerId)?.name ?? scope.layerId}`;
     return undefined;

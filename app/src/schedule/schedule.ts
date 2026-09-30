@@ -1,4 +1,4 @@
-import type { AttributeChange, CellInfo } from '../engine/DiagramEngine';
+import type { AttributeChange, CellInfo, LayerInfo } from '../engine/DiagramEngine';
 import { htmlToText } from '../engine/htmlText';
 
 /**
@@ -87,6 +87,15 @@ export type ScheduleScope = { kind: 'all' } | { kind: 'layer'; layerId: string }
 export const ALL: ScheduleScope = { kind: 'all' };
 
 export const selectionScope = (ids: readonly string[]): ScheduleScope => ({ kind: 'selection', ids: [...ids] });
+
+/**
+ * The scope actually applied: a layer scope whose layer was hidden, removed, or undone away (or is missing after a
+ * load) falls back to the whole diagram rather than showing an empty table for a layer the user cannot see.
+ */
+export function usableScope(scope: ScheduleScope, layers: readonly LayerInfo[]): ScheduleScope {
+  if (scope.kind !== 'layer') return scope;
+  return layers.some((l) => l.id === scope.layerId && l.visible) ? scope : ALL;
+}
 
 /** An edge is in a selection when it is selected, or either end is a selected shape or inside a selected group. */
 function inScope(scope: ScheduleScope, edge: CellInfo, byId: Map<string, CellInfo>): boolean {
