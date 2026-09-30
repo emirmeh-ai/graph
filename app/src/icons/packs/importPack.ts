@@ -124,6 +124,72 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'pack';
 
+/** File System Access handles, structurally: `values()` is not in lib.dom. */
+export interface PackFileHandle {
+  kind: 'file';
+  name: string;
+  getFile(): Promise<File>;
+}
+export interface PackDirectoryHandle {
+  kind: 'directory';
+  name: string;
+  values(): AsyncIterableIterator<PackFileHandle | PackDirectoryHandle>;
+}
+
+/** Imports a zip the user picked. */
+export async function packFromZipFile(file: File): Promise<ImportedPack> {
+  return importPack(readZip(new Uint8Array(await file.arrayBuffer())), { sourceName: file.name });
+}
+
+/** Imports a folder chosen with `showDirectoryPicker`; null when the user cancels or the API is unavailable. */
+export async function pickPackDirectory(): Promise<ImportedPack | null> {
+  const picker = (window as unknown as { showDirectoryPicker?: () => Promise<PackDirectoryHandle> }).showDirectoryPicker;
+  if (typeof picker !== 'function') return null;
+  let dir: PackDirectoryHandle;
+  try {
+    dir = await picker();
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') return null;
+    throw e;
+  }
+  return packFromDirectory(dir);
+}
+
+/** Walks a picked folder, reading only the SVGs that pass the caps. */
+export async function packFromDirectory(dir: PackDirectoryHandle): Promise<ImportedPack> {
+  const s = sieve(DEFAULT_LIMITS);
+  const files: PackEntry[] = [];
+  await walk(dir, '', s, files);
+  return importPack(withSkipped(files, s.skipped), { sourceName: dir.name || 'folder' });
+}
+
+async function walk(dir: PackDirectoryHandle, prefix: string, s: ReturnType<typeof sieve>, files: PackEntry[]): Promise<void> {
+  for await (const handle of dir.values()) {
+    const path = prefix ? `${prefix}/${handle.name}` : handle.name;
+    if (handle.kind === 'directory') {
+      if (handle.name !== '__MACOSX') await walk(handle, path, s, files);
+      continue;
+    }
+    const file = await handle.getFile();
+    if (s.consider(path, file.size)) files.push({ path, size: file.size, bytes: new Uint8Array(await file.arrayBuffer()) });
+  }
+}
+
+/** `webkitdirectory` / multi-select fallback: a FileList carrying `webkitRelativePath`. Null when nothing was chosen. */
+export async function packFromFileList(list: FileList | File[]): Promise<ImportedPack | null> {
+  const files = [...list];
+  if (!files.length) return null;
+  const rel = (f: File) => (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+  const sourceName = rel(files[0]!).split('/')[0] || files[0]!.name;
+  const s = sieve(DEFAULT_LIMITS);
+  const kept: PackEntry[] = [];
+  for (const f of files) {
+    const path = rel(f);
+    if (s.consider(path, f.size)) kept.push({ path, size: f.size, bytes: new Uint8Array(await f.arrayBuffer()) });
+  }
+  return importPack(withSkipped(kept, s.skipped), { sourceName });
+}
+
 /** Parses, sanitises and dedupes a pack's SVGs into palette icons. */
 export async function importPack(files: PackFiles, opts: ImportOptions): Promise<ImportedPack> {
   const limits = { ...DEFAULT_LIMITS, ...opts.limits };

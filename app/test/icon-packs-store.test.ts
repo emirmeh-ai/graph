@@ -25,9 +25,9 @@ describe('pack store', () => {
   it('loads a pack on demand, and unknown ids as undefined', async () => {
     const store = memoryPackStore();
     await store.save(pack('a'));
-    const loaded = await store.load('a')!;
+    const loaded = (await store.load('a'))!;
     expect(loaded.icons).toHaveLength(2);
-    expect(loaded.icons[0]).toMatchObject({ id: 'a--i0', pack: 'a' });
+    expect(loaded.icons[0]!).toMatchObject({ id: 'a--i0', pack: 'a' });
     expect(await store.load('nope')).toBeUndefined();
   });
 

@@ -1,7 +1,9 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { zipSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { normalize } from '@graph/drawio/diff';
+import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
 import { detectAdapter } from '../src/icons/packs/adapters';
 import { filesFromEntries, importPack, readZip } from '../src/icons/packs/importPack';
 import { PackError } from '../src/icons/packs/limits';
@@ -169,5 +171,38 @@ describe('caps', () => {
     const r = await importPack(files, { sourceName: 'f' });
     expect(names(r)).toEqual(['ok']);
     expect(r.warnings.some((w) => w.includes('big.svg'))).toBe(true);
+  });
+});
+
+describe('round trip through .drawio', () => {
+  let engine: MaxGraphEngine;
+  afterEach(() => engine?.destroy());
+
+  const decode = (uri: string) => Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64').toString('utf8');
+
+  it('an imported pack icon survives save and load as the same image cell', async () => {
+    const r = await importZip('azure-like', 'Azure Icons V24.zip');
+    const icon = r.icons.find((i) => i.label === 'Sample Virtual Machine')!;
+    engine = new MaxGraphEngine();
+    const id = engine.addIcon(icon, { x: 20, y: 30 })!;
+    const xml = engine.serialize();
+    expect(xml).toMatch(/image=data:image\/svg\+xml,[A-Za-z0-9+/=]+/);
+    const before = normalize(xml).get(id);
+    const second = new MaxGraphEngine();
+    second.load(xml);
+    const cell = normalize(second.serialize()).get(id);
+    expect(cell).toEqual(before);
+    expect(cell!.style).toMatchObject({ shape: 'image' });
+    expect(decode(String((cell!.style as Record<string, string>).image))).toBe(icon.svg); // artwork untouched
+    second.destroy();
+  });
+
+  it('exports an imported pack icon into standalone SVG with the artwork embedded', async () => {
+    const r = await importZip('cloudflare-like', 'cloudflare-icons.zip');
+    engine = new MaxGraphEngine();
+    engine.addIcon(r.icons[0]!, { x: 0, y: 0 });
+    const out = engine.exportSvg()!;
+    expect(out.svg).toContain('<image');
+    expect(out.svg).toContain('data:image/svg+xml');
   });
 });

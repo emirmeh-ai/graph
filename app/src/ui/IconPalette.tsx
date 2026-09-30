@@ -1,5 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { iconImgSrc, loadIcons, type IconDef } from '../icons';
+import { ADAPTER_NOTES } from '../icons/packs/adapters';
+import {
+  packFromFileList,
+  packFromZipFile,
+  pickPackDirectory,
+  type ImportedPack,
+  type PackMeta,
+} from '../icons/packs/importPack';
+import { idbPackStore, type PackStore } from '../icons/packs/store';
 import type { EditorController } from '../state/editor';
 
 type Library = { icons: IconDef[]; categories: string[] };
@@ -7,16 +16,135 @@ type Library = { icons: IconDef[]; categories: string[] };
 /** Drag data type of a palette icon; the value is the icon id. The canvas accepts it (see App). */
 export const ICON_DRAG_TYPE = 'application/x-graph-icon';
 
+const matches = (icon: IconDef, q: string) => !q || `${icon.label} ${icon.category} ${icon.tags.join(' ')}`.toLowerCase().includes(q);
+
+function IconTile({ icon, onClick, draggable }: { icon: IconDef; onClick: () => void; draggable?: boolean }) {
+  return (
+    <button
+      type="button"
+      title={`Add ${icon.label.toLowerCase()}`}
+      onClick={onClick}
+      // Pack icons are click-to-add: the canvas drop handler resolves built-in ids only.
+      {...(draggable
+        ? {
+            draggable: true,
+            onDragStart: (e) => {
+              e.dataTransfer.setData(ICON_DRAG_TYPE, icon.id);
+              e.dataTransfer.effectAllowed = 'copy';
+            },
+          }
+        : {})}
+      className="flex flex-col items-center rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700"
+    >
+      {/* Rendered as-is: vendor brand rules forbid recolouring, rotating, flipping or cropping pack artwork. */}
+      <img src={iconImgSrc(icon.svg)} alt={icon.label} width={32} height={32} draggable={false} />
+      <span className="w-full truncate text-center text-[10px]">{icon.label}</span>
+    </button>
+  );
+}
+
+/** One imported pack: collapsed by default, its icons fetched from the store the first time it is expanded. */
+function PackSection({
+  meta,
+  packs,
+  controller,
+  query,
+  onRemoved,
+}: {
+  meta: PackMeta;
+  packs: PackStore;
+  controller: EditorController;
+  query: string;
+  onRemoved: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [icons, setIcons] = useState<IconDef[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!open || icons || failed) return;
+    let live = true;
+    packs.load(meta.id).then(
+      (pack) => live && setIcons(pack?.icons ?? []),
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, icons, failed, meta.id, packs]);
+
+  const groups = useMemo(() => {
+    if (!icons) return [];
+    const q = query.trim().toLowerCase();
+    const categories = [...new Set(icons.map((i) => i.category))];
+    return categories
+      .map((category) => ({ category, icons: icons.filter((i) => i.category === category && matches(i, q)) }))
+      .filter((g) => g.icons.length);
+  }, [icons, query]);
+
+  return (
+    <section className="mt-2 border-t border-slate-200 pt-1 dark:border-slate-700" aria-label={`Icon pack ${meta.name}`}>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          className="flex flex-1 items-center justify-between rounded px-1 py-0.5 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <span className="truncate">{meta.name}</span>
+          <span aria-hidden>{open ? '−' : '+'}</span>
+        </button>
+        <button
+          type="button"
+          aria-label={`Remove pack ${meta.name}`}
+          title="Remove this pack from the palette"
+          className="rounded px-1 text-[10px] uppercase tracking-wide text-slate-500 hover:bg-slate-100 hover:text-red-600 dark:hover:bg-slate-800"
+          onClick={() => void packs.remove(meta.id).then(onRemoved, onRemoved)}
+        >
+          Remove
+        </button>
+      </div>
+      <p className="text-[10px] text-slate-500">
+        {meta.count} icon{meta.count === 1 ? '' : 's'}
+        {meta.kitDate ? ` · kit ${meta.kitDate}` : ''} · from {meta.origin}
+      </p>
+      {open && (
+        <div className="mt-1">
+          <p className="text-[10px] leading-snug text-slate-500">{ADAPTER_NOTES[meta.adapter]}</p>
+          {failed && <p role="status" className="text-red-600">Could not load this pack.</p>}
+          {!icons && !failed && <p role="status" className="text-slate-500">Loading...</p>}
+          {icons && groups.length === 0 && <p className="text-slate-500">No icons match.</p>}
+          {groups.map(({ category, icons: group }) => (
+            <div key={category} className="mt-1">
+              <h4 className="text-[10px] uppercase tracking-wide text-slate-500">{category}</h4>
+              <div className="grid grid-cols-3 gap-1">
+                {group.map((icon) => (
+                  <IconTile key={icon.id} icon={icon} onClick={() => controller.addIcon(icon)} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /**
- * Collapsible icon palette. The artwork is a separate chunk that is fetched the first time the section is opened,
- * so the editor's first load carries no icon data. Click an icon to add it at the view centre, or drag it onto the
- * canvas to place it where it is dropped.
+ * Collapsible icon palette. The built-in artwork is a separate chunk that is fetched the first time the section is
+ * opened, so the editor's first load carries no icon data. Packs the user imported sit below it, one collapsible
+ * section each, loaded from the pack store on first expand. Click an icon to add it at the view centre; built-in
+ * icons can also be dragged onto the canvas.
  */
-export function IconPalette({ controller }: { controller: EditorController }) {
+export function IconPalette({ controller, packs = idbPackStore() }: { controller: EditorController; packs?: PackStore }) {
   const [open, setOpen] = useState(false);
   const [library, setLibrary] = useState<Library | null>(null);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
+  const [packMetas, setPackMetas] = useState<PackMeta[] | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const folderInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open || library) return;
@@ -30,12 +158,39 @@ export function IconPalette({ controller }: { controller: EditorController }) {
     };
   }, [open, library]);
 
+  const refreshPacks = useCallback(() => {
+    packs.list().then(setPackMetas, () => setPackMetas([]));
+  }, [packs]);
+
+  useEffect(() => {
+    if (open && packMetas === null) refreshPacks();
+  }, [open, packMetas, refreshPacks]);
+
+  const runImport = useCallback(
+    async (pick: () => Promise<ImportedPack | null>) => {
+      setBusy(true);
+      setNotice(null);
+      try {
+        const result = await pick();
+        if (!result) return; // cancelled
+        await packs.save(result);
+        refreshPacks();
+        const skipped = result.warnings.length ? ` (${result.warnings.length} file${result.warnings.length === 1 ? '' : 's'} skipped)` : '';
+        setNotice({ kind: 'info', text: `Imported ${result.meta.count} icon${result.meta.count === 1 ? '' : 's'} from ${result.meta.origin}${skipped}.` });
+      } catch (e) {
+        setNotice({ kind: 'error', text: `Could not import the pack: ${e instanceof Error ? e.message : String(e)}` });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [packs, refreshPacks],
+  );
+
   const groups = useMemo(() => {
     if (!library) return [];
     const q = query.trim().toLowerCase();
-    const match = (i: IconDef) => !q || `${i.label} ${i.category} ${i.tags.join(' ')}`.toLowerCase().includes(q);
     return library.categories
-      .map((category) => ({ category, icons: library.icons.filter((i) => i.category === category && match(i)) }))
+      .map((category) => ({ category, icons: library.icons.filter((i) => i.category === category && matches(i, q)) }))
       .filter((g) => g.icons.length);
   }, [library, query]);
 
@@ -68,25 +223,68 @@ export function IconPalette({ controller }: { controller: EditorController }) {
               <h3 className="mt-1 text-[10px] uppercase tracking-wide text-slate-500">{category}</h3>
               <div className="grid grid-cols-3 gap-1">
                 {icons.map((icon) => (
-                  <button
-                    key={icon.id}
-                    type="button"
-                    title={`Add ${icon.label.toLowerCase()}`}
-                    onClick={() => controller.addIcon(icon)}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(ICON_DRAG_TYPE, icon.id);
-                      e.dataTransfer.effectAllowed = 'copy';
-                    }}
-                    className="flex flex-col items-center rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700"
-                  >
-                    <img src={iconImgSrc(icon.svg)} alt="" width={32} height={32} draggable={false} />
-                    <span className="w-full truncate text-center text-[10px]">{icon.label}</span>
-                  </button>
+                  <IconTile key={icon.id} icon={icon} draggable onClick={() => controller.addIcon(icon)} />
                 ))}
               </div>
             </div>
           ))}
+
+          <div className="mt-2 flex items-center justify-between gap-1 border-t border-slate-200 pt-1 dark:border-slate-700">
+            <span className="text-[10px] uppercase tracking-wide text-slate-500">Icon packs</span>
+            <span className="flex gap-1">
+              <label className="cursor-pointer rounded border border-slate-300 px-1 py-0.5 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800">
+                {busy ? 'Importing…' : 'Import pack (.zip)'}
+                {/* Hidden inputs: the pickers are native, so no download or server is involved. */}
+                <input
+                  type="file"
+                  accept=".zip,application/zip"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void runImport(() => packFromZipFile(file));
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="rounded border border-slate-300 px-1 py-0.5 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                onClick={() => {
+                  // Prefer the directory picker; older browsers fall back to a webkitdirectory input.
+                  if (typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function') {
+                    void runImport(() => pickPackDirectory());
+                  } else {
+                    folderInput.current?.click();
+                  }
+                }}
+              >
+                Import pack (folder)
+              </button>
+              <input
+                ref={folderInput}
+                type="file"
+                /* eslint-disable-next-line @typescript-eslint/no-explicit-any -- webkitdirectory is non-standard */
+                {...({ webkitdirectory: '', directory: '', multiple: true } as any)}
+                className="hidden"
+                onChange={(e) => {
+                  const list = e.target.files;
+                  e.target.value = '';
+                  if (list?.length) void runImport(() => packFromFileList(list));
+                }}
+              />
+            </span>
+          </div>
+          {notice && (
+            <p role="status" className={notice.kind === 'error' ? 'text-red-600' : 'text-slate-500'}>
+              {notice.text}
+            </p>
+          )}
+          {packMetas?.map((meta) => (
+            <PackSection key={meta.id} meta={meta} packs={packs} controller={controller} query={query} onRemoved={refreshPacks} />
+          ))}
+          <p className="mt-1 text-[10px] leading-snug text-slate-500">
+            Imported packs stay in this browser and their artwork is never modified.
+          </p>
         </div>
       )}
     </section>
