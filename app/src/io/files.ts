@@ -1,4 +1,5 @@
 /** Opening and saving files: File System Access API where the browser has it, input/download otherwise. */
+import { IMPORT_EXTENSIONS } from '../interop/registry';
 
 /** The subset of FileSystemFileHandle we use (the DOM lib does not ship the picker types). */
 export interface FileHandle {
@@ -14,6 +15,12 @@ export interface PickedFile {
   handle?: FileHandle;
 }
 
+/** A file read as bytes, for formats that are not text (`.vsdx`). */
+export interface PickedBinary {
+  name: string;
+  bytes: Uint8Array;
+}
+
 export interface SavedFile {
   name: string;
   handle?: FileHandle;
@@ -22,6 +29,8 @@ export interface SavedFile {
 export interface FileAccess {
   /** Resolves to null when the user cancels. */
   open(): Promise<PickedFile | null>;
+  /** Like `open`, but for import: any file the importers accept, read as bytes. Resolves to null when the user cancels. */
+  openBinary(): Promise<PickedBinary | null>;
   /**
    * Writes `text`. With a `handle` it writes in place; without one it asks where to save (or downloads).
    * Resolves to null when the user cancels.
@@ -39,6 +48,8 @@ interface PickerWindow {
 const TYPES = [
   { description: 'draw.io diagram', accept: { 'application/vnd.jgraph.mxfile': ['.drawio'], 'application/xml': ['.xml'] } },
 ];
+
+const IMPORT_TYPES = [{ description: 'Importable files', accept: { '*/*': [...IMPORT_EXTENSIONS] } }];
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 
@@ -58,6 +69,25 @@ function pickWithInput(): Promise<PickedFile | null> {
       if (!file) return resolve(null);
       try {
         resolve({ name: file.name, text: await file.text() });
+      } catch (e) {
+        reject(e);
+      }
+    };
+    input.addEventListener('cancel', () => resolve(null));
+    input.click();
+  });
+}
+
+function pickBinaryWithInput(): Promise<PickedBinary | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = IMPORT_EXTENSIONS.join(',');
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return resolve(null);
+      try {
+        resolve({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
       } catch (e) {
         reject(e);
       }
@@ -88,6 +118,19 @@ export const browserFiles: FileAccess = {
       const [handle] = await w.showOpenFilePicker({ types: TYPES, multiple: false });
       const file = await handle.getFile();
       return { name: handle.name, text: await file.text(), handle };
+    } catch (e) {
+      if (isAbort(e)) return null;
+      throw e;
+    }
+  },
+
+  async openBinary() {
+    const w = window as unknown as PickerWindow;
+    if (!w.showOpenFilePicker) return pickBinaryWithInput();
+    try {
+      const [handle] = await w.showOpenFilePicker({ types: IMPORT_TYPES, multiple: false });
+      const file = await handle.getFile();
+      return { name: handle.name, bytes: new Uint8Array(await file.arrayBuffer()) };
     } catch (e) {
       if (isAbort(e)) return null;
       throw e;
