@@ -207,3 +207,46 @@ describe('round trip through .drawio', () => {
     expect(out.svg).toContain('data:image/svg+xml');
   });
 });
+
+describe('importPack hardening (L1, L3, id collisions)', () => {
+  const generic = (paths: string[]) => filesFromEntries(paths.map((p) => ({ path: p, size: OK_SVG.length, bytes: enc(OK_SVG) })));
+
+  it('gives every icon a distinct id even when keys differ only by punctuation, case or script', async () => {
+    const r = await importPack(generic(['a/My-Icon.svg', 'a/my_icon.svg', 'a/My Icon.svg', 'a/图标一.svg', 'a/图标二.svg', 'a/アイコン.svg']), { sourceName: 'x', adapter: 'generic' });
+    const ids = r.icons.map((i) => i.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBe(6);
+  });
+
+  it('is deterministic and leaves non-colliding ids as they were', async () => {
+    const files = () => generic(['a/plain.svg', 'a/My-Icon.svg', 'a/my_icon.svg']);
+    const a = await importPack(files(), { sourceName: 'x', adapter: 'generic' });
+    const b = await importPack(files(), { sourceName: 'x', adapter: 'generic' });
+    expect(a.icons.map((i) => i.id)).toEqual(b.icons.map((i) => i.id));
+    expect(a.icons.some((i) => i.id === 'x--g-a-plain-svg')).toBe(true);
+  });
+
+  it('yields to the event loop while it sanitises a big pack', async () => {
+    const paths = Array.from({ length: 120 }, (_, i) => `a/icon${i}.svg`);
+    let ticked = false;
+    setTimeout(() => (ticked = true), 0);
+    await importPack(generic(paths), { sourceName: 'big', adapter: 'generic' });
+    expect(ticked).toBe(true);
+  });
+
+  it('a zip whose header claims a tiny SVG but inflates to hundreds of MB is stopped early', () => {
+    const zip = zipSync({ 'evil/big.svg': new Uint8Array(300 * 1024 * 1024) }, { level: 1 });
+    const dv = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    dv.setUint32(22, 64, true);
+    for (let i = 0; i < zip.length - 4; i++) if (dv.getUint32(i, true) === 0x02014b50) dv.setUint32(i + 24, 64, true);
+    const t = performance.now();
+    let files: ReturnType<typeof readZip> | undefined;
+    try {
+      files = readZip(zip, { maxSvgBytes: 1024 });
+    } catch (e) {
+      expect(e).toBeInstanceOf(PackError);
+    }
+    if (files) expect(files.length).toBe(0);
+    expect(performance.now() - t).toBeLessThan(1000);
+  });
+});

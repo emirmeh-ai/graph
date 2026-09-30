@@ -1,4 +1,4 @@
-import { unzipSync } from 'fflate';
+import { Unzip, UnzipInflate, UnzipPassThrough } from 'fflate';
 import { adapterFor, detectAdapter, type AdapterId } from './adapters';
 import { DEFAULT_LIMITS, PackError, type PackLimits } from './limits';
 import { sanitizeSvg } from './sanitizeSvg';
@@ -84,19 +84,61 @@ function sieve(limits: PackLimits) {
 }
 
 /** Reads a zip into pack entries, refusing archives that are not zips or exceed the caps before anything is inflated. */
-export function readZip(data: Uint8Array, opts: ZipOptions = {}): PackFiles {
+export function readZip(zipData: Uint8Array, opts: ZipOptions = {}): PackFiles {
   const limits = { ...DEFAULT_LIMITS, ...opts };
-  if (data.length > limits.maxArchiveBytes) throw new PackError(`This archive is too large (over ${limits.maxArchiveBytes} bytes).`);
+  if (zipData.length > limits.maxArchiveBytes) throw new PackError(`This archive is too large (over ${limits.maxArchiveBytes} bytes).`);
+  if (!(zipData[0] === 0x50 && zipData[1] === 0x4b)) throw new PackError('This file is not a readable zip archive.');
   const s = sieve(limits);
-  let unzipped: Record<string, Uint8Array>;
+  const data = new Map<string, Uint8Array>();
+  let actualTotal = 0;
   try {
-    // The filter runs per entry on the central directory, so an oversized SVG is skipped without being inflated.
-    unzipped = unzipSync(data, { filter: (f) => s.consider(f.name, f.originalSize) });
+    // Streamed. The sizes in a zip header are advisory (a header can claim 64 bytes for an entry that inflates to
+    // hundreds of MB), so the bytes actually produced are counted as they come out and inflating stops the moment an
+    // entry passes the per-SVG cap or the pack passes the total cap.
+    const un = new Unzip();
+    un.register(UnzipInflate);
+    un.register(UnzipPassThrough);
+    un.onfile = (f) => {
+      if (!s.consider(f.name, f.originalSize ?? 0)) return;
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      let dropped = false;
+      f.ondata = (err, chunk, final) => {
+        if (err) throw err;
+        if (dropped) return;
+        size += chunk.length;
+        actualTotal += chunk.length;
+        if (actualTotal > limits.maxTotalBytes) throw new PackError(`This pack is too large (over ${limits.maxTotalBytes} bytes of SVG).`);
+        if (size > limits.maxSvgBytes) {
+          dropped = true;
+          s.skipped.push(f.name);
+          s.kept.splice(s.kept.findIndex((k) => k.path === f.name), 1);
+          chunks.length = 0;
+          f.terminate();
+          return;
+        }
+        chunks.push(chunk);
+        if (final) {
+          const out = new Uint8Array(size);
+          let at = 0;
+          for (const c of chunks) {
+            out.set(c, at);
+            at += c.length;
+          }
+          data.set(f.name, out);
+        }
+      };
+      f.start();
+    };
+    un.push(zipData, true);
   } catch (e) {
     if (e instanceof PackError) throw e;
     throw new PackError('This file is not a readable zip archive.');
   }
-  return withSkipped(s.kept.map((k) => ({ ...k, bytes: unzipped[k.path]! })), s.skipped);
+  return withSkipped(
+    s.kept.filter((k) => data.has(k.path)).map((k) => ({ path: k.path, size: data.get(k.path)!.length, bytes: data.get(k.path)! })),
+    s.skipped,
+  );
 }
 
 /** Folder picker / multi-select input: entries with their size known before the bytes are read. */
@@ -123,6 +165,31 @@ const slug = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'pack';
+
+const YIELD_EVERY = 25;
+
+/** Short stable hash (FNV-1a, base 36) of a key, to tell apart keys that slug to the same text. */
+function shortHash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * `pack--slug(key)`. Keys that differ only by punctuation or case, or are wholly non-Latin, slug to the same text;
+ * the first keeps the plain id (so ids of existing packs do not change) and later ones get a hash of their own key.
+ */
+function uniqueId(pack: string, key: string, used: Set<string>): string {
+  const base = `${pack}--${slug(key)}`;
+  let out = base;
+  if (used.has(out)) out = `${base}-${shortHash(key)}`;
+  for (let n = 2; used.has(out); n++) out = `${base}-${shortHash(key)}-${n}`;
+  used.add(out);
+  return out;
+}
 
 /** File System Access handles, structurally: `values()` is not in lib.dom. */
 export interface PackFileHandle {
@@ -209,14 +276,21 @@ export async function importPack(files: PackFiles, opts: ImportOptions): Promise
 
   const icons: IconDef[] = [];
   const decoder = new TextDecoder();
+  const usedIds = new Set<string>();
+  let sinceYield = 0;
   for (const item of [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key)).slice(0, limits.maxIcons)) {
+    // A big pack must not freeze the page: hand the event loop back every few icons.
+    if (++sinceYield >= YIELD_EVERY) {
+      sinceYield = 0;
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
     const entry = files.find((f) => f.path === item.path)!;
     const svg = sanitizeSvg(decoder.decode(entry.bytes), { maxBytes: limits.maxSvgBytes });
     if (svg === null) {
       warnings.push(`Skipped ${item.path}: not a usable SVG.`);
       continue;
     }
-    icons.push({ id: `${id}--${slug(item.key)}`, label: item.label, category: item.category, pack: id, tags: item.tags, svg });
+    icons.push({ id: uniqueId(id, item.key, usedIds), label: item.label, category: item.category, pack: id, tags: item.tags, svg });
   }
   if (!icons.length) throw new PackError('No usable SVG icons found in this pack.');
 
