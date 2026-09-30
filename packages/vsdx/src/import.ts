@@ -29,7 +29,7 @@ export interface VsdxImportResult {
 
 const TEXT: Record<WarnKind, (n: number) => string> = {
   svg: (n) => `${n} shape${n === 1 ? '' : 's'} with a custom outline kept as a picture of the outline (not editable as a shape)`,
-  image: (n) => `${n} picture${n === 1 ? '' : 's'} not imported (only PNG, JPEG, GIF and BMP are read)`,
+  image: (n) => `${n} picture${n === 1 ? '' : 's'} not imported (only PNG, JPEG, GIF and BMP are read, within the size limits)`,
   dangling: (n) => `${n} connector${n === 1 ? ' is' : 's are'} not attached at both ends and will not re-route`,
   guide: (n) => `${n} guide${n === 1 ? '' : 's'} left out`,
   rotatedGroup: (n) => `${n} rotated group${n === 1 ? '' : 's'}: the group is rotated but its contents keep their unrotated layout`,
@@ -57,7 +57,7 @@ export async function importVsdx(bytes: Uint8Array, options: VsdxImportOptions =
   const mastersRel = [...docRels.values()].find((r) => r.type.endsWith(REL.masters) && !r.external);
   if (!pagesRel) throw new Error('The Visio file has no pages.');
 
-  const doc = loadDoc(pkg, documentPath, limits.depth);
+  const doc = loadDoc(pkg, documentPath, limits.depth, limits.sheetWork);
   if (mastersRel) loadMasters(doc, mastersRel.path);
 
   const pagesDoc = pkg.xml(pagesRel.path);
@@ -65,7 +65,7 @@ export async function importVsdx(bytes: Uint8Array, options: VsdxImportOptions =
   const pageRels = pkg.rels(pagesRel.path);
   const counts = new Map<WarnKind, number>();
   const warn = (k: WarnKind, n = 1) => counts.set(k, (counts.get(k) ?? 0) + n);
-  const budget = { shapes: 0 };
+  const budget = { shapes: 0, media: 0 };
   const media = new Map<string, string | null>();
   const pages: VsdxImportPage[] = [];
   const warnings: string[] = [];

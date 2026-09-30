@@ -48,7 +48,7 @@ export interface PageJob {
   heightIn: number;
   layers: LayerInfo[];
   limits: ImportLimits;
-  budget: { shapes: number };
+  budget: { shapes: number; media: number };
   warn: (k: WarnKind, n?: number) => void;
   sanitizeSvg?: (svg: string) => string;
   /** Media already turned into data URIs, shared across pages. */
@@ -76,6 +76,43 @@ const f = (n: number): string => (Number.isFinite(n) ? String(Math.round(n * 100
 
 /** A draw.io style value must not contain `;` or `=` structure of its own. */
 const styleSafe = (v: string): string => v.replace(/[;=\u0000-\u001f]/g, '');
+
+const DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|bmp|webp|svg\+xml)[,;]/i;
+/** Keys that carry a URL in a draw.io style (or a link a click would follow); dropped whatever the value. */
+const URL_KEYS = /^(?:link|tooltip|backgroundimage|href|src|url|action)$/i;
+/** Anything that names a network location or a script: a scheme, a protocol-relative `//`, `url(`. */
+const URLISH = /(?:^|[^a-z0-9])[a-z][a-z0-9+.-]*:|\/\/|url\s*\(|@import/i;
+
+/**
+ * Makes a `drawio_style` from Shape Data safe to use as a cell style: the file's author controls it, and draw.io
+ * would fetch `image=https://...` when it renders. Only an embedded `data:image/...` picture may stay in `image=`,
+ * link/tooltip-like keys and any value that names a scheme or a network location are dropped, and so is a stencil
+ * (its XML can reference pictures). Everything else (colours, shapes, arrows, fonts) passes through unchanged.
+ * `onImage` gets the size of each kept embedded picture and may refuse it (over budget).
+ */
+export function safeStyle(style: string, onImage?: (bytes: number) => boolean): string {
+  const out: string[] = [];
+  for (const raw of style.replace(INVALID_XML, '').split(';')) {
+    const tok = raw.trim();
+    if (!tok) continue;
+    const eq = tok.indexOf('=');
+    if (eq < 0) {
+      if (!URLISH.test(tok)) out.push(tok);
+      continue;
+    }
+    const key = tok.slice(0, eq).trim();
+    const value = tok.slice(eq + 1).trim();
+    if (URL_KEYS.test(key)) continue;
+    if (/^image$/i.test(key)) {
+      if (DATA_IMAGE.test(value) && !/url\s*\(/i.test(value) && (!onImage || onImage(value.length))) out.push(`${key}=${value}`);
+      continue;
+    }
+    if (/^shape$/i.test(key) && /^stencil\(/i.test(value)) continue;
+    if (URLISH.test(value)) continue;
+    out.push(`${key}=${value}`);
+  }
+  return out.join(';');
+}
 
 interface Frame {
   /** Absolute px of the parent's top-left corner. */
@@ -205,11 +242,20 @@ export function convertPage(job: PageJob): string {
     return { attrs, drawioId, drawioStyle };
   };
 
+  /** Media bytes are counted per use: draw.io keeps the picture inside each cell's style, so a shared picture is copied. */
+  const spend = (n: number): boolean => {
+    if (job.budget.media + n > job.limits.mediaBytes) return false;
+    job.budget.media += n;
+    return true;
+  };
+
   const imageFor = (path: string): string | null => {
-    if (job.media.has(path)) return job.media.get(path)!;
     const bytes = doc.pkg.bytes(path);
-    const mime = bytes ? sniffImage(bytes) : undefined;
-    const uri = bytes && mime ? dataUri(mime, bytes) : null;
+    if (!bytes || bytes.length > job.limits.imageBytes) return null;
+    if (!spend(Math.ceil(bytes.length / 3) * 4 + 24)) return null;
+    if (job.media.has(path)) return job.media.get(path)!;
+    const mime = sniffImage(bytes);
+    const uri = mime ? dataUri(mime, bytes) : null;
     job.media.set(path, uri);
     return uri;
   };
@@ -217,6 +263,7 @@ export function convertPage(job: PageJob): string {
   const svgUri = (svg: string): string | null => {
     const clean = job.sanitizeSvg ? job.sanitizeSvg(svg) : svg;
     if (!clean || !/<svg[\s>]/i.test(clean)) return null;
+    if (clean.length > job.limits.imageBytes || !spend(Math.ceil((clean.length * 4) / 3) + 40)) return null;
     return dataUri('image/svg+xml', new TextEncoder().encode(clean));
   };
 
@@ -224,6 +271,13 @@ export function convertPage(job: PageJob): string {
     attrs.length
       ? `<object label="${attr(label)}" id="${attr(id)}"${attrs.map(([k, v]) => ` ${k}="${attr(v)}"`).join('')}>${inner}</object>`
       : inner.replace('<mxCell ', `<mxCell id="${attr(id)}" value="${attr(label)}" `);
+
+  const ownStyle = (raw: string): string =>
+    safeStyle(raw, (n) => {
+      if (n <= job.limits.imageBytes * 2 && spend(n)) return true;
+      job.warn('image');
+      return false;
+    });
 
   const walk = (shapesEl: Element, frame: Frame, master: MasterInfo | undefined, part: Part) => {
     for (const el of kids(shapesEl, 'Shape')) {
@@ -247,7 +301,7 @@ export function convertPage(job: PageJob): string {
         const py = (y: number) => frame.oy + (frame.h - y) * PX;
         const own = data.drawioId !== undefined;
         const p = paintOf(node);
-        const style = own && data.drawioStyle ? data.drawioStyle : edgeStyle(node, p, text);
+        const style = own && data.drawioStyle ? ownStyle(data.drawioStyle) : edgeStyle(node, p, text);
         edges.push({
           id: uniqueId(data.drawioId, `e${sheetId}`),
           sheetId,
@@ -301,7 +355,7 @@ export function convertPage(job: PageJob): string {
       const p = paintOf(node);
       const own = data.drawioId !== undefined && !!data.drawioStyle;
       const parts: string[] = [];
-      if (own) parts.push(data.drawioStyle!.replace(INVALID_XML, ''));
+      if (own) parts.push(ownStyle(data.drawioStyle!));
       else {
         if (uri) parts.push('shape=image', `image=${uri}`, 'imageAspect=0');
         else if (basic) {

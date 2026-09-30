@@ -3,7 +3,7 @@
  * Nothing in a file can make this allocate more than `limits.totalBytes`, open more than `limits.entries` entries,
  * or pull in anything from outside the archive.
  */
-import { unzipSync } from 'fflate';
+import { Unzip, UnzipInflate, UnzipPassThrough } from 'fflate';
 
 export interface ImportLimits {
   /** Zip entries read (the count in the central directory). */
@@ -20,6 +20,12 @@ export interface ImportLimits {
   pages: number;
   /** Input size. */
   inputBytes: number;
+  /** One embedded picture (PNG, JPEG, GIF, BMP). Larger ones are left out with a warning. */
+  imageBytes: number;
+  /** All pictures and outline images embedded in the result together (a picture used by many shapes is counted per use). */
+  mediaBytes: number;
+  /** Rows plus cells read from Shape Sheets in total; a file past this is refused (it is a CPU bomb, not a drawing). */
+  sheetWork: number;
 }
 
 export const DEFAULT_LIMITS: ImportLimits = {
@@ -30,6 +36,9 @@ export const DEFAULT_LIMITS: ImportLimits = {
   depth: 40,
   pages: 200,
   inputBytes: 50 * 1024 * 1024,
+  imageBytes: 2 * 1024 * 1024,
+  mediaBytes: 24 * 1024 * 1024,
+  sheetWork: 3_000_000,
 };
 
 const NS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -109,29 +118,43 @@ export function openPackage(bytes: Uint8Array, limits: ImportLimits): Package {
   if (bytes.length > limits.inputBytes) throw new Error(`The file is larger than ${Math.round(limits.inputBytes / 1048576)} MB.`);
   if (!(bytes[0] === 0x50 && bytes[1] === 0x4b)) throw new Error('Not a .vsdx file (it is not a zip archive).');
   let entries = 0;
-  let declared = 0;
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes, {
-      // Decided from the central directory, before anything is inflated.
-      filter: (f) => {
-        if (++entries > limits.entries) throw new Error(`The file has more than ${limits.entries} entries.`);
-        if (f.originalSize > limits.entryBytes) throw new Error(`"${f.name}" expands to more than ${Math.round(limits.entryBytes / 1048576)} MB.`);
-        declared += f.originalSize;
-        if (declared > limits.totalBytes) throw new Error(`The file expands to more than ${Math.round(limits.totalBytes / 1048576)} MB.`);
-        return !f.name.endsWith('/') && !/^(?:docProps\/thumbnail|.*\.(?:emf|wmf))/i.test(f.name);
-      },
-    });
-  } catch (e) {
-    throw e instanceof Error && /entries|expands/.test(e.message) ? e : new Error(`Could not read the .vsdx archive: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  // A header can lie about its size; what was actually produced is checked too.
   let actual = 0;
   const clean: Record<string, Uint8Array> = {};
-  for (const [name, data] of Object.entries(files)) {
-    actual += data.length;
-    if (data.length > limits.entryBytes || actual > limits.totalBytes) throw new Error('The file expands to more than the allowed size.');
-    clean[normalise(name)] = data;
+  // Streamed: the sizes in a header are only advisory (they can lie), so what is really inflated is counted as it comes
+  // out and the run stops the moment a limit is crossed, instead of inflating everything and checking afterwards.
+  const fail = (m: string) => new Error(m);
+  try {
+    const un = new Unzip();
+    un.register(UnzipInflate);
+    un.register(UnzipPassThrough);
+    un.onfile = (f) => {
+      if (++entries > limits.entries) throw fail(`The file has more than ${limits.entries} entries.`);
+      if (f.originalSize !== undefined && f.originalSize > limits.entryBytes) throw fail(`"${f.name}" expands to more than ${Math.round(limits.entryBytes / 1048576)} MB.`);
+      if (f.name.endsWith('/') || /^(?:docProps\/thumbnail|.*\.(?:emf|wmf))/i.test(f.name)) return;
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      f.ondata = (err, chunk, final) => {
+        if (err) throw err;
+        size += chunk.length;
+        actual += chunk.length;
+        if (size > limits.entryBytes) throw fail(`"${f.name}" expands to more than ${Math.round(limits.entryBytes / 1048576)} MB.`);
+        if (actual > limits.totalBytes) throw fail(`The file expands to more than ${Math.round(limits.totalBytes / 1048576)} MB.`);
+        chunks.push(chunk);
+        if (final) {
+          const out = new Uint8Array(size);
+          let at = 0;
+          for (const c of chunks) {
+            out.set(c, at);
+            at += c.length;
+          }
+          clean[normalise(f.name)] = out;
+        }
+      };
+      f.start();
+    };
+    un.push(bytes, true);
+  } catch (e) {
+    throw e instanceof Error && /entries|expands/.test(e.message) ? e : new Error(`Could not read the .vsdx archive: ${e instanceof Error ? e.message : String(e)}`);
   }
   return new Package(clean);
 }

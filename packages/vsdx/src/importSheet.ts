@@ -24,6 +24,8 @@ export interface Doc {
   colours: Map<string, string>;
   masters: Map<string, MasterInfo>;
   maxDepth: number;
+  /** Rows plus cells still allowed to be read from Shape Sheets (all pages together). */
+  work: number;
 }
 
 /** A shape and where its inherited values come from. */
@@ -36,8 +38,30 @@ export interface SNode {
 }
 
 const local = (e: Element) => e.localName || e.tagName;
-export const kids = (e: Element, name: string): Element[] => Array.from(e.children).filter((c) => local(c) === name);
-const kid = (e: Element, name: string): Element | undefined => Array.from(e.children).find((c) => local(c) === name);
+/** More children than this on one element is a CPU bomb, not a drawing (a real shape has a few hundred cells and rows). */
+export const MAX_CHILDREN = 50_000;
+const kidIndex = new WeakMap<Element, Map<string, Element[]>>();
+/** The children of an element grouped by name, built once per element. */
+function index(e: Element): Map<string, Element[]> {
+  let m = kidIndex.get(e);
+  if (m) return m;
+  if (e.children.length > MAX_CHILDREN) throw new Error(`A Visio shape or master has too many rows or cells (more than ${MAX_CHILDREN} in one place); the file is refused.`);
+  m = new Map();
+  for (const c of Array.from(e.children)) {
+    const n = local(c);
+    const l = m.get(n);
+    if (l) l.push(c);
+    else m.set(n, [c]);
+  }
+  kidIndex.set(e, m);
+  return m;
+}
+const NONE: Element[] = [];
+export const kids = (e: Element, name: string): Element[] => index(e).get(name) ?? NONE;
+const kid = (e: Element, name: string): Element | undefined => kids(e, name)[0];
+
+const cellIndex = new WeakMap<Element, Map<string, string | undefined>>();
+const sectionIndex = new WeakMap<Element, Map<string, Element[]>>();
 
 const LINE = new Set(['LineWeight', 'LineColor', 'LinePattern', 'LineCap', 'BeginArrow', 'EndArrow', 'BeginArrowSize', 'EndArrowSize', 'Rounding', 'LineColorTrans']);
 const FILL = new Set(['FillForegnd', 'FillBkgnd', 'FillPattern', 'FillForegndTrans', 'FillBkgndTrans']);
@@ -48,16 +72,36 @@ const category = (name: string): 'LineStyle' | 'FillStyle' | 'TextStyle' | undef
 
 /** A cell's stored value on this element only. Empty means "not set here": an inherited value is looked up further up. */
 function ownCell(el: Element, name: string): string | undefined {
-  for (const c of Array.from(el.children)) {
-    if (local(c) === 'Cell' && c.getAttribute('N') === name) {
+  let m = cellIndex.get(el);
+  if (!m) {
+    m = new Map();
+    for (const c of kids(el, 'Cell')) {
+      const n = c.getAttribute('N') ?? '';
+      if (m.has(n)) continue;
       const v = c.getAttribute('V');
-      return v === null || v === '' ? undefined : v;
+      m.set(n, v === null || v === '' ? undefined : v);
     }
+    cellIndex.set(el, m);
   }
-  return undefined;
+  return m.get(name);
 }
 
-export function loadDoc(pkg: Package, documentPath: string, maxDepth: number): Doc {
+function sectionsNamed(el: Element, name: string): Element[] {
+  let m = sectionIndex.get(el);
+  if (!m) {
+    m = new Map();
+    for (const s of kids(el, 'Section')) {
+      const n = s.getAttribute('N') ?? '';
+      const l = m.get(n);
+      if (l) l.push(s);
+      else m.set(n, [s]);
+    }
+    sectionIndex.set(el, m);
+  }
+  return m.get(name) ?? NONE;
+}
+
+export function loadDoc(pkg: Package, documentPath: string, maxDepth: number, work = 3_000_000): Doc {
   const doc = pkg.xml(documentPath);
   const styles = new Map<string, Element>();
   const colours = new Map<string, string>();
@@ -68,7 +112,7 @@ export function loadDoc(pkg: Package, documentPath: string, maxDepth: number): D
       if (rgb) colours.set(c.getAttribute('IX') ?? '', rgb);
     }
   }
-  return { pkg, styles, colours, masters: new Map(), maxDepth };
+  return { pkg, styles, colours, masters: new Map(), maxDepth, work };
 }
 
 export function loadMasters(d: Doc, mastersPath: string): void {
@@ -179,26 +223,31 @@ export interface Section {
   rows: Row[];
 }
 
-function overlay(into: Section, el: Element, isGeometry: boolean, fromBase = false): void {
-  for (const c of kids(el, 'Cell')) {
+function overlay(doc: Doc, into: Section, idx: Map<string, Row>, el: Element, isGeometry: boolean, fromBase = false): void {
+  const cellsEls = kids(el, 'Cell');
+  const rowEls = kids(el, 'Row');
+  if ((doc.work -= cellsEls.length + rowEls.length) < 0) throw tooMuch();
+  for (const c of cellsEls) {
     const v = c.getAttribute('V');
     if (v !== null && v !== '') into.cells.set(c.getAttribute('N') ?? '', v);
   }
   let auto = 0;
-  for (const r of kids(el, 'Row')) {
+  for (const r of rowEls) {
     const key = r.getAttribute('IX') ?? r.getAttribute('N') ?? `#${auto}`;
     auto++;
     if (r.getAttribute('Del') === '1') {
-      into.rows = into.rows.filter((x) => x.key !== key);
+      idx.delete(key);
       continue;
     }
-    let row = into.rows.find((x) => x.key === key);
+    let row = idx.get(key);
     if (!row) {
       row = { t: r.getAttribute('T') ?? '', key, cells: new Map(), inh: new Set() };
-      into.rows.push(row);
+      idx.set(key, row);
     }
     if (r.getAttribute('T')) row.t = r.getAttribute('T')!;
-    for (const c of kids(r, 'Cell')) {
+    const rc = kids(r, 'Cell');
+    if ((doc.work -= rc.length) < 0) throw tooMuch();
+    for (const c of rc) {
       const v = c.getAttribute('V');
       // A Property/User row keeps an empty value; a Geometry cell with no value is "not set here".
       if (v !== null && (v !== '' || !isGeometry)) {
@@ -209,8 +258,9 @@ function overlay(into: Section, el: Element, isGeometry: boolean, fromBase = fal
       }
     }
   }
-  if (isGeometry) into.rows.sort((a, b) => Number(a.key) - Number(b.key));
 }
+
+const tooMuch = () => new Error('The Visio file has too many rows and cells in its Shape Sheets (too complex to import); it is refused.');
 
 /** A named section merged down the chain: master rows first, this shape's rows and cells laid over them, cell by cell. */
 export function sectionOf(node: SNode, name: string, ix?: string): Section {
@@ -218,7 +268,8 @@ export function sectionOf(node: SNode, name: string, ix?: string): Section {
   const chain: SNode[] = [];
   for (let n: SNode | undefined = node; n; n = n.base) chain.unshift(n);
   const isGeo = name === 'Geometry';
-  const pick = (el: Element) => kids(el, 'Section').find((s) => s.getAttribute('N') === name && (ix === undefined || (s.getAttribute('IX') ?? '0') === ix));
+  const idx = new Map<string, Row>();
+  const pick = (el: Element) => sectionsNamed(el, name).find((s) => ix === undefined || (s.getAttribute('IX') ?? '0') === ix);
   if (name === 'Character' || name === 'Paragraph') {
     // Stylesheet values are the lowest layer.
     const sheets: Element[] = [];
@@ -233,19 +284,21 @@ export function sectionOf(node: SNode, name: string, ix?: string): Section {
     }
     for (const s of sheets) {
       const sec = pick(s);
-      if (sec) overlay(out, sec, false);
+      if (sec) overlay(node.doc, out, idx, sec, false);
     }
   }
   for (const n of chain) {
     const sec = pick(n.el);
     if (!sec) continue;
     if (sec.getAttribute('Del') === '1') {
-      out.rows = [];
+      idx.clear();
       out.cells.clear();
       continue;
     }
-    overlay(out, sec, isGeo, n !== node);
+    overlay(node.doc, out, idx, sec, isGeo, n !== node);
   }
+  out.rows = [...idx.values()];
+  if (isGeo) out.rows.sort((a, b) => Number(a.key) - Number(b.key));
   return out;
 }
 
@@ -255,8 +308,7 @@ export function geometryIndexes(node: SNode): string[] {
   const chain: SNode[] = [];
   for (let n: SNode | undefined = node; n; n = n.base) chain.unshift(n);
   for (const n of chain) {
-    for (const s of kids(n.el, 'Section')) {
-      if (s.getAttribute('N') !== 'Geometry') continue;
+    for (const s of sectionsNamed(n.el, 'Geometry')) {
       set.set(s.getAttribute('IX') ?? '0', s.getAttribute('Del') !== '1');
     }
   }
