@@ -59,6 +59,13 @@ describe('buildPdf', () => {
     for (const r of rows) expect(all).toContain(r.cableId);
   });
 
+  it('names the scope in the schedule heading when it is not the whole diagram', async () => {
+    const rows = buildSchedule(cells(2));
+    const [text] = await read(await buildPdf({ title: 'Net', diagram: null, schedule: rows, scheduleNote: 'layer Core' }));
+    expect(text).toContain('Cable schedule: Net (layer Core)');
+    expect(text).toContain('From role');
+  });
+
   it('wraps a very long note instead of cutting it off', async () => {
     const rows = buildSchedule(cells(1));
     const [text] = await read(await buildPdf({ title: 'Wrap', diagram: null, schedule: rows }));

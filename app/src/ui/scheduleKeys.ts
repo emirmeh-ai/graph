@@ -1,0 +1,41 @@
+import type { ScheduleScope } from '../schedule/schedule';
+
+export interface CellTarget {
+  rowId: string;
+  col: string;
+}
+
+/**
+ * Where a key press in an editable schedule cell moves the focus, like a spreadsheet:
+ * Enter / ArrowDown go one row down in the same column, Shift+Enter / ArrowUp one row up.
+ * `null`: the key is handled but there is no row to go to (Enter then just commits).
+ * `undefined`: not our key (Tab, left/right and typing stay native).
+ */
+export function keyTarget(
+  rowIds: readonly string[],
+  rowId: string,
+  col: string,
+  e: { key: string; shiftKey: boolean },
+): CellTarget | null | undefined {
+  let step: number;
+  if (e.key === 'Enter') step = e.shiftKey ? -1 : 1;
+  else if (e.key === 'ArrowDown') step = 1;
+  else if (e.key === 'ArrowUp') step = -1;
+  else return undefined;
+  const next = rowIds[rowIds.indexOf(rowId) + step];
+  return next === undefined ? null : { rowId: next, col };
+}
+
+/** Value of the `data-cell` attribute that identifies an editable cell. JSON so no separator can collide. */
+export const cellKey = (rowId: string, col: string) => JSON.stringify([rowId, col]);
+
+/** The scope select's option value. A selection is a snapshot, so it maps back to "take the selection now". */
+export function scopeValue(scope: ScheduleScope): string {
+  if (scope.kind === 'layer') return `layer:${scope.layerId}`;
+  return scope.kind;
+}
+
+export function parseScopeValue(value: string): 'all' | 'selection' | ScheduleScope {
+  if (value.startsWith('layer:')) return { kind: 'layer', layerId: value.slice('layer:'.length) };
+  return value === 'selection' ? 'selection' : { kind: 'all' };
+}

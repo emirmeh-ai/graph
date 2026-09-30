@@ -171,7 +171,8 @@ export class EditorController {
           return;
         }
         const { buildPdf } = await import('../export/pdf');
-        this.files.download(await buildPdf({ title: base, diagram, schedule }), `${base}.pdf`, 'application/pdf');
+        const pdf = await buildPdf({ title: base, diagram, schedule, scheduleNote: this.scheduleNote() });
+        this.files.download(pdf, `${base}.pdf`, 'application/pdf');
       }
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not export ${kind.toUpperCase()}: ${message(e)}` } });
@@ -187,6 +188,14 @@ export class EditorController {
   /** The schedule in the current scope: what the panel shows and what CSV and PDF export. */
   scheduleRows(): ScheduleRow[] {
     return buildSchedule(this.engine.getCells(), this.store.getState().scheduleScope);
+  }
+
+  /** How the PDF heading names a scope other than the whole diagram. */
+  scheduleNote(): string | undefined {
+    const scope = this.store.getState().scheduleScope;
+    if (scope.kind === 'selection') return 'selection';
+    if (scope.kind === 'layer') return `layer ${this.engine.listLayers().find((l) => l.id === scope.layerId)?.name ?? scope.layerId}`;
+    return undefined;
   }
 
   /** 'selection' snapshots the current selection; a layer scope names the layer. */

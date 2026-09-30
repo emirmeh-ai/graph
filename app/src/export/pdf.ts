@@ -8,6 +8,8 @@ export interface PdfInput {
   diagram: SvgExport | null;
   /** Schedule pages. Omitted or empty: no schedule pages. */
   schedule?: ScheduleRow[];
+  /** Added to the schedule heading, e.g. "layer Core" when the schedule is not the whole diagram. */
+  scheduleNote?: string;
 }
 
 // A4 landscape, in mm.
@@ -23,7 +25,7 @@ const LINE_H = 3.6;
  * Page 1: the diagram (vector), scaled down to fit, never up. Then the cable schedule on as many
  * pages as it needs, header repeated. Loaded on demand so jsPDF is not in the editor's first bundle.
  */
-export async function buildPdf({ title, diagram, schedule = [] }: PdfInput): Promise<Blob> {
+export async function buildPdf({ title, diagram, schedule = [], scheduleNote }: PdfInput): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   doc.setProperties({ title });
@@ -103,7 +105,7 @@ export async function buildPdf({ title, diagram, schedule = [] }: PdfInput): Pro
       if (p > 0) doc.addPage();
       let y = MARGIN;
       if (p === 0) {
-        heading(`Cable schedule: ${title}`);
+        heading(`Cable schedule: ${title}${scheduleNote ? ` (${scheduleNote})` : ''}`);
         y += TITLE_H;
       }
       doc.setFillColor(238, 240, 243);

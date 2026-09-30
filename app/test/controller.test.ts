@@ -306,10 +306,13 @@ describe('schedule scope', () => {
     expect(csv.trim().split('\r\n')).toHaveLength(2); // header + l1
 
     const layer = engine.activeLayerId();
+    expect(controller.scheduleNote()).toBe('selection');
     controller.setScheduleScope({ kind: 'layer', layerId: layer });
     expect(controller.scheduleRows()).toHaveLength(5);
+    expect(controller.scheduleNote()).toBe(`layer ${engine.listLayers()[0].name}`);
     controller.setScheduleScope('all');
     expect(state().scheduleScope).toEqual({ kind: 'all' });
+    expect(controller.scheduleNote()).toBeUndefined();
 
     controller.setScheduleScope('selection');
     files.next = { name: 'b.drawio', text: fixture('network-branch.drawio') };
