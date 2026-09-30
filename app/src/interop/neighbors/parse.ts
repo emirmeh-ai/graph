@@ -40,18 +40,31 @@ const FORMAT_VENDOR: Record<FormatId, Vendor[]> = {
 
 /** Content-based detection. `vendor` (a user override) restricts the choice: a format of another vendor is not tried. */
 export function detectFormat(text: string, vendor?: Vendor): { format: FormatId; vendor: Vendor } | undefined {
+  // One linear pass over the lines. The per-line patterns are anchored at the start of a single line, so
+  // leading whitespace can never run across newlines (the multi-line `^\s*` form was quadratic on blank lines).
   const tests: [FormatId, RegExp][] = [
-    ['cdp-detail', /^\s*Device ID\s*:/im],
-    ['eos-detail', /^\s*Interface \S+ detected \d+ LLDP neighbors?/im],
-    ['junos-detail', /^\s*Local Interface\s*:[^\n]*\n[\s\S]*?Chassis ID\s*:/im],
-    ['lldp-detail', /^\s*(?:Local Intf|Chassis id)\s*:/im],
-    ['junos-short', /^\s*Local Interface\s+Parent Interface\b/im],
-    ['eos-short', /^\s*Port\s+Neighbor Device ID\s+Neighbor Port ID\b/im],
-    ['lldp-short', /^\s*Device[- ]?ID\s+Local Intf\s+Hold-?time\b/im],
-    ['cdp-short', /^\s*Device[- ]?ID\s+Local Intrfce\b/im],
+    ['cdp-detail', /^[ \t]*Device ID[ \t]*:/i],
+    ['eos-detail', /^[ \t]*Interface \S+ detected \d+ LLDP neighbors?/i],
+    ['lldp-detail', /^[ \t]*(?:Local Intf|Chassis id)[ \t]*:/i],
+    ['junos-short', /^[ \t]*Local Interface[ \t]+Parent Interface\b/i],
+    ['eos-short', /^[ \t]*Port[ \t]+Neighbor Device ID[ \t]+Neighbor Port ID\b/i],
+    ['lldp-short', /^[ \t]*Device[- ]?ID[ \t]+Local Intf[ \t]+Hold-?time\b/i],
+    ['cdp-short', /^[ \t]*Device[- ]?ID[ \t]+Local Intrfce\b/i],
   ];
-  for (const [format, re] of tests) {
-    if (!re.test(text)) continue;
+  const JUNOS_LOCAL = /^[ \t]*Local Interface[ \t]*:/i;
+  const CHASSIS = /Chassis ID[ \t]*:/i;
+  const hit = new Set<FormatId>();
+  let junosLocal = false;
+  for (const line of text.split('\n')) {
+    if (line.length > 4096) continue;
+    for (const [f, re] of tests) if (!hit.has(f) && re.test(line)) hit.add(f);
+    if (junosLocal) {
+      if (CHASSIS.test(line)) hit.add('junos-detail');
+    } else if (JUNOS_LOCAL.test(line)) junosLocal = true;
+  }
+  const order: FormatId[] = ['cdp-detail', 'eos-detail', 'junos-detail', 'lldp-detail', 'junos-short', 'eos-short', 'lldp-short', 'cdp-short'];
+  for (const format of order) {
+    if (!hit.has(format)) continue;
     const allowed = FORMAT_VENDOR[format];
     if (vendor && !allowed.includes(vendor)) continue;
     const nxos = /Interface address\(es\)|IPv4 Address|Local Port id|Mgmt address|NX-OS|Nexus|\bEth\d+\/\d+/.test(text);
