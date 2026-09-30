@@ -33,3 +33,13 @@ Notes for the importers:
 
 - Under `vi.useFakeTimers()` ELK never resolves; tests that call the layout must use real timers.
 - Verified in a real browser (2026-09-30, frozen `vite build` + preview on port 5193, Chrome via chrome-devtools MCP, during 4b): Import menu, Mermaid text dialog, import into a new untitled dirty document, warnings notice, CDP drag re-routing, Properties label edit, mermaid isolated in a lazy chunk. Browser save-and-reopen was not checked (native file picker); the round trip is covered headlessly by `assertUsableTopology`.
+
+## Work package 4a (icon packs)
+
+Built (2026-09-30): `app/src/icons/packs/` (sanitiser, import pipeline with fflate zip and folder picker, adapters aws/gcp/azure/cloudflare/generic, size caps, idb-keyval store: manifest plus one blob per pack) and the palette in `ui/IconPalette.tsx`: one collapsible section per stored pack, artwork loaded from the store only on first expand, Import pack (.zip / folder) and Remove buttons, and a per-pack note (source, kit date, vendor terms from `p4-icons.md`). No vendor artwork is shipped; fixtures under `fixtures/interop/icon-packs/` are synthetic.
+
+- Artwork is rendered as-is (no recolour, rotate, flip or crop). A pack icon is inserted with `imageAspect=1` and its service name as the label (Azure rule: name near the icon). This needed a 3-line edit to `MaxGraphEngine.addIcon` (a lead-owned file); built-in icons are unchanged.
+- Pack icons are click-to-add only. Drag-and-drop from the palette resolves built-in ids only (`dropIcon`, lead-owned `state/editor.ts`).
+- Tests: lazy loading (store read count 0 until expand, 1 after, cached on re-expand), hostile SVGs skipped with a warning, zip-bomb and entry caps, folder input fallback, and a pack icon surviving `.drawio` save/load with the artwork byte-identical.
+- Browser (frozen `vite build` + preview on 5192, playwright-core with system Chrome): imported a synthetic Azure-like zip, expanded the pack, inserted an icon (image cell and label on canvas, no console errors), pack still listed after reload. Not checked: `showDirectoryPicker` path (native dialog), real vendor kits, Firefox/Safari.
+- Adapters are verified against the kit layouts recorded in `p4-icons.md`, not against current real downloads (AWS layout is from memory; re-check on a real kit).
