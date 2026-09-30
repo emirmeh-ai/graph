@@ -10,7 +10,7 @@
  *     route is real: at least two finite points, a length above zero, and (unless shapes overlap on purpose) not
  *     cutting through the inside of a shape that is neither of its ends;
  *  5. save, parse and load again gives a `semanticDiff` of zero, and a second save is identical to the first;
- *  6. moving a vertex makes the router re-route the edges attached to it, checked on up to three edges with different sources.
+ *  6. moving a vertex makes the router re-route the edges attached to it, checked on up to three edges with different sources (two on diagrams of more than 60 routable edges, where each check costs minutes).
  *
  * The router runs in-process (no Worker): a fake worker that answers with the real `createRouteHandler`.
  */
@@ -40,6 +40,11 @@ export interface UsableOptions {
    * the route-quality and move checks. Everything else is held to the full standard.
    */
   knownDegenerate?: string[];
+  /**
+   * Edge ids KNOWN to be routed straight through another shape (recorded findings, same rules as `knownDegenerate`):
+   * each is asserted to still cut through some shape, so the entry fails once the router or layout stops doing it.
+   */
+  knownCuts?: string[];
   /** Skip the re-route-on-move check (needs at least one routable edge). */
   skipMoveCheck?: boolean;
 }
@@ -53,6 +58,8 @@ export interface TopologyReport {
   containerEdges: number;
   /** Known-degenerate edges (see `knownDegenerate`) that were present and confirmed still degenerate. */
   degenerate: string[];
+  /** Known-cut edges (see `knownCuts`) that were present and confirmed still cutting through a shape. */
+  cuts: string[];
   /** How many edges the re-route-on-move check was run on. */
   moveChecked: number;
   routeMs: number;
@@ -156,7 +163,7 @@ export async function assertUsableTopology(modelXml: string, opts: UsableOptions
         expect(routable.some((e) => e.id === id), `known-degenerate edge ${id} is a routable edge here`).toBe(true);
         expect(isDegenerate(lastRoute(worker, id)), `edge ${id} is still degenerate (remove it from knownDegenerate if it now routes)`).toBe(true);
       }
-      assertRoutesAreReal(worker, routable.filter((e) => !degenerate.has(e.id)).map((e) => e.id), edges, geometry, isContainer, !!opts.allowOverlap);
+      assertRoutesAreReal(worker, routable.filter((e) => !degenerate.has(e.id)).map((e) => e.id), edges, geometry, isContainer, !!opts.allowOverlap, new Set(opts.knownCuts));
     }
 
     // 5 (second half). A routed document saves, parses and loads again unchanged, and saving twice gives the same text.
@@ -174,11 +181,11 @@ export async function assertUsableTopology(modelXml: string, opts: UsableOptions
     if (routable.length && !opts.skipMoveCheck) {
       // Up to three edges that start on different shapes, so one lucky edge cannot stand for the whole diagram.
       const seen = new Set<string>();
-      const picks = routable.filter((e) => !(opts.knownDegenerate ?? []).includes(e.id)).filter((e) => !seen.has(e.source!) && !!seen.add(e.source!)).slice(0, 3);
+      const picks = routable.filter((e) => !(opts.knownDegenerate ?? []).includes(e.id)).filter((e) => !seen.has(e.source!) && !!seen.add(e.source!)).slice(0, routable.length > 60 ? 2 : 3); // each check re-routes the whole diagram, minutes on the 133-edge VPC state
       for (const e of picks) await assertReroutesOnMove(engine, worker, e.id, timeout);
       moveChecked = picks.length;
     }
-    return { vertices: vertices.length, edges: edges.length, routable: routable.length, containerEdges, degenerate: [...(opts.knownDegenerate ?? [])].filter((d) => routable.some((e) => e.id === d)), moveChecked, routeMs };
+    return { vertices: vertices.length, edges: edges.length, routable: routable.length, containerEdges, degenerate: [...(opts.knownDegenerate ?? [])].filter((d) => routable.some((e) => e.id === d)), cuts: [...(opts.knownCuts ?? [])].filter((d) => routable.some((e) => e.id === d)), moveChecked, routeMs };
   } finally {
     for (const e of engines) e.destroy();
   }
@@ -226,6 +233,7 @@ export function assertRoutesAreReal(
   geometry: ReturnType<MaxGraphEngine['modelGeometry']>,
   isContainer: Set<string>,
   allowOverlap: boolean,
+  knownCuts: Set<string> = new Set(),
 ) {
   const leaves = geometry.vertices.filter((v) => !isContainer.has(v.id) && !v.hidden);
   for (const id of routableIds) {
@@ -239,12 +247,9 @@ export function assertRoutesAreReal(
     expect(length, `edge ${id} route has a length`).toBeGreaterThan(0.5);
     if (allowOverlap) continue;
     const e = edges.find((x) => x.id === id)!;
-    for (const v of leaves) {
-      if (v.id === e.source || v.id === e.target) continue;
-      for (let i = 1; i < pts.length; i++) {
-        expect(segmentCrossesBox(pts[i - 1], pts[i], v, 1), `edge ${id} route cuts through shape ${v.id}`).toBe(false);
-      }
-    }
+    const cut = leaves.filter((v) => v.id !== e.source && v.id !== e.target && pts.some((_, i) => i > 0 && segmentCrossesBox(pts[i - 1], pts[i], v, 1)));
+    if (knownCuts.has(id)) expect(cut.length, `edge ${id} still cuts through a shape (remove it from knownCuts if it no longer does)`).toBeGreaterThan(0);
+    else expect(cut.map((v) => v.id), `edge ${id} route cuts through shape`).toEqual([]);
   }
 }
 

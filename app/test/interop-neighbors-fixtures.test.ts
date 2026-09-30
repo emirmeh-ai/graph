@@ -32,6 +32,11 @@ describe('neighbour fixtures are usable topologies with ports in the cable sched
     const out = await neighborsImporter.import({ name: f, text: read(f), options });
     const r = await assertUsableTopology(out.pages[0].modelXml, { expected: { vertices: graph.nodes.length, edges: graph.edges.length } });
     expect(r.vertices).toBe(graph.nodes.length);
+    // Devices are plain shapes (no groups), so every link is routable.
+    expect(graph.groups ?? []).toHaveLength(0);
+    expect(r.containerEdges).toBe(0);
+    expect(r.routable).toBe(graph.edges.length);
+    expect(r.routable).toBeGreaterThan(0);
 
     engine = new MaxGraphEngine();
     await openDocument(engine, out.pages[0].modelXml);

@@ -22,6 +22,10 @@ describe('mermaid fixtures are usable topologies', { timeout: 120_000 }, () => {
     const vertices = g.nodes.length + g.groups.length;
     const r = await assertUsableTopology(out.pages[0].modelXml, { expected: { vertices, edges: g.edges.length } });
     expect(r.vertices).toBe(vertices);
+    const groupIds = new Set(g.groups.map((x) => x.id));
+    const containerEdges = g.edges.filter((e) => groupIds.has(e.from) || groupIds.has(e.to)).length;
+    expect(r.containerEdges).toBe(containerEdges);
+    expect(r.routable).toBe(g.edges.length - containerEdges);
     if (f === 'mesh-50plus.mmd') {
       expect(g.nodes.length).toBeGreaterThanOrEqual(50);
       expect(g.groups.length).toBeGreaterThanOrEqual(10);

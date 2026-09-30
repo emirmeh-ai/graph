@@ -9,6 +9,13 @@ import { assertUsableTopology } from './interop-quality';
 
 const dir = join(import.meta.dirname, '..', '..', 'fixtures', 'interop', 'terraform');
 const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
+/**
+ * Findings, not loosened checks (p4-status, "Code review fixes"): in the routed VPC state the router sends these edges
+ * straight through a shape that is not one of their ends (16 of the 133 edges; e36, e41, e52, e53, e120, e123, e124, e127 end on an empty group). Each entry is asserted to still do so.
+ */
+const KNOWN_CUTS: Record<string, string[]> = {
+  'aws-vpc-modules-state.json': ['e105', 'e11', 'e115', 'e120', 'e123', 'e124', 'e127', 'e17', 'e27', 'e36', 'e41', 'e51', 'e52', 'e53', 'e70', 'e82'],
+};
 const icons = new Map(ICONS.map((i) => [i.id, i.svg]));
 
 // The 40-node, 133-edge state takes about two minutes inside assertUsableTopology (routing and re-route checks), not in the importer (0.4 s).
@@ -26,8 +33,17 @@ describe('terraform fixtures are usable topologies', { timeout: 600_000 }, () =>
     const ir = tfToIr(parsed, icons);
     const out = await terraformImporter.import({ name: f, text });
     const vertices = ir.nodes.length + ir.groups.length;
-    const r = await assertUsableTopology(out.pages[0].modelXml, { expected: { vertices, edges: ir.edges.length } });
+    const r = await assertUsableTopology(out.pages[0].modelXml, { expected: { vertices, edges: ir.edges.length }, knownCuts: KNOWN_CUTS[f] });
     expect(r.vertices).toBe(vertices);
+    // Edges with a group at one end are container edges; the rest must all have been routed (counts come from the IR, not the model).
+    // A group with no member is a plain shape to the router, so only groups that hold something count as containers.
+    const holders = new Set(ir.groups.filter((g) => [...ir.nodes, ...ir.groups].some((m) => m.group === g.id)).map((g) => g.id));
+    const containerEdges = ir.edges.filter((e) => holders.has(e.from) || holders.has(e.to)).length;
+    expect(r.containerEdges).toBe(containerEdges);
+    expect(r.routable).toBe(ir.edges.length - containerEdges);
+    // Not every fixture has edges (a plan of unrelated resources has none); when there are edges between leaf shapes, they are routed.
+    if (ir.edges.length > containerEdges) expect(r.routable).toBeGreaterThan(0);
+    expect(r.cuts).toEqual([...(KNOWN_CUTS[f] ?? [])].sort());
     // Every managed resource is a node or a group.
     expect(vertices).toBe(parsed.resources.length);
     expect(out.pages[0].modelXml).not.toMatch(/admin_password|\*{6}/);

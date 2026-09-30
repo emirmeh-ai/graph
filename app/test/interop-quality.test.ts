@@ -105,7 +105,7 @@ describe('route quality checks', () => {
     expect(() => check([{ edgeId: 'e', points: [{ x: 5, y: 5 }, { x: NaN, y: 5 }] }])).toThrow(/finite/);
   });
   it('rejects a route through another shape', () => {
-    expect(() => check([{ edgeId: 'e', points: [{ x: 50, y: 25 }, { x: 400, y: 25 }] }])).toThrow(/cuts through shape wall/);
+    expect(() => check([{ edgeId: 'e', points: [{ x: 50, y: 25 }, { x: 400, y: 25 }] }])).toThrow(/route cuts through shape/);
   });
 
   it('a self-loop gets a degenerate route: rejected, unless it is a recorded known finding', async () => {
@@ -122,5 +122,12 @@ describe('route quality checks', () => {
     const r = await assertUsableTopology(xml);
     expect(r.routable).toBe(4);
     expect(r.moveChecked).toBe(3);
+  });
+
+  it('a route through a shape is a recorded finding only when listed, and the list cannot rot', () => {
+    const cutting = [{ edgeId: 'e', points: [{ x: 50, y: 25 }, { x: 400, y: 25 }] }];
+    expect(() => assertRoutesAreReal(worker(cutting), ['e'], edges, geo, new Set(), false, new Set(['e']))).not.toThrow();
+    const clear = [{ edgeId: 'e', points: [{ x: 50, y: 25 }, { x: 50, y: 200 }, { x: 425, y: 200 }, { x: 425, y: 50 }] }];
+    expect(() => assertRoutesAreReal(worker(clear), ['e'], edges, geo, new Set(), false, new Set(['e']))).toThrow(/still cuts/);
   });
 });
