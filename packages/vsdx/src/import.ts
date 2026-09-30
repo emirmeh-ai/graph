@@ -89,7 +89,9 @@ export async function importVsdx(bytes: Uint8Array, options: VsdxImportOptions =
     const layers: LayerInfo[] = layerSection
       ? kids(layerSection, 'Row').map((r) => {
           const c = (n: string) => kids(r, 'Cell').find((x) => x.getAttribute('N') === n)?.getAttribute('V');
-          return { name: c('Name') ?? '', visible: c('Visible') !== '0', locked: c('Lock') === '1' };
+          // Visio and draw.io both name an unnamed layer "Layer N"; that default is not carried as a name.
+          const name = c('Name') ?? '';
+          return { name: /^Layer \d+$/.test(name) ? '' : name, visible: c('Visible') !== '0', locked: c('Lock') === '1' };
         })
       : [];
     if (!layers.length) layers.push({ name: '', visible: true, locked: false });

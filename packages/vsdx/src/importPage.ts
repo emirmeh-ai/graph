@@ -55,7 +55,8 @@ export interface PageJob {
   media: Map<string, string | null>;
 }
 
-const LIBAVOID_EDGE = 'html=0;jettySize=auto;orthogonalLoop=1;rounded=0;libavoid=1';
+const EDGE_BASE = 'html=0;rounded=0';
+const ROUTED = 'jettySize=auto;orthogonalLoop=1;libavoid=1';
 const local = (e: Element) => e.localName || e.tagName;
 const kid = (e: Element, n: string) => Array.from(e.children).find((c) => local(c) === n);
 
@@ -274,7 +275,7 @@ export function convertPage(job: PageJob): string {
         uri = foreign.path ? imageFor(foreign.path) : null;
         if (!uri) job.warn('image');
       }
-      const drawable = !!uri || geo.length > 0;
+      const drawable = !!uri || geo.length > 0 || !!foreign;
       if (!drawable && !hasKids && !text) {
         job.warn('skipped');
         continue;
@@ -328,7 +329,8 @@ export function convertPage(job: PageJob): string {
             parts.push(`fillColor=${p.fill ?? 'none'}`, `strokeColor=${p.stroke ?? 'none'}`);
             job.warn('approximated');
           }
-        } else if (hasKids) parts.push('group');
+        } else if (foreign) parts.push('fillColor=none', 'strokeColor=#999999', 'dashed=1');
+        else if (hasKids) parts.push('group');
         else parts.push('text', 'strokeColor=none', 'fillColor=none');
         parts.push('html=0');
         if (text) {
@@ -365,7 +367,7 @@ export function convertPage(job: PageJob): string {
   };
 
   const edgeStyle = (node: SNode, p: ReturnType<typeof paintOf>, text: string): string => {
-    const parts = [LIBAVOID_EDGE];
+    const parts = [EDGE_BASE];
     parts.push(p.stroke ? `strokeColor=${p.stroke}` : 'strokeColor=none', `strokeWidth=${f(p.strokeWidth)}`);
     if (p.dashed) parts.push('dashed=1');
     const arrow = (cell: string, dflt: number): string => {
@@ -416,6 +418,7 @@ export function convertPage(job: PageJob): string {
     const routed = !!source && !!target;
     if (!routed) job.warn('dangling');
     let style = e.style;
+    if (routed && !e.own) style = `${style};${ROUTED}`;
     if (routed && e.own) {
       // Our own export: keep the styling, hand the path back to the router.
       const map = style.split(';').filter(Boolean).filter((t) => !/^(?:edgeStyle|curved|elbow|orthogonalLoop|jettySize|rounded|libavoid|libavoid_pinned)=/.test(t));
