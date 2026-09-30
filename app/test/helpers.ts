@@ -1,5 +1,5 @@
 import type { AutosaveRecord, AutosaveStorage } from '../src/io/autosave';
-import type { FileAccess, FileHandle, PickedFile, SavedFile } from '../src/io/files';
+import type { FileAccess, FileHandle, PickedBinary, PickedFile, SavedFile } from '../src/io/files';
 
 export function memoryAutosave(initial?: AutosaveRecord): AutosaveStorage & { record?: AutosaveRecord; writes: number } {
   const s = {
@@ -31,15 +31,19 @@ export function fakeFiles() {
   const files: FileAccess & {
     disk: Map<string, string>;
     next: PickedFile | null;
+    /** What `openBinary` returns (an import). */
+    nextBinary: PickedBinary | null;
     saveCalls: { name: string; handle?: FileHandle }[];
     downloads: { name: string; data: Blob | string; type?: string }[];
   } = {
     disk,
     next: null,
+    nextBinary: null,
     saveCalls: [],
     downloads: [],
     download: (data, name, type) => void files.downloads.push({ name, data, type }),
     open: async () => files.next,
+    openBinary: async () => files.nextBinary,
     save: async (text, suggestedName, h): Promise<SavedFile | null> => {
       files.saveCalls.push({ name: suggestedName, handle: h });
       const target = h ?? handle(suggestedName);

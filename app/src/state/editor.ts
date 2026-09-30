@@ -2,10 +2,13 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { loadIcons } from '../icons';
-import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
+import type { DrawioFile } from '@graph/drawio';
+import { validateModelXml } from '../io/validateModel';
+import { newDocument, openDocument, openImported, saveDocument, type OpenDocument } from '../io/document';
+import { detectImporter, importerById, type ImportInput, type ImportKind } from '../interop/registry';
 import { ALL, buildSchedule, scheduleToCsv, selectionScope, usableScope, type ScheduleRow, type ScheduleScope } from '../schedule/schedule';
 import type { AutosaveStorage } from '../io/autosave';
-import type { FileAccess, FileHandle } from '../io/files';
+import { MAX_IMPORT_BYTES, type FileAccess, type FileHandle } from '../io/files';
 
 export interface EditorState {
   fileName: string;
@@ -39,6 +42,10 @@ export type EditorStore = StoreApi<EditorState>;
 
 export const UNTITLED = 'Untitled.drawio';
 
+export { MAX_IMPORT_BYTES };
+/** How many warnings the notice spells out; the rest are counted. */
+const MAX_WARNINGS_SHOWN = 4;
+
 export function createEditorStore(theme: Theme): EditorStore {
   return createStore<EditorState>(() => ({
     fileName: UNTITLED,
@@ -70,6 +77,9 @@ export class EditorController {
   private handle?: FileHandle;
   private timer?: ReturnType<typeof setTimeout>;
   private unsubscribe: () => void;
+  private importing = false;
+  /** Counts loads and user edits (not router writes), so an import can tell the diagram changed under it. */
+  private edits = 0;
 
   constructor(
     private readonly engine: DiagramEngine,
@@ -88,11 +98,14 @@ export class EditorController {
         // A full-tier route can land after the debounced save; save again so the autosave holds it.
         if (this.store.getState().dirty) this.scheduleAutosave();
       } else if (e.type === 'change') {
+        this.edits++;
         this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection(), activeLayerId: engine.activeLayerId() });
         this.scheduleAutosave();
       } else if (e.type === 'refused') this.set({ notice: { kind: 'error', text: e.text } });
-      else if (e.type === 'load') this.set({ revision: this.store.getState().revision + 1, activeLayerId: engine.activeLayerId() });
-      else if (e.type === 'history') this.set({ canUndo: e.canUndo, canRedo: e.canRedo });
+      else if (e.type === 'load') {
+        this.edits++;
+        this.set({ revision: this.store.getState().revision + 1, activeLayerId: engine.activeLayerId() });
+      } else if (e.type === 'history') this.set({ canUndo: e.canUndo, canRedo: e.canRedo });
       else if (e.type === 'selection') this.set({ selectionCount: e.ids.length, selectedIds: e.ids, hasPinnedSelection: engine.hasPinnedSelection() });
     });
   }
@@ -135,6 +148,91 @@ export class EditorController {
     }
   }
 
+  /**
+   * Picks a file and imports it (Mermaid, Terraform JSON, CDP/LLDP text or `.vsdx`, told apart by content, then extension).
+   * The result opens as a new untitled document; see `runImport`.
+   */
+  async importFile(): Promise<void> {
+    try {
+      const picked = await this.files.openBinary();
+      if (!picked) return;
+      if (picked.bytes.byteLength > MAX_IMPORT_BYTES) {
+        this.set({ notice: { kind: 'error', text: `Could not import ${picked.name}: the file is larger than ${MAX_IMPORT_BYTES / 1024 / 1024} MB.` } });
+        return;
+      }
+      const head = new TextDecoder('latin1').decode(picked.bytes.subarray(0, 4096));
+      const entry = detectImporter(picked.name, head);
+      if (!entry) {
+        this.set({ notice: { kind: 'error', text: `Could not import ${picked.name}: the format is not recognised. Use Mermaid, Terraform JSON, CDP/LLDP text or .vsdx.` } });
+        return;
+      }
+      const input: ImportInput = entry.binary ? { name: picked.name, bytes: picked.bytes } : { name: picked.name, text: new TextDecoder().decode(picked.bytes) };
+      await this.runImport(entry.id, input);
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not import file: ${message(e)}` } });
+    }
+  }
+
+  /** Imports pasted text of a known kind (a Mermaid source, CDP/LLDP output). Same landing as `importFile`. */
+  importText(kind: ImportKind, text: string, options?: Record<string, string>): Promise<void> {
+    return this.runImport(kind, { name: 'pasted text', text, options });
+  }
+
+  /**
+   * Runs an importer to completion first, then opens the result as a NEW untitled, unsaved document (dirty, no file handle),
+   * so an import never merges into or silently replaces a saved file. Any failure leaves the open diagram untouched and
+   * says why. Warnings from the importer come back as an info notice. One import at a time; if the diagram changed while it ran, it is dropped.
+   */
+  private async runImport(kind: ImportKind, input: ImportInput): Promise<void> {
+    if (this.importing) {
+      this.set({ notice: { kind: 'error', text: 'An import is already running. Wait for it to finish, then import again.' } });
+      return;
+    }
+    this.importing = true;
+    const edits = this.edits;
+    try {
+      const entry = importerById(kind);
+      const out = await (await entry.load()).import(input);
+      if (!out.pages.length) throw new Error('nothing was found to import');
+      if (this.edits !== edits) {
+        this.set({ notice: { kind: 'error', text: 'The diagram changed while importing, so the import was dropped. Try again.' } });
+        return;
+      }
+      const file: DrawioFile = { fileAttrs: {}, pages: out.pages.map((p) => ({ name: p.name, modelXml: p.modelXml, modelAttrs: {} })) };
+      for (const page of file.pages) validateModelXml(page.modelXml);
+      // The engine's loader can still fail part-way; put the open diagram back so nothing is half-replaced.
+      const snapshot = this.engine.serialize();
+      let doc: OpenDocument;
+      try {
+        doc = openImported(this.engine, file);
+      } catch (loadError) {
+        try {
+          this.engine.load(snapshot);
+        } catch {
+          // Restoring failed too: the original error is the one worth reporting.
+        }
+        throw loadError;
+      }
+      this.doc = doc;
+      this.handle = undefined;
+      this.engine.zoomFit();
+      const shown = out.warnings.slice(0, MAX_WARNINGS_SHOWN).join(' ');
+      const more = out.warnings.length > MAX_WARNINGS_SHOWN ? ` (+${out.warnings.length - MAX_WARNINGS_SHOWN} more)` : '';
+      const head = `Imported ${entry.label} into a new untitled document. Save it to keep it.`;
+      this.set({
+        fileName: UNTITLED,
+        dirty: true,
+        scheduleScope: ALL,
+        notice: { kind: 'info', text: out.warnings.length ? `${head} ${out.warnings.length} note${out.warnings.length === 1 ? '' : 's'}: ${shown}${more}` : head },
+      });
+      this.queueAutosaveNow();
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not import: ${message(e)}` } });
+    } finally {
+      this.importing = false;
+    }
+  }
+
   save(): Promise<void> {
     return this.write(this.handle);
   }
@@ -152,7 +250,7 @@ export class EditorController {
   }
 
   /** SVG, PNG or a PDF (diagram page plus the cable schedule). Saved through a download. */
-  async exportDiagram(kind: 'svg' | 'png' | 'pdf'): Promise<void> {
+  async exportDiagram(kind: 'svg' | 'png' | 'pdf' | 'vsdx'): Promise<void> {
     const base = this.baseName();
     try {
       const diagram = this.engine.exportSvg();
@@ -160,7 +258,12 @@ export class EditorController {
         this.set({ notice: { kind: 'error', text: 'Nothing to export: the diagram is empty.' } });
         return;
       }
-      if (kind === 'svg') this.files.download(diagram!.svg, `${base}.svg`, 'image/svg+xml');
+      if (kind === 'vsdx') {
+        const { exportVsdx } = await import('../interop/vsdxExport');
+        const { bytes, warnings } = await exportVsdx({ name: base, drawio: saveDocument(this.engine, this.doc), geometry: this.engine.modelGeometry(), activePage: this.doc.activeIndex });
+        this.files.download(new Blob([bytes as BlobPart], { type: 'application/vnd.ms-visio.drawing' }), `${base}.vsdx`, 'application/vnd.ms-visio.drawing');
+        if (warnings.length) this.set({ notice: { kind: 'info', text: `Exported ${base}.vsdx with approximations: ${warnings.join('; ')}.` } });
+      } else if (kind === 'svg') this.files.download(diagram!.svg, `${base}.svg`, 'image/svg+xml');
       else if (kind === 'png') {
         const { svgToPng } = await import('../export/png');
         this.files.download(await svgToPng(diagram!), `${base}.png`, 'image/png');

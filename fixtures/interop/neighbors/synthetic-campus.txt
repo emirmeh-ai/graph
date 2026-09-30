@@ -1,0 +1,179 @@
+! SYNTHETIC: written for this repo to test merging. Not captured from real devices.
+core1#show cdp neighbors detail
+-------------------------
+Device ID: dist1.lab.example
+Entry address(es):
+  IP address: 10.0.0.11
+Platform: cisco C9300-48P,  Capabilities: Router Switch IGMP
+Interface: TenGigabitEthernet1/1/1,  Port ID (outgoing port): TenGigabitEthernet1/1/1
+Holdtime : 140 sec
+
+Version :
+Cisco IOS Software, Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.9.4, RELEASE SOFTWARE (fc2)
+
+advertisement version: 2
+Duplex: full
+Management address(es):
+  IP address: 10.0.0.11
+
+-------------------------
+Device ID: dist1.lab.example
+Entry address(es):
+  IP address: 10.0.0.11
+Platform: cisco C9300-48P,  Capabilities: Router Switch IGMP
+Interface: TenGigabitEthernet1/1/2,  Port ID (outgoing port): TenGigabitEthernet1/1/2
+Holdtime : 140 sec
+
+Version :
+Cisco IOS Software, Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.9.4, RELEASE SOFTWARE (fc2)
+
+advertisement version: 2
+Duplex: full
+Management address(es):
+  IP address: 10.0.0.11
+
+-------------------------
+Device ID: dist2.lab.example
+Entry address(es):
+  IP address: 10.0.0.12
+Platform: cisco C9300-48P,  Capabilities: Router Switch IGMP
+Interface: GigabitEthernet1/0/3,  Port ID (outgoing port): GigabitEthernet1/0/1
+Holdtime : 140 sec
+
+Version :
+Cisco IOS Software, Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.9.4, RELEASE SOFTWARE (fc2)
+
+advertisement version: 2
+Duplex: full
+Management address(es):
+  IP address: 10.0.0.12
+
+-------------------------
+Device ID: fw1
+Entry address(es):
+  IP address: 10.0.0.2
+Platform: cisco ASA5525,  Capabilities: Router Switch IGMP
+Interface: GigabitEthernet1/0/10,  Port ID (outgoing port): GigabitEthernet0/0
+Holdtime : 140 sec
+
+Version :
+Cisco Adaptive Security Appliance Version 9.12(4)
+
+advertisement version: 2
+Duplex: full
+Management address(es):
+  IP address: 10.0.0.2
+
+core1#
+
+dist1#show cdp neighbors detail
+-------------------------
+Device ID: core1.lab.example
+Entry address(es):
+  IP address: 10.0.0.1
+Platform: cisco C9500-24Q,  Capabilities: Router Switch IGMP
+Interface: Te1/1/1,  Port ID (outgoing port): Te1/1/1
+Holdtime : 140 sec
+
+Version :
+Cisco IOS Software, Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.9.4, RELEASE SOFTWARE (fc2)
+
+advertisement version: 2
+Duplex: full
+Management address(es):
+  IP address: 10.0.0.1
+
+-------------------------
+Device ID: core1.lab.example
+Entry address(es):
+  IP address: 10.0.0.1
+Platform: cisco C9500-24Q,  Capabilities: Router Switch IGMP
+Interface: Te1/1/2,  Port ID (outgoing port): Te1/1/2
+Holdtime : 140 sec
+
+Version :
+Cisco IOS Software, Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.9.4, RELEASE SOFTWARE (fc2)
+
+advertisement version: 2
+Duplex: full
+Management address(es):
+  IP address: 10.0.0.1
+
+-------------------------
+Device ID: acc1
+Entry address(es):
+  IP address: 10.0.1.21
+Platform: cisco WS-C2960X-24PS-L,  Capabilities: Switch IGMP
+Interface: GigabitEthernet1/0/2,  Port ID (outgoing port): GigabitEthernet0/49
+Holdtime : 140 sec
+
+Version :
+Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E3, RELEASE SOFTWARE (fc1)
+
+advertisement version: 2
+Duplex: full
+Management address(es):
+  IP address: 10.0.1.21
+
+dist1#
+
+acc1#show lldp neighbors detail
+------------------------------------------------
+Local Intf: Gi0/49
+Chassis id: 0011.2233.4401
+Port id: Gi1/0/2
+Port Description: GigabitEthernet1/0/2
+System Name: dist1.lab.example
+
+System Description:
+Cisco IOS Software, Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.9.4, RELEASE SOFTWARE (fc2)
+
+Time remaining: 100 seconds
+System Capabilities: B,R
+Enabled Capabilities: B,R
+Management Addresses:
+    IP: 10.0.0.11
+Auto Negotiation - supported, enabled
+Vlan ID: 1
+
+------------------------------------------------
+Local Intf: Gi0/5
+Chassis id: 00aa.bb00.0001
+Port id: 00aa.bb00.0001
+Port Description: eth0
+System Name: ap-lobby
+
+System Description:
+Example wireless access point, firmware 8.10.1
+
+Time remaining: 90 seconds
+System Capabilities: B,W
+Enabled Capabilities: W
+Management Addresses:
+    IP: 10.0.1.51
+
+------------------------------------------------
+Local Intf: Gi0/6
+Chassis id: 00aa.bb00.0002
+Port id: 00aa.bb00.0002
+Port Description: Port 1
+System Name - not advertised
+
+System Description:
+Example IP phone
+
+Time remaining: 90 seconds
+System Capabilities: T
+Enabled Capabilities: T
+Management Addresses - not advertised
+
+Total entries displayed: 3
+acc1#
+
+tor1#show lldp neighbors
+Last table change time   : 0:00:02 ago
+Number of table inserts  : 2
+
+Port       Neighbor Device ID             Neighbor Port ID           TTL
+Et1        dist1.lab.example              Gi1/0/3                    120
+Et2        dist2.lab.example              Gi1/0/4                    120

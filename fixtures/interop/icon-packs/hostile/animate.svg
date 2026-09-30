@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><a href="#"><animate attributeName="href" values="javascript:alert(1)"/><rect width="10" height="10"/></a><set attributeName="onmouseover" to="alert(1)"/><style>@import url(https://evil.example/x.css); rect{fill:url(https://evil.example/y)}</style></svg>

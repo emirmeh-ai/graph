@@ -25,6 +25,16 @@ export async function openDocument(engine: DiagramEngine, text: string): Promise
   return { file, activeIndex: 0 };
 }
 
+/**
+ * Shows the first page of an imported file as a new document. The caller builds `file` completely first, so a failed
+ * import never touches the engine. The result is unsaved: the caller marks it dirty and gives it no file handle.
+ */
+export function openImported(engine: DiagramEngine, file: DrawioFile): OpenDocument {
+  if (!file.pages.length) throw new Error('The import produced no pages.');
+  engine.load(file.pages[0].modelXml);
+  return { file, activeIndex: 0 };
+}
+
 export function saveDocument(engine: DiagramEngine, doc: OpenDocument): string {
   return serializeDrawioFile(doc.file, doc.activeIndex, engine.serialize());
 }

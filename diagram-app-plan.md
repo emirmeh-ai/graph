@@ -30,7 +30,6 @@ Status: **verified** = licence read from the project's own page this session; **
 | UI shell | React + TypeScript + Vite (+ Zustand, Tailwind optional) | MIT-family | verify | We own the shell, so we choose. Keep the engine independent of React. |
 | PWA / offline | Service worker (Workbox or vite-plugin-pwa), File System Access API, IndexedDB | MIT/Apache | verify | |
 | Desktop | Tauri | MIT/Apache-2.0 | verify | |
-| AI integration | MCP server (TypeScript SDK) | MIT | verify | |
 | Cloud icons | Official AWS, GCP, Azure, Cloudflare kits | provider terms | verify | Brand guidelines and attribution rules per provider. |
 | Ruled out | tldraw SDK | needs a licence for production use | verified | Not usable in a free product without a licence. |
 | Ruled out | React Flow as the core | MIT | verified | Fine licence, but `.drawio` fidelity would be a permanent cost. Reconsider only if maxGraph fails and we drop draw.io compatibility. |
@@ -47,7 +46,6 @@ Status: **verified** = licence read from the project's own page this session; **
 | Shell | React + TypeScript + Vite |
 | Offline | Service worker + File System Access API + IndexedDB autosave. No login, no telemetry. |
 | Desktop / self-host | Tauri + Docker (`docker compose up -d`) |
-| AI | MCP server with tool parity with Drawbridge's, plus animation control |
 | Collaboration | Deferred |
 
 ## Feature Coverage Matrix
@@ -72,9 +70,8 @@ Status: **verified** = licence read from the project's own page this session; **
 | Mermaid / Terraform import | GravelGraph | P4 | mermaid parser, own JSON parser |
 | CDP/LLDP paste-to-topology | Drawbridge | P4 | Own parser + elkjs |
 | `.vsdx` import/export | Drawbridge | P4 | To be surveyed |
-| `.gravel` import | GravelGraph | P4, only if feasible | Own |
+| `.gravel` import | GravelGraph | Dropped (see `docs/decisions/p4-status.md`) | n/a |
 | PWA install, desktop, Docker | Both | P5 | Workbox, Tauri, Docker |
-| MCP server + animation control | Drawbridge + new | P5 | MCP SDK |
 | Encrypted CRDT collaboration, drift detection, cost overlay | Neither | Deferred | n/a |
 
 ## Durations
@@ -89,7 +86,7 @@ Status: **verified** = licence read from the project's own page this session; **
 | P2 Animation | 4-6 wks | 3-4 wks |
 | P3 Presentation, Embed, GIF/Video | 5-8 wks | 3-5 wks |
 | P4 Icons & Interop | 7-11 wks | 4-7 wks |
-| P5 PWA, Packaging, MCP | 3-5 wks | 2-3 wks |
+| P5 PWA, Packaging | 3-5 wks | 2-3 wks |
 | **Total** | **~32-49 wks** | **~21-33 wks** |
 
 ## Phase 0: Foundation & Spikes (2-3 weeks)
@@ -166,26 +163,27 @@ Status: **verified** = licence read from the project's own page this session; **
 - Terraform import from `terraform show -json`.
 - CDP/LLDP paste-to-topology.
 - `.vsdx` import and export using the library chosen in P0. Export is expected to be the largest item.
-- `.gravel` import only if P0 gave a go.
+- `.gravel` import: dropped (see `docs/decisions/p4-status.md`).
 
 **Exit criteria:**
 - Each importer is tested against 3+ real samples and yields an editable, routed, usable topology.
 - Icon licence compliance is written down for each pack.
 - `.vsdx` opens correctly in Visio or a compatible viewer for 3+ samples.
-- `.gravel` import is either shipped with 3+ samples or formally dropped with the reason recorded.
+- `.gravel` import is formally dropped, with the reason recorded in `docs/decisions/p4-status.md`.
 
-## Phase 5: PWA, Packaging, MCP (1 dev 3-5 wks / 2-3 devs 2-3 wks)
+*Status (2026-09-30): code complete and reviewed on `feature/p4-icons-interop`, not merged. Icon packs are user-imported (no vendor artwork ships), imports open as a new document, and mermaid, Terraform, CDP/LLDP and `.vsdx` import and export are built and tested on public samples. Open: the `.vsdx` check in real Visio (3 golden files owed), user-authored sample files, and real-kit verification of the AWS icon layout. See `docs/decisions/p4-status.md`.*
+
+## Phase 5: PWA, Packaging (1 dev 3-5 wks / 2-3 devs 2-3 wks)
 
 - PWA install with an update prompt.
 - Tauri desktop build for Windows, macOS and Linux with no telemetry.
 - Docker image: a static file server.
-- MCP server: read and write access to the live diagram, plus animation tools (list, create and edit flows, play, pause, seek, set speed, switch scenes, export a clip). Drawbridge already ships MCP, so the parity part is table stakes and the animation control is our differentiator.
+
 
 **Exit criteria:**
 - PWA installs and works fully offline on Chrome and Edge.
 - Desktop builds run on all three OSes with no telemetry calls.
 - `docker compose up -d` serves a working editor with no manual configuration.
-- An AI assistant creates a flow over MCP and it plays live in the editor.
 - The libavoid `.wasm` is replaceable in every distribution.
 
 ## Deferred (not scheduled)
@@ -205,7 +203,7 @@ None of these has been answered by the user. Until one is, we work from the defa
 | 3 | Strict draw.io fidelity | Semantic preservation, not byte-identical | P0 spike criteria |
 | 4 | Contact the Drawbridge author (waiver, partnership or a friendly heads-up) | Optional. The plan does not depend on it. | Nothing |
 | 5 | Collaboration needed | No, stays Deferred | Deferred only |
-| 6 | `.gravel` import required | No, only if feasible | P4 |
+| 6 | `.gravel` import required | Answered: dropped (no public schema or legitimate samples), see `docs/decisions/p4-status.md` | Nothing |
 | 7 | Monetisation | None. Free and open source. | P0 (licence) |
 | 8 | Primary audience | Network and cloud architects who need both routed topology and animated flows | P1 dogfood, P4 icon order |
 | 9 | Product name | Not "Drawbridge", "GravelGraph" or "draw.io" | Before any public release |

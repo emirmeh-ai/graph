@@ -1,0 +1,45 @@
+# SYNTHETIC: hand-written to match the layout in Juniper's "show lldp neighbors interface" documentation.
+# Not captured from a real device; kept to cover the Junos detail parser.
+user@mx1> show lldp neighbors interface ge-0/0/1
+LLDP Neighbor Information:
+Local Information:
+Index: 1  Time to live: 120  Time mark: Mon Sep 28 10:12:01 2026  Age: 5 secs
+Local Interface    : ge-0/0/1
+Parent Interface   : -
+Local Port ID      : 505
+Ageout Count       : 0
+
+Neighbour Information:
+Chassis type       : Mac address
+Chassis ID         : 2c:6b:f5:a1:c2:c0
+Port type          : Locally assigned
+Port ID            : 505
+Port description   : ge-0/0/3
+System name        : vmx2
+System Description : Juniper Networks, Inc. vmx internet router, kernel JUNOS 20.4R3.8, Build date: 2021-07-01
+System capabilities
+    Supported: Bridge Router
+    Enabled  : Bridge Router
+Management Info
+    Type       : IPv4(1)
+    Address    : 192.0.2.12
+    Port ID    : 1
+    Port Description: mgmt
+
+user@mx1> show lldp neighbors interface ge-0/0/2
+LLDP Neighbor Information:
+Local Information:
+Index: 2  Time to live: 120  Time mark: Mon Sep 28 10:12:01 2026  Age: 5 secs
+Local Interface    : ge-0/0/2
+Parent Interface   : -
+Local Port ID      : 506
+
+Neighbour Information:
+Chassis type       : Mac address
+Chassis ID         : 2c:6b:f5:a2:08:c0
+Port type          : Interface name
+Port ID            : ge-0/0/0
+System name        : vmx3
+System capabilities
+    Supported: Bridge Router
+    Enabled  : Router

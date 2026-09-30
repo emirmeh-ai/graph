@@ -52,6 +52,8 @@ const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '@_',
   allowBooleanAttributes: true,
+  // Numeric character references (&#10; &#xa;) carry line breaks in draw.io labels; the default leaves them as literal text.
+  htmlEntities: true,
   isArray: (name) =>
     ['diagram', 'mxCell', 'object', 'UserObject', 'XmlLabel', 'mxPoint', 'Array'].includes(name),
 });

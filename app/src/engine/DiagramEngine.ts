@@ -83,6 +83,37 @@ export interface EdgePath {
   d: string;
 }
 
+/** A vertex's box in absolute model coordinates (the parent chain's offsets summed). */
+export interface VertexGeometry {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Ancestor ids, outermost first, ending with the immediate parent; the first is the layer. */
+  parents: string[];
+  /** Style `rotation` in degrees, 0 when unset. */
+  rotation: number;
+  /** True when the cell or an ancestor (typically its layer) is hidden. */
+  hidden: boolean;
+}
+
+/** An edge's path in absolute model coordinates: start point, waypoints, end point. */
+export interface EdgeGeometry {
+  id: string;
+  source?: string;
+  target?: string;
+  parents: string[];
+  points: Point[];
+  hidden: boolean;
+}
+
+/** The whole diagram's geometry without touching the view (works headless), for exporters such as `.vsdx`. */
+export interface ModelGeometry {
+  vertices: VertexGeometry[];
+  edges: EdgeGeometry[];
+}
+
 export interface DiagramEngine {
   /** Replaces the whole diagram with a draw.io `<mxGraphModel>`. Clears undo history; does not emit `change`. */
   load(modelXml: string): void;
@@ -114,6 +145,12 @@ export interface DiagramEngine {
   overlayHost(): SVGGElement | null;
   /** Every vertex and edge, in document order. */
   getCells(): CellInfo[];
+  /**
+   * Absolute geometry of every vertex and edge in document order, computed from the model (not the view), so it is the
+   * same headless and at any zoom. Edge points run from the source end through the waypoints to the target end; an end
+   * leaves its shape at the rectangle boundary towards the next point, or at a fixed anchor (`exitX`/`entryX`) when the style has one.
+   */
+  modelGeometry(): ModelGeometry;
   /** Sets or removes custom attributes. All changes are one undo step and report one `change`. */
   updateAttributes(changes: AttributeChange[]): void;
   /** Sets a cell's label text (one undo step); attributes are kept. */
