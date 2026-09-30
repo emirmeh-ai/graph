@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { normalize } from '@graph/drawio/diff';
 import { extractFlowchart } from '../src/interop/mermaid/extract';
 import { flowchartToIr } from '../src/interop/mermaid/toIr';
 import { mermaidImporter } from '../src/interop/mermaid';
@@ -27,6 +28,15 @@ describe('mermaid fixtures are usable topologies', { timeout: 120_000 }, () => {
       expect(r.routable).toBeGreaterThan(20);
     }
     if (f === 'click-actions.mmd') expect(out.warnings.join()).toMatch(/click/);
+    if (f === 'multiline-labels.mmd') {
+      // <br>, <br/> and <br /> become real newlines, written as &#10;, and assertUsableTopology's semanticDiff proved they survive the engine.
+      expect(g.nodes.find((n) => n.id === 'A')?.label).toBe('Load balancer\n10.0.0.1');
+      expect(g.nodes.find((n) => n.id === 'B')?.label).toBe('Web tier\ntwo lines');
+      expect(g.edges[0].label).toBe('HTTPS\n443');
+      const cells = normalize(out.pages[0].modelXml);
+      expect(cells.get('A')?.label).toBe('Load balancer\n10.0.0.1');
+      expect(cells.get(g.edges[0].id)?.label).toBe('HTTPS\n443');
+    }
     if (f === 'chained.mmd') expect(g.edges).toHaveLength(4);
     if (f === 'ampersand-matrix.mmd') expect(g.edges).toHaveLength(4);
     if (f === 'nested-subgraphs-direction.mmd') expect(g.groups.find((x) => x.id === 'B1')?.group).toBe('TOP');

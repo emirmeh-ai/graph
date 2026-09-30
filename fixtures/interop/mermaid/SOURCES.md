@@ -14,3 +14,4 @@ Samples taken from its documentation were fetched 2026-09-30 from
 | `ampersand-matrix.mmd` | mermaid docs, multiple nodes example | MIT | `A & B--> C & D` (4 edges) |
 | `click-actions.mmd` | mermaid docs, interaction example | MIT | `click` lines: must be ignored with a warning, never evaluated |
 | `mesh-50plus.mmd` | written for this repo (no third-party text) | same licence as this repository | 50+ nodes, three levels of nesting, mixed shapes, thick/dotted/labelled/bidirectional edges, edges into subgraphs. Synthetic: no large real-world Mermaid file with a clear licence was found; real user files still needed |
+| `multiline-labels.mmd` | written for this repo (no third-party text) | same licence as this repository | `<br/>`, `<br>` and `<br />` in node and edge labels: must become real newlines and survive the engine round trip |

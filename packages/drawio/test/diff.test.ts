@@ -95,3 +95,28 @@ describe('semanticDiff: extra attributes and geometry details', () => {
     expect(semanticDiff(a, a.replace('<mxPoint x="1" y="2" as="sourcePoint"/>', '')).map((d) => d.kind)).toEqual(['geo-extra']);
   });
 });
+
+describe('semanticDiff: character references in labels', () => {
+  const cell = (label: string, wrapper = false) =>
+    model(
+      wrapper
+        ? `<object label="${label}" id="a"><mxCell style="html=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell></object>`
+        : `<mxCell id="a" value="${label}" style="html=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell>`,
+    );
+  const label = (xml: string) => normalize(xml).get('a')!.label;
+
+  it('decodes &#10; and &#xa; (how draw.io writes a line break in an html=0 label) to a newline', () => {
+    for (const wrapper of [false, true]) {
+      expect(label(cell('one&#10;two', wrapper))).toBe('one\ntwo');
+      expect(label(cell('one&#xa;two', wrapper))).toBe('one\ntwo');
+      expect(label(cell('one&#xA;two', wrapper))).toBe('one\ntwo');
+    }
+    expect(semanticDiff(cell('one&#10;two'), cell('one&#xa;two'))).toEqual([]);
+  });
+
+  it('still tells a real newline from the literal text "&#10;"', () => {
+    const diffs = semanticDiff(cell('one&#10;two'), cell('one&amp;#10;two'));
+    expect(diffs.map((d) => d.kind)).toEqual(['label']);
+    expect(label(cell('a&amp;b &lt;c&gt; &quot;d&quot;'))).toBe('a&b <c> "d"');
+  });
+});

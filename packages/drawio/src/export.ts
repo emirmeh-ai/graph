@@ -5,7 +5,11 @@
 import type { Cell, GraphDataModel } from '@maxgraph/core';
 
 const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  // A raw line break or tab in an attribute is normalised to a space by every XML parser; draw.io writes references.
+  .replace(/\r/g, '&#xd;')
+  .replace(/\n/g, '&#xa;')
+  .replace(/\t/g, '&#x9;');
 
 const num = (n: number | undefined) => (n === undefined ? undefined : String(Math.round(n * 1000) / 1000));
 
