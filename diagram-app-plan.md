@@ -72,7 +72,7 @@ Status: **verified** = licence read from the project's own page this session; **
 | Mermaid / Terraform import | GravelGraph | P4 | mermaid parser, own JSON parser |
 | CDP/LLDP paste-to-topology | Drawbridge | P4 | Own parser + elkjs |
 | `.vsdx` import/export | Drawbridge | P4 | To be surveyed |
-| `.gravel` import | GravelGraph | P4, only if feasible | Own |
+| `.gravel` import | GravelGraph | Dropped (see `docs/decisions/p4-status.md`) | n/a |
 | PWA install, desktop, Docker | Both | P5 | Workbox, Tauri, Docker |
 | MCP server + animation control | Drawbridge + new | P5 | MCP SDK |
 | Encrypted CRDT collaboration, drift detection, cost overlay | Neither | Deferred | n/a |
@@ -166,20 +166,20 @@ Status: **verified** = licence read from the project's own page this session; **
 - Terraform import from `terraform show -json`.
 - CDP/LLDP paste-to-topology.
 - `.vsdx` import and export using the library chosen in P0. Export is expected to be the largest item.
-- `.gravel` import only if P0 gave a go.
+- `.gravel` import: dropped (see `docs/decisions/p4-status.md`).
 
 **Exit criteria:**
 - Each importer is tested against 3+ real samples and yields an editable, routed, usable topology.
 - Icon licence compliance is written down for each pack.
 - `.vsdx` opens correctly in Visio or a compatible viewer for 3+ samples.
-- `.gravel` import is either shipped with 3+ samples or formally dropped with the reason recorded.
+- `.gravel` import is formally dropped, with the reason recorded in `docs/decisions/p4-status.md`.
 
-## Phase 5: PWA, Packaging, MCP (1 dev 3-5 wks / 2-3 devs 2-3 wks)
+## Phase 5: PWA, Packaging (1 dev 3-5 wks / 2-3 devs 2-3 wks)
 
 - PWA install with an update prompt.
 - Tauri desktop build for Windows, macOS and Linux with no telemetry.
 - Docker image: a static file server.
-- MCP server: read and write access to the live diagram, plus animation tools (list, create and edit flows, play, pause, seek, set speed, switch scenes, export a clip). Drawbridge already ships MCP, so the parity part is table stakes and the animation control is our differentiator.
+
 
 **Exit criteria:**
 - PWA installs and works fully offline on Chrome and Edge.
@@ -205,7 +205,7 @@ None of these has been answered by the user. Until one is, we work from the defa
 | 3 | Strict draw.io fidelity | Semantic preservation, not byte-identical | P0 spike criteria |
 | 4 | Contact the Drawbridge author (waiver, partnership or a friendly heads-up) | Optional. The plan does not depend on it. | Nothing |
 | 5 | Collaboration needed | No, stays Deferred | Deferred only |
-| 6 | `.gravel` import required | No, only if feasible | P4 |
+| 6 | `.gravel` import required | Answered: dropped (no public schema or legitimate samples), see `docs/decisions/p4-status.md` | Nothing |
 | 7 | Monetisation | None. Free and open source. | P0 (licence) |
 | 8 | Primary audience | Network and cloud architects who need both routed topology and animated flows | P1 dogfood, P4 icon order |
 | 9 | Product name | Not "Drawbridge", "GravelGraph" or "draw.io" | Before any public release |
