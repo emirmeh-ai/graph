@@ -42,11 +42,11 @@ afterEach(() => {
 });
 
 describe('registry', () => {
-  it('has the four importers, and every other stub throws not implemented', async () => {
+  it('has the four importers, each loading to something with an import function', async () => {
     expect(IMPORTERS.map((i) => i.id)).toEqual(['mermaid', 'terraform', 'neighbors', 'vsdx']);
-    for (const entry of IMPORTERS.filter((i) => i.id !== 'mermaid')) {
+    for (const entry of IMPORTERS) {
       const importer = await entry.load();
-      await expect(importer.import({ name: 'x', text: '' })).rejects.toThrow('not implemented');
+      expect(typeof importer.import).toBe('function');
     }
   });
 
@@ -67,10 +67,11 @@ describe('EditorController import', () => {
     const { state } = setup();
     engine.addShape('rectangle', { x: 0, y: 0 });
     const before = engine.serialize();
+    use('terraform', { import: async () => { throw new Error('boom: cannot read this'); } });
     await controller.importText('terraform', '{}');
     expect(engine.serialize()).toBe(before);
     expect(state().notice).toMatchObject({ kind: 'error' });
-    expect(state().notice!.text).toContain('not implemented');
+    expect(state().notice!.text).toContain('boom: cannot read this');
     expect(state().fileName).toBe(UNTITLED);
   });
 
