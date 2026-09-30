@@ -115,7 +115,7 @@ export function tfToIr(parsed: TfParsed, icons: ReadonlyMap<string, string>, opt
     const grp = parentId !== undefined ? { group: parentId } : {};
     if (!u.res) {
       const attrs = { tf_address: cleanText(u.moduleName!), tf_type: 'module', tf_resources: String(u.count) };
-      g.nodes.push({ id: idOf(i), label: `${cleanText(u.moduleName!)}\n${u.count} resource${u.count === 1 ? '' : 's'}`, shape: 'rounded', attrs, ...grp });
+      g.nodes.push({ id: idOf(i), label: `${cleanText(u.moduleName!)} (${u.count} resource${u.count === 1 ? '' : 's'})`, shape: 'rounded', attrs, ...grp });
       return;
     }
     const r = u.res;
@@ -123,12 +123,12 @@ export function tfToIr(parsed: TfParsed, icons: ReadonlyMap<string, string>, opt
     const attrs = allowedAttrs(r, info.service);
     if (levels[i] !== undefined) {
       const cidr = attrs.tf_cidr;
-      g.groups.push({ id: idOf(i), label: `${displayName(r)}${cidr ? `\n${cidr}` : ''}\n${cleanText(r.type)}`, attrs, ...grp });
+      g.groups.push({ id: idOf(i), label: `${displayName(r)}${cidr ? ` ${cidr}` : ''} (${cleanText(r.type)})`, attrs, ...grp });
       return;
     }
     const icon = info.icon ? icons.get(info.icon) : undefined;
     if (!info.icon) unknown++;
-    const node: IrNode = { id: idOf(i), label: `${displayName(r)}\n${cleanText(r.type)}`, attrs, ...grp };
+    const node: IrNode = { id: idOf(i), label: `${displayName(r)} (${cleanText(r.type)})`, attrs, ...grp };
     if (icon) {
       node.shape = 'rounded';
       node.style = { ...ICON_STYLE, image: iconDataUri(icon) };

@@ -127,7 +127,7 @@ export function providerOf(type: string): string {
 export function typeInfo(type: string): TypeInfo {
   for (const [p, icon, service] of SORTED) if (type.startsWith(p)) return { ...(icon ? { icon } : {}), service };
   const prov = providerOf(type);
-  const pre = PROVIDERS.find(([p]) => type.startsWith(p))?.[0] ?? '';
+  const pre = PROVIDERS.find(([p]) => type.startsWith(p))?.[0] ?? (type.includes('_') ? type.slice(0, type.indexOf('_') + 1) : '');
   const service = type.slice(pre.length).split('_')[0] || 'other';
   return { service: `${prov}:${service}` };
 }

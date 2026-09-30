@@ -9,12 +9,12 @@ export const TEXT_CAP = 200;
 const LABEL_CAP = 80;
 
 // eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f-\u009f  ‪-‮⁦-⁩﻿]/g;
+const CONTROL = new RegExp(`[\x00-\x1f\x7f-\x9f${String.fromCharCode(0x2028, 0x2029, 0xfeff)}${String.fromCharCode(0x202a)}-${String.fromCharCode(0x202e)}${String.fromCharCode(0x2066)}-${String.fromCharCode(0x2069)}]`, 'g');
 
 /** Single-line plain text: control and bidi-override characters become spaces, then trimmed and capped. */
 export function cleanText(s: string, cap = TEXT_CAP): string {
   const t = s.slice(0, cap * 4).replace(CONTROL, ' ').replace(/ {2,}/g, ' ').trim();
-  return t.length > cap ? `${t.slice(0, cap - 1)}…` : t;
+  return t.length > cap ? `${t.slice(0, cap - 1)}${String.fromCharCode(0x2026)}` : t;
 }
 
 const CIDR = /^[0-9a-fA-F:.]{2,45}\/\d{1,3}$/;
