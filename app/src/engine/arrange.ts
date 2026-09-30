@@ -2,6 +2,7 @@
  * Layered auto-layout behind an interface, so the engine does not care that ELK does the work and tests can run headless.
  * elkjs (EPL-2.0, unmodified) is loaded on first use from its bundled, worker-free build and stays out of the main bundle.
  */
+import { lazyOnce } from '../lazyOnce';
 
 export type ArrangeDirection = 'DOWN' | 'UP' | 'RIGHT' | 'LEFT';
 
@@ -53,12 +54,8 @@ interface ElkLike {
   layout(graph: ElkNode): Promise<ElkNode>;
 }
 
-let elk: Promise<ElkLike> | undefined;
-
-function loadElk(): Promise<ElkLike> {
-  elk ??= import('elkjs/lib/elk.bundled.js').then((m) => new (m.default as unknown as new () => ElkLike)());
-  return elk;
-}
+/** Lazy ELK chunk; a failed load is retried on the next call rather than cached. */
+const loadElk = lazyOnce<ElkLike>(() => import('elkjs/lib/elk.bundled.js').then((m) => new (m.default as unknown as new () => ElkLike)()));
 
 /** The ELK "layered" algorithm. Deterministic for the same input. */
 export const elkLayout: LayoutEngine = {

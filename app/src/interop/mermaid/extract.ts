@@ -3,6 +3,7 @@
  * (`mermaidAPI.getDiagramFromText(text).db`, an internal API: the version is pinned and `interop-mermaid-contract` guards it).
  * No rendering happens. Needs a DOM (mermaid pulls in DOMPurify); the app and the vitest setup provide one.
  */
+import { lazyOnce } from '../../lazyOnce';
 
 /** Input larger than this is refused before it reaches the parser. */
 export const MAX_INPUT_CHARS = 200_000;
@@ -45,15 +46,13 @@ interface FlowDb {
 }
 
 type Mermaid = typeof import('mermaid').default;
-let mermaidPromise: Promise<Mermaid> | undefined;
-/** Lazy: the mermaid chunk loads on the first import only. */
-function loadMermaid(): Promise<Mermaid> {
-  mermaidPromise ??= import('mermaid').then((m) => {
+/** Lazy: the mermaid chunk loads on the first import only; a failed load is retried next time. */
+const loadMermaid = lazyOnce<Mermaid>(() =>
+  import('mermaid').then((m) => {
     m.default.initialize({ startOnLoad: false, securityLevel: 'strict', maxTextSize: MAX_INPUT_CHARS, maxEdges: MAX_ELEMENTS });
     return m.default;
-  });
-  return mermaidPromise;
-}
+  }),
+);
 
 const firstLine = (s: string) =>
   s
