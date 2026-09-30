@@ -210,7 +210,7 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           aria-label="Export"
           value=""
           onChange={(e) => {
-            const kind = e.target.value as 'svg' | 'png' | 'pdf';
+            const kind = e.target.value as 'svg' | 'png' | 'pdf' | 'vsdx';
             if (kind) void controller.exportDiagram(kind);
           }}
           className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm dark:border-slate-600"
@@ -219,6 +219,7 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           <option value="pdf">PDF (diagram + schedule)</option>
           <option value="png">PNG</option>
           <option value="svg">SVG</option>
+          <option value="vsdx">VSDX (Visio)</option>
         </select>
         <Button onClick={() => controller.toggleSchedule()} active={s.scheduleOpen} title="Cable schedule">
           Schedule

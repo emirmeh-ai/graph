@@ -156,12 +156,12 @@ describe('EditorController import', () => {
     expect(state().dirty).toBe(false);
   });
 
-  it('exportDiagram("vsdx") goes through the lazy stub and reports that it is not implemented', async () => {
+  it('exportDiagram("vsdx") downloads a Visio package (a zip) and stays quiet without approximations', async () => {
     const { files, state } = setup();
     engine.addShape('rectangle', { x: 0, y: 0 });
     await controller.exportDiagram('vsdx');
-    expect(state().notice).toMatchObject({ kind: 'error' });
-    expect(state().notice!.text).toContain('vsdx export: not implemented');
-    expect(files.downloads).toHaveLength(0);
+    expect(files.downloads).toHaveLength(1);
+    expect(files.downloads[0].name).toMatch(/\.vsdx$/);
+    expect(state().notice).toBeNull();
   });
 });

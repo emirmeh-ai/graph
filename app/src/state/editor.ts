@@ -243,8 +243,9 @@ export class EditorController {
       }
       if (kind === 'vsdx') {
         const { exportVsdx } = await import('../interop/vsdxExport');
-        const bytes = await exportVsdx({ name: base, drawio: saveDocument(this.engine, this.doc), geometry: this.engine.modelGeometry() });
+        const { bytes, warnings } = await exportVsdx({ name: base, drawio: saveDocument(this.engine, this.doc), geometry: this.engine.modelGeometry() });
         this.files.download(new Blob([bytes as BlobPart], { type: 'application/vnd.ms-visio.drawing' }), `${base}.vsdx`, 'application/vnd.ms-visio.drawing');
+        if (warnings.length) this.set({ notice: { kind: 'info', text: `Exported ${base}.vsdx with approximations: ${warnings.join('; ')}.` } });
       } else if (kind === 'svg') this.files.download(diagram!.svg, `${base}.svg`, 'image/svg+xml');
       else if (kind === 'png') {
         const { svgToPng } = await import('../export/png');
