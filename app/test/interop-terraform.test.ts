@@ -404,3 +404,38 @@ describe('registry wiring and quality', () => {
     await assertUsableTopology(out.pages[0].modelXml, { expected: { vertices: ir.nodes.length + ir.groups.length, edges: ir.edges.length } });
   }, 120_000);
 });
+
+describe('hostile plans (M4) and sensitive tags (L4)', () => {
+  it('17,500 instances of one resource with 2,000 references to it finish in seconds and are capped', () => {
+    const web = Array.from({ length: 17_500 }, (_, i) => res(`aws_instance.web[${i}]`, { id: `i-${String(i).padStart(8, '0')}` }));
+    const lb = Array.from({ length: 2_000 }, (_, i) => res(`aws_lb.front[${i}]`, { id: `lb-${String(i).padStart(8, '0')}` }));
+    const refs = Array.from({ length: 2_000 }, (_, i) => `aws_instance.web[${i}]`);
+    const plan = JSON.stringify({
+      format_version: '1.1',
+      terraform_version: '1.5.0',
+      planned_values: { root_module: { resources: [...web, ...lb] } },
+      configuration: {
+        root_module: {
+          resources: [
+            { address: 'aws_lb.front', mode: 'managed', type: 'aws_lb', name: 'front', expressions: { instances: { references: refs } } },
+            { address: 'aws_instance.web', mode: 'managed', type: 'aws_instance', name: 'web', expressions: { peers: { references: refs } } },
+          ],
+        },
+      },
+    });
+    const t = performance.now();
+    const parsed = parseTerraform(plan);
+    const { edges, warnings } = buildEdges(parsed);
+    const ms = performance.now() - t;
+    expect(ms).toBeLessThan(8000);
+    expect(edges.length).toBeLessThanOrEqual(100_000);
+    expect(warnings.length).toBeLessThan(200);
+  }, 60_000);
+
+  it('does not use a Name tag the state marks sensitive as the label', () => {
+    const r = res('aws_instance.web', { id: 'i-1', tags: { Name: 'SECRET-TOKEN-123', env: 'prod' } }, { sensitive_values: { tags: { Name: true } } });
+    const graph = tfToIr(parseTerraform(state({ resources: [r] })), icons);
+    expect(JSON.stringify(graph)).not.toContain('SECRET-TOKEN-123');
+    expect(graph.nodes.length).toBe(1);
+  });
+});

@@ -44,7 +44,7 @@ export function displayName(r: TfResource): string {
   if (name && cleanText(name)) return cleanText(name, LABEL_CAP);
   const tags = own(r.values, 'tags');
   const tag = own(tags, 'Name');
-  if (own(r.sensitive, 'tags') !== true && typeof tag === 'string' && cleanText(tag)) return cleanText(tag, LABEL_CAP);
+  if (own(r.sensitive, 'tags') !== true && own(own(r.sensitive, 'tags'), 'Name') !== true && typeof tag === 'string' && cleanText(tag)) return cleanText(tag, LABEL_CAP);
   return cleanText(`${r.name}${r.index !== undefined ? `[${r.index}]` : ''}`, LABEL_CAP);
 }
 

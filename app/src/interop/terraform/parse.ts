@@ -131,7 +131,10 @@ function collectRefs(node: unknown, out: string[], depth = 0): void {
   if (Array.isArray(node)) {
     for (const x of node) collectRefs(x, out, depth + 1);
   } else if (isObj(node)) {
-    out.push(...strList(own(node, 'references')));
+    for (const r of strList(own(node, 'references'))) {
+      if (out.length > 2000) break;
+      out.push(r);
+    }
     for (const k of Object.keys(node)) if (k !== 'references') collectRefs(node[k], out, depth + 1);
   }
 }
