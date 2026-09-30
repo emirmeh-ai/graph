@@ -148,20 +148,14 @@ export function protectStyleEquals(xml: string): string {
   }
   return new XMLSerializer().serializeToString(doc);
 }
-/** Returns whether anything was restored (the view then needs a refresh: the import already rendered the masked style). */
-function restoreStyleEquals(cells: Record<string, Cell> | null | undefined): boolean {
-  let restored = false;
+function restoreStyleEquals(cells: Record<string, Cell> | null | undefined): void {
   for (const cell of Object.values(cells ?? {})) {
     const style = cell.getStyle() as Record<string, unknown> | null;
     if (!style) continue;
     for (const [k, v] of Object.entries(style)) {
-      if (typeof v === 'string' && v.includes(EQ_MASK)) {
-        style[k] = v.split(EQ_MASK).join('=');
-        restored = true;
-      }
+      if (typeof v === 'string' && v.includes(EQ_MASK)) style[k] = v.split(EQ_MASK).join('=');
     }
   }
-  return restored;
 }
 
 export class MaxGraphEngine implements DiagramEngine {
@@ -459,8 +453,15 @@ export class MaxGraphEngine implements DiagramEngine {
     this.loading = true;
     try {
       this.graph.clearSelection();
-      new ModelXmlSerializer(this.graph.getDataModel()).import(protectStyleEquals(modelXml));
-      if (restoreStyleEquals(this.graph.getDataModel().cells)) this.graph.refresh();
+      const model = this.graph.getDataModel();
+      // One update, so the view first renders after the '=' are back (a masked data: URL fails to load in the browser).
+      model.beginUpdate();
+      try {
+        new ModelXmlSerializer(model).import(protectStyleEquals(modelXml));
+        restoreStyleEquals(model.cells);
+      } finally {
+        model.endUpdate();
+      }
     } finally {
       this.loading = false;
     }
