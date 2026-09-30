@@ -20,7 +20,7 @@ Date: 2026-09-30. Branch `feature/p2-animation` (not merged).
 
   | flows | particles drawn | frame median | p95 | max | frames over 20 ms |
   |---|---|---|---|---|---|
-  | 12 | | 16.7 ms | 16.8 | 16.9 | 0 |
+  | 12 | 93 | 16.7 ms | 16.8 | 16.9 | 0 |
   | 30 | 268 | 16.7 ms | 16.8 | 17.0 | 0 |
   | 100 | 900 | 16.7 ms | 16.8 | 16.8 | 0 |
 
