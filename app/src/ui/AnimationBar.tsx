@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { TimelineClock } from '../anim/clock';
-import { DEFAULT_FLOW, MAX_FLOWS_PER_EDGE, nextFlowId, readFlows, removeFlowChange, setFlowChange, type Flow, type FlowDirection, type FlowStyle } from '../anim/flows';
+import { DEFAULT_FLOW, LEGACY_FLOW_ID, MAX_FLOWS_PER_EDGE, legacyClear, migrateLegacyChange, nextFlowId, readFlows, removeFlowChange, setFlowChange, type Flow, type FlowDirection, type FlowStyle } from '../anim/flows';
 import type { AnimationOverlay } from '../anim/overlay';
 import { FLOW_PALETTE } from '../anim/palette';
 import type { DiagramEngine } from '../engine/DiagramEngine';
@@ -38,17 +38,14 @@ function Transport({ anim }: { anim: AnimationSession }) {
     };
   }, [overlay]);
 
-  const toggle = () => {
-    if (clock.playing) clock.pause();
-    else clock.play();
-    setPlaying(clock.playing);
-    overlay.requestFrame();
-  };
+  // The clock can also be driven from outside the bar, so the label follows the clock itself.
+  useEffect(() => clock.subscribe(() => setPlaying(clock.playing)), [clock]);
+
+  const toggle = () => (clock.playing ? clock.pause() : clock.play());
   const seek = (t: number) => {
     clock.seek(t);
     shown.current = t;
     setTime(t);
-    overlay.requestFrame();
   };
 
   return (
@@ -99,8 +96,13 @@ function NumberField({ label, value, min, onCommit }: { label: string; value: nu
   );
 }
 
-function FlowRow({ edgeId, flow, engine }: { edgeId: string; flow: Flow; engine: DiagramEngine }) {
-  const write = (patch: Partial<Flow>) => engine.updateAttributes([setFlowChange(edgeId, { ...flow, ...patch })]);
+function FlowRow({ edgeId, attrs, flow, engine }: { edgeId: string; attrs: Record<string, string>; flow: Flow; engine: DiagramEngine }) {
+  const write = (patch: Partial<Flow>) =>
+    engine.updateAttributes([
+      flow.id === LEGACY_FLOW_ID ? migrateLegacyChange(edgeId, attrs, { ...flow, ...patch }) : setFlowChange(edgeId, { ...flow, ...patch }),
+    ]);
+  const remove = () =>
+    engine.updateAttributes([flow.id === LEGACY_FLOW_ID ? { id: edgeId, attrs: legacyClear(attrs) } : removeFlowChange(edgeId, flow.id)]);
   const inPalette = FLOW_PALETTE.some((p) => p.hex === flow.color);
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="flow-row">
@@ -123,7 +125,7 @@ function FlowRow({ edgeId, flow, engine }: { edgeId: string; flow: Flow; engine:
         <option value="dash">Dashes</option>
       </select>
       <NumberField label="Start (s)" value={flow.offset} min={0} onCommit={(offset) => write({ offset })} />
-      <button type="button" className={button} onClick={() => engine.updateAttributes([removeFlowChange(edgeId, flow.id)])}>
+      <button type="button" className={button} onClick={remove}>
         Remove
       </button>
     </div>
@@ -144,7 +146,7 @@ function FlowEditor({ engine, controller }: { engine: DiagramEngine; controller:
   return (
     <div className="flex flex-col gap-1">
       {flows.map((f) => (
-        <FlowRow key={`${edge.id}:${f.id}`} edgeId={edge.id} flow={f} engine={engine} />
+        <FlowRow key={`${edge.id}:${f.id}:${JSON.stringify(f)}`} edgeId={edge.id} attrs={edge.attrs} flow={f} engine={engine} />
       ))}
       <div>
         <button

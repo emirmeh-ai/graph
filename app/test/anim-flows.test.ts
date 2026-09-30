@@ -131,3 +131,24 @@ describe('dashOffset', () => {
     expect(dashOffset({ speed: 10, offset: 2 }, 3, true)).toBe(10);
   });
 });
+
+import { LEGACY_BASE_SPEED, legacyClear, migrateLegacyChange } from '../src/anim/flows';
+
+describe('legacy single-flow attributes', () => {
+  const legacy = { anim_speed: '2', anim_color: '#00AA55', anim_direction: 'both', anim_flow: 'req' };
+  it('reads them as one flow with the multiplier applied', () => {
+    expect(readFlows(legacy)).toEqual([{ id: 'legacy', color: '#00aa55', speed: 2 * LEGACY_BASE_SPEED, direction: 'both', style: 'particle', offset: 0 }]);
+  });
+  it('accepts anim_dir and ignores an edge with no legacy attributes', () => {
+    expect(readFlows({ anim_dir: 'reverse' })[0].direction).toBe('reverse');
+    expect(readFlows({ anim_flow: 'req', cable_id: 'C1' })).toEqual([]);
+  });
+  it('migrates on edit: new flow written, old attributes removed', () => {
+    const flow = readFlows(legacy)[0];
+    const change = migrateLegacyChange('e1', { ...legacy, anim_flow_1: '' }, { ...flow, speed: 50 });
+    expect(change.attrs).toMatchObject({ anim_speed: null, anim_color: null, anim_direction: null });
+    expect(Object.keys(change.attrs)).toContain('anim_flow_2');
+    expect(change.attrs.anim_flow_2).toContain('speed=50');
+    expect(legacyClear({ anim_speed: '1' })).toEqual({ anim_speed: null });
+  });
+});

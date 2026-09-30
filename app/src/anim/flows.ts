@@ -68,7 +68,39 @@ export function parseFlow(id: string, value: string): Flow | null {
   return flow;
 }
 
-/** The flows on an edge, in attribute-name order, at most MAX_FLOWS_PER_EDGE. */
+/**
+ * Files from the early fixtures describe one flow with separate attributes: `anim_speed` (a multiplier of
+ * LEGACY_BASE_SPEED), `anim_color`, `anim_direction` or `anim_dir`. They are read as a flow with id `legacy` and
+ * are never rewritten until that flow is edited (see migrateLegacyChange).
+ */
+export const LEGACY_FLOW_ID = 'legacy';
+export const LEGACY_BASE_SPEED = 80;
+const LEGACY_ATTRS = ['anim_speed', 'anim_color', 'anim_direction', 'anim_dir'] as const;
+
+export function legacyFlow(attrs: Record<string, string>): Flow | null {
+  if (!LEGACY_ATTRS.some((a) => a in attrs)) return null;
+  const flow: Flow = { id: LEGACY_FLOW_ID, ...DEFAULT_FLOW };
+  const color = attrs.anim_color;
+  if (color && COLOR_RE.test(color)) flow.color = color.toLowerCase();
+  const mult = Number(attrs.anim_speed);
+  if (attrs.anim_speed && Number.isFinite(mult) && mult > 0) flow.speed = mult * LEGACY_BASE_SPEED;
+  const dir = attrs.anim_direction ?? attrs.anim_dir;
+  if (dir && (DIRECTIONS as readonly string[]).includes(dir)) flow.direction = dir as FlowDirection;
+  return flow;
+}
+
+/** Attribute changes that remove the legacy flow's attributes from an edge. */
+export function legacyClear(attrs: Record<string, string>): Record<string, null> {
+  return Object.fromEntries(LEGACY_ATTRS.filter((a) => a in attrs).map((a) => [a, null]));
+}
+
+/** Moves a legacy flow to the current form on its edge: writes it as flow `id` and removes the old attributes. */
+export function migrateLegacyChange(edgeId: string, attrs: Record<string, string>, flow: Flow): AttributeChange {
+  const id = nextFlowId(attrs);
+  return { id: edgeId, attrs: { ...legacyClear(attrs), [flowAttrName(id)]: serializeFlow({ ...flow, id }) } };
+}
+
+/** The flows on an edge, in attribute-name order, at most MAX_FLOWS_PER_EDGE; a legacy flow comes last. */
 export function readFlows(attrs: Record<string, string>): Flow[] {
   const flows: Flow[] = [];
   for (const name of Object.keys(attrs).sort()) {
@@ -77,6 +109,8 @@ export function readFlows(attrs: Record<string, string>): Flow[] {
     if (flow) flows.push(flow);
     if (flows.length === MAX_FLOWS_PER_EDGE) break;
   }
+  const legacy = legacyFlow(attrs);
+  if (legacy && flows.length < MAX_FLOWS_PER_EDGE) flows.push(legacy);
   return flows;
 }
 

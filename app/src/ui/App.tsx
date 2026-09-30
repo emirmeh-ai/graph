@@ -35,6 +35,8 @@ export function App() {
     const engine = new MaxGraphEngine({ container: canvasRef.current! });
     const controller = new EditorController(engine, browserFiles, indexedDbAutosave(), createEditorStore(theme));
     const clock = new TimelineClock();
+    // Non-production builds only: lets browser checks and the perf bench drive the editor.
+    if (import.meta.env.MODE !== 'production') (window as unknown as { __graph?: unknown }).__graph = { engine, clock };
     const overlay = new AnimationOverlay(engine, clock);
     let disposed = false;
     controller.restore().then(() => !disposed && setSession({ engine, controller, anim: { clock, overlay } }));

@@ -7,6 +7,13 @@ export class TimelineClock {
   private t = 0;
   private running = false;
   private last: number | null = null;
+  private readonly listeners = new Set<() => void>();
+
+  /** Called after play, pause and seek, so a renderer can start or refresh its frame loop. Returns the unsubscribe. */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
 
   /** Current time in seconds. */
   get time(): number {
@@ -20,17 +27,20 @@ export class TimelineClock {
   play(): void {
     this.running = true;
     this.last = null;
+    this.notify();
   }
 
   pause(): void {
     this.running = false;
     this.last = null;
+    this.notify();
   }
 
   /** Sets the time (clamped to >= 0), also while playing. */
   seek(seconds: number): void {
     this.t = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
     this.last = null;
+    this.notify();
   }
 
   /** Feed the current wall time in ms (e.g. the rAF timestamp). Returns the time in seconds. */
@@ -40,5 +50,9 @@ export class TimelineClock {
       this.last = nowMs;
     }
     return this.t;
+  }
+
+  private notify(): void {
+    for (const l of this.listeners) l();
   }
 }

@@ -35,6 +35,7 @@ export class AnimationOverlay {
   private geometryDirty = true;
   private frame = 0;
   private readonly unsubscribe: () => void;
+  private readonly unsubscribeClock: () => void;
   private readonly probe: SVGPathElement;
   private readonly point = { x: 0, y: 0 };
   /** Called after every frame drawn, with the clock time; the UI uses it to move the scrub bar. */
@@ -61,6 +62,7 @@ export class AnimationOverlay {
         this.requestFrame();
       }
     });
+    this.unsubscribeClock = clock.subscribe(() => this.requestFrame());
     this.requestFrame();
   }
 
@@ -93,6 +95,7 @@ export class AnimationOverlay {
 
   dispose(): void {
     this.unsubscribe();
+    this.unsubscribeClock();
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.root.remove();
