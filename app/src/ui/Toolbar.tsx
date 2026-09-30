@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import type { AlignMode, ArrangeDirection, ConnectorType, DiagramEngine, EdgePreset, ShapeKind } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { confirmDiscard } from './confirm';
+import { ImportTextDialog, type TextImportKind } from './ImportTextDialog';
 import { CONNECTOR_TYPES, toolbarConnectorType } from './properties';
 
 const SHAPES: { kind: ShapeKind; label: string }[] = [
@@ -45,6 +46,7 @@ const Sep = () => <span className="mx-1 h-5 w-px bg-slate-300 dark:bg-slate-600"
 
 export function Toolbar({ engine, controller }: { engine: DiagramEngine; controller: EditorController }) {
   const s = useStore(controller.store);
+  const [importText, setImportText] = useState<TextImportKind | null>(null);
   // Recomputed on every render; `revision` in the store state re-renders us after each edit.
   const cells = engine.getCells();
   const connectorType = toolbarConnectorType(cells, s.selectedIds, s.connectorType);
@@ -63,6 +65,23 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
         <Button onClick={() => void controller.saveAs()} title="Save as (Ctrl+Shift+S)">
           Save as
         </Button>
+        <select
+          aria-label="Import"
+          title="Import into a new untitled document"
+          value=""
+          onChange={(e) => {
+            const v = e.target.value;
+            if (!v || !confirmDiscard(controller)) return;
+            if (v === 'file') void controller.importFile();
+            else setImportText(v as TextImportKind);
+          }}
+          className="rounded border border-slate-300 bg-transparent px-1 py-1 text-sm dark:border-slate-600"
+        >
+          <option value="">Import…</option>
+          <option value="file">File (Mermaid, Terraform JSON, CDP/LLDP text, .vsdx)</option>
+          <option value="mermaid">Mermaid text</option>
+          <option value="neighbors">CDP/LLDP text</option>
+        </select>
         <Sep />
         <Button onClick={() => engine.undo()} disabled={!s.canUndo} title="Undo (Ctrl+Z)">
           Undo
@@ -214,6 +233,16 @@ export function Toolbar({ engine, controller }: { engine: DiagramEngine; control
           </Button>
         </span>
       </div>
+      {importText && (
+        <ImportTextDialog
+          kind={importText}
+          onClose={() => setImportText(null)}
+          onImport={(kind, text, options) => {
+            setImportText(null);
+            void controller.importText(kind, text, options);
+          }}
+        />
+      )}
       {s.notice && (
         <div
           role={s.notice.kind === 'error' ? 'alert' : 'status'}
