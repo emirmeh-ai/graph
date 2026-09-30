@@ -4,6 +4,7 @@
  * Direction is dependent to dependency. Deduplicated, no self edges, data sources never appear (the parser drops them).
  * Attribute values are only compared here, never copied.
  */
+import { containerLevel } from './typeMap';
 import { own, parseAddress, scopeKey, splitDots, type TfParsed, type TfResource } from './parse';
 
 export interface TfEdge {
@@ -39,7 +40,12 @@ function resolveRef(parsed: TfParsed, scope: string[], ref: string, depth: numbe
     if (!seg[1] || !seg[2]) return;
     const child = [...scope, seg[1]];
     for (const r of cfg.outputs.get(`${scopeKey(child)}:${seg[2]}`) ?? []) resolveRef(parsed, child, r, depth + 1, out);
-  } else if (['data', 'local', 'each', 'count', 'path', 'terraform', 'self'].includes(head)) {
+  } else if (head === 'data') {
+    // A data source is not drawn, but it is often the indirection to the real resource (`data.azurerm_resource_group.x`
+    // whose name comes from a variable). Follow its own references.
+    if (!seg[1] || !seg[2]) return;
+    for (const r of cfg.resources.get(`${scopeKey(scope)}|data.${seg[1]}.${seg[2]}`)?.refs ?? []) resolveRef(parsed, scope, r, depth + 1, out);
+  } else if (['local', 'each', 'count', 'path', 'terraform', 'self'].includes(head)) {
     return;
   } else if (seg.length >= 2 && head && seg[1]) {
     out.push({ scope, key: `${head}.${seg[1]}` });
@@ -120,6 +126,7 @@ export function buildEdges(parsed: TfParsed): { edges: TfEdge[]; warnings: strin
   if (moduleDeps) warnings.push(`${moduleDeps} module-level depends_on entr${moduleDeps === 1 ? 'y' : 'ies'} ignored.`);
 
   if (parsed.source === 'state') matchIds(rs, add);
+  matchNames(rs, add);
   return { edges, warnings };
 }
 
@@ -154,5 +161,32 @@ function matchIds(rs: TfResource[], add: (from: number, to: number) => void): vo
       }
     };
     walk(r.values, r.sensitive, 0);
+  });
+}
+
+/** Keys that name a container by its `name` (Azure and GCP refer to networks that way), and the container types they may name. */
+const NAME_KEYS: Record<string, string[]> = {
+  resource_group_name: ['azurerm_resource_group'],
+  virtual_network_name: ['azurerm_virtual_network'],
+  network: ['google_compute_network'],
+  network_name: ['google_compute_network'],
+  subnetwork: ['google_compute_subnetwork'],
+};
+
+function matchNames(rs: TfResource[], add: (from: number, to: number) => void): void {
+  const byName = new Map<string, number[]>();
+  rs.forEach((r, i) => {
+    if (containerLevel(r.type) === undefined) return;
+    const n = own(r.values, 'name');
+    if (typeof n === 'string' && n && own(r.sensitive, 'name') !== true) byName.set(n, [...(byName.get(n) ?? []), i]);
+  });
+  if (!byName.size) return;
+  rs.forEach((r, i) => {
+    for (const key of Object.keys(NAME_KEYS)) {
+      const v = own(r.values, key);
+      if (typeof v !== 'string' || own(r.sensitive, key) === true) continue;
+      const cands = (byName.get(v.slice(v.lastIndexOf('/') + 1)) ?? []).filter((c) => NAME_KEYS[key].includes(rs[c].type));
+      if (cands.length === 1) add(i, cands[0]);
+    }
   });
 }

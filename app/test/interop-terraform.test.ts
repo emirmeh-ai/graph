@@ -161,6 +161,49 @@ describe('edges', () => {
   });
 });
 
+describe('edges: data indirection and name references', () => {
+  it('follows a data source to the resource behind its variable, without drawing the data source', () => {
+    const p = parseTerraform(
+      JSON.stringify({
+        format_version: '1.1',
+        planned_values: { root_module: { resources: [res('azurerm_resource_group.rg', { name: 'rg' })], child_modules: [{ address: 'module.n', resources: [res('module.n.azurerm_virtual_network.v', { name: 'v' })] }] } },
+        configuration: {
+          root_module: {
+            resources: [{ address: 'azurerm_resource_group.rg', mode: 'managed', type: 'azurerm_resource_group', name: 'rg', expressions: {} }],
+            module_calls: {
+              n: {
+                expressions: { rg_name: { references: ['azurerm_resource_group.rg.name', 'azurerm_resource_group.rg'] } },
+                module: {
+                  resources: [
+                    { address: 'data.azurerm_resource_group.d', mode: 'data', type: 'azurerm_resource_group', name: 'd', expressions: { name: { references: ['var.rg_name'] } } },
+                    { address: 'azurerm_virtual_network.v', mode: 'managed', type: 'azurerm_virtual_network', name: 'v', expressions: { resource_group_name: { references: ['data.azurerm_resource_group.d.name', 'data.azurerm_resource_group.d'] } } },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      }),
+    );
+    expect(p.resources).toHaveLength(2);
+    expect(buildEdges(p).edges).toEqual([{ from: 1, to: 0 }]);
+  });
+
+  it('matches a container named by string (Azure resource group, GCP network)', () => {
+    const p = parseTerraform(
+      state({
+        resources: [
+          res('google_compute_network.n', { id: 'n', name: 'my-net' }),
+          res('google_compute_subnetwork.s', { id: 's1', name: 's', network: 'my-net' }),
+          res('google_compute_subnetwork.t', { id: 't1', name: 't', network: 'projects/p/global/networks/my-net' }),
+          res('google_compute_subnetwork.u', { id: 'u1', name: 'u', network: 'other' }),
+        ],
+      }),
+    );
+    expect(buildEdges(p).edges).toEqual([{ from: 1, to: 0 }, { from: 2, to: 0 }]);
+  });
+});
+
 describe('containment and type map', () => {
   it('places a unit in the deepest lower-level container and drops child-to-ancestor edges', () => {
     // 0 vpc(1), 1 subnet(2), 2 instance
