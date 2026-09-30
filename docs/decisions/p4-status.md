@@ -2,6 +2,20 @@
 
 Date: 2026-09-30. Branch `feature/p4-icons-interop` (not merged). Plan: `docs/plans/2026-09-30-phase4-icons-interop.md`.
 
+## Summary (close-out, 2026-09-30)
+
+**Code complete, reviewed, not merged.** All work packages are built, committed and reviewed (TypeScript and security passes, findings fixed below): shared import plumbing, icon packs, Mermaid, Terraform, CDP/LLDP, `.vsdx` export and `.vsdx` import. `.gravel` is dropped. MCP was removed from the product plan by the user on the same day.
+
+Verified (run by the lead or the user): `tsc -p .` clean in `app`, `packages/vsdx` and `packages/drawio`; `packages/vsdx` 97 of 97; `packages/drawio` 33 of 33; the `app` suite 718 of 719, run twice, including once after a 30 s timeout was added. The one failure is the zip-bomb fixture test in `icon-packs-import.test.ts` ("a zip whose header claims a tiny SVG but inflates to hundreds of MB is stopped early"). It passes alone (26 of 26, about 3 s) and fails only in the full parallel run. The cause is not yet identified: a timeout is ruled out by the 30 s limit, so the likely candidates are its own `< 1000 ms` assertion on `readZip` under CPU load, or memory pressure from the 300 MB fixture. **Open.** Run tests from `app/` or `packages/*`, not from the repo root: the root has no vitest config and would also scan the old `.worktrees/`.
+
+**Exit criteria still open:**
+
+- `.vsdx` opens correctly in Visio or a compatible viewer for 3+ samples: only draw.io desktop has read our exports (2 samples). The user still has to open `fixtures/interop/vsdx/{nested-groups,network-datacenter,multipage-compressed}.vsdx` in real Visio.
+- Importers on 3+ real samples: met with public samples only (mermaid 7 real plus 1 synthetic, terraform 7 real, neighbours 21 real plus 2 synthetic, `.vsdx` import 4 Visio-authored). Not met per vendor for Junos (no real detail sample), and there is no real coherent multi-device CDP/LLDP capture. Files authored by the user are still owed.
+- Icon licence compliance is written down in `p4-icons.md`; it is not legal advice and the Google Cloud terms are unverified. The AWS kit layout is unverified against a real kit.
+
+**Known gaps, not blocking:** no Terraform entry in the Import menu; pack icons are click-to-add only; 16 of 133 edges in the AWS VPC Terraform fixture route through shapes (cause unverified; recorded as `knownCuts` in `interop-quality.ts`); one `.vsdx` sample edge glued to the same 1 px shape at both ends (`knownDegenerate`); CSP is a build-only meta tag so `frame-ancestors` is not set; `npm audit` reports 5 high advisories in `lodash-es` under `mermaid@12.0.0` (accepted, no user-input path seen).
+
 ## Decisions
 
 - **`.gravel` import: dropped.** The plan made it conditional on a P0 go ("only if feasible": public schema, legitimate samples). No public schema or legitimate sample was found in P0 or since, and GravelGraph is a competitor whose format is not documented for third parties. Building a reader would mean reverse-engineering with no way to check the result, and the exit criterion asks for 3+ samples that we cannot obtain. Reopen only if a documented schema and samples appear. Open Decision 6 in `diagram-app-plan.md` is answered accordingly.
@@ -14,7 +28,7 @@ Date: 2026-09-30. Branch `feature/p4-icons-interop` (not merged). Plan: `docs/pl
 | Package | Version | Licence | Used for | Where |
 |---|---|---|---|---|
 | fflate | ^0.8.3 | MIT | zip read/write (icon packs, `.vsdx`) | `app` (already in the tree transitively) |
-| mermaid | not added | MIT | Mermaid import | pending the 4b spike (Open Decision 3) |
+| mermaid | 12.0.0 (exact) | MIT | Mermaid import (lazy chunk, parse only) | `app`; see `p4-mermaid-spike.md` for the transitive licence notes |
 
 ## Work package 4-0 (core plumbing)
 
