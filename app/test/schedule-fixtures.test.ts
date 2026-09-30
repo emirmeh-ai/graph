@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { normalize, semanticDiff } from '@graph/drawio/diff';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
 import { openDocument, saveDocument } from '../src/io/document';
-import { FIELD_ATTR, assignCableIds, buildSchedule, fieldChange, plainText, type ScheduleRow } from '../src/schedule/schedule';
+import { COLUMNS, FIELD_ATTR, assignCableIds, buildSchedule, fieldChange, plainText, type EditableField, type ScheduleRow } from '../src/schedule/schedule';
 
 const dir = join(import.meta.dirname, '..', '..', 'fixtures');
 const fixtures = readdirSync(dir).filter((f) => f.endsWith('.drawio'));
@@ -97,6 +97,35 @@ describe('editing the schedule edits the diagram', () => {
     await openDocument(engine, saved);
     expect(buildSchedule(engine.getCells()).find((r) => r.id === 'eu0a')).toMatchObject({ fromPort: 'Te9/9/9', length: '15 m' });
     expect(FIELD_ATTR.fromPort).toBe('port_a');
+  });
+
+  it('every editable column: one undo step, only that attribute changes, and it survives save and reopen', async () => {
+    const src = readFileSync(join(dir, 'network-campus.drawio'), 'utf8');
+    engine = new MaxGraphEngine();
+    const doc = await openDocument(engine, src);
+    const editable = COLUMNS.filter((c) => c.editable).map((c) => c.key as EditableField);
+    expect(editable).toEqual(['cableId', 'linkType', 'cable', 'fromPort', 'toPort', 'length', 'vlan', 'circuit', 'notes']);
+    for (const field of editable) {
+      const row = buildSchedule(engine.getCells()).find((r) => r.id === 'eu0a')!;
+      const before = engine.getCells().find((c) => c.id === 'eu0a')!.attrs[FIELD_ATTR[field]];
+      engine.updateAttributes([fieldChange(row, field, `new ${field}`)]);
+      const saved = saveDocument(engine, doc);
+      expect(semanticDiff(src, saved)).toEqual([
+        { cellId: 'eu0a', kind: 'attr', detail: `${FIELD_ATTR[field]}: ${JSON.stringify(before)} -> "new ${field}"` },
+      ]);
+      const reopened = new MaxGraphEngine();
+      await openDocument(reopened, saved);
+      expect(buildSchedule(reopened.getCells()).find((r) => r.id === 'eu0a')![field]).toBe(`new ${field}`);
+      reopened.destroy();
+      engine.undo();
+      expect(semanticDiff(src, saveDocument(engine, doc))).toEqual([]);
+    }
+    // Clearing a cell removes the attribute (one step too).
+    const row = buildSchedule(engine.getCells()).find((r) => r.id === 'eu0a')!;
+    engine.updateAttributes([fieldChange(row, 'fromPort', '  ')]);
+    expect(semanticDiff(src, saveDocument(engine, doc))).toEqual([{ cellId: 'eu0a', kind: 'attr', detail: 'port_a: "Te1/0/0" -> undefined' }]);
+    engine.undo();
+    expect(semanticDiff(src, saveDocument(engine, doc))).toEqual([]);
   });
 
   it('assigning cable IDs to a whole network is one undo step and touches nothing else', async () => {

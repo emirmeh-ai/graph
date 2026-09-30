@@ -100,7 +100,8 @@ const Row = memo(function Row({
               onMove={(e) => onMove(row.id, c.key, e)}
             />
           ) : (
-            <span className="px-1">{String(row[c.key])}</span>
+            // Device names such as "core-sw-1" should not break at the hyphen; the free-text label may wrap.
+            <span className={`px-1 ${c.key === 'label' ? '' : 'whitespace-nowrap'}`}>{String(row[c.key])}</span>
           )}
         </td>
       ))}
