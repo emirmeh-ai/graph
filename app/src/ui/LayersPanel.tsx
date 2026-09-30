@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import type { DiagramEngine, LayerInfo } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { shouldCommit } from './properties';
+import { composing } from './scheduleKeys';
 
 const iconButton =
   'rounded px-1 text-xs hover:bg-slate-200 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-slate-700';
@@ -21,6 +22,7 @@ function NameField({ name, onCommit }: { name: string; onCommit: (v: string) => 
         cancelled.current = false;
       }}
       onKeyDown={(e) => {
+        if (composing({ isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return; // the IME owns Enter/Escape
         if (e.key === 'Enter') e.currentTarget.blur();
         if (e.key === 'Escape') {
           cancelled.current = true;

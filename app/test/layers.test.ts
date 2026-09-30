@@ -248,6 +248,21 @@ describe('layers', () => {
     expect(buildSchedule(info)).toHaveLength(0);
   });
 
+  it('getCells names the layer each cell is on, also inside a group', () => {
+    engine = new MaxGraphEngine();
+    engine.load(
+      MODEL.replace(
+        '</root>',
+        `<mxCell id="L2" value="Two" parent="0"/><mxCell id="g" style="group;" vertex="1" parent="L2"><mxGeometry x="0" y="300" width="200" height="100" as="geometry"/></mxCell>
+<mxCell id="c" value="C" vertex="1" parent="g"><mxGeometry x="10" y="10" width="40" height="20" as="geometry"/></mxCell></root>`,
+      ),
+    );
+    const layerOf = Object.fromEntries(engine.getCells().map((c) => [c.id, c.layer]));
+    expect(layerOf).toEqual({ a: '1', b: '1', e: '1', g: 'L2', c: 'L2' });
+    expect(engine.getCells().find((x) => x.id === 'c')!.parent).toBe('g');
+    expect(engine.getCells().find((x) => x.id === 'g')!.parent).toBe('L2');
+  });
+
   it('exportSvg leaves out hidden layers', () => {
     load();
     const full = engine.exportSvg()!;

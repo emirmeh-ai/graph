@@ -453,8 +453,15 @@ export class MaxGraphEngine implements DiagramEngine {
     this.loading = true;
     try {
       this.graph.clearSelection();
-      new ModelXmlSerializer(this.graph.getDataModel()).import(protectStyleEquals(modelXml));
-      restoreStyleEquals(this.graph.getDataModel().cells);
+      const model = this.graph.getDataModel();
+      // One update, so the view first renders after the '=' are back (a masked data: URL fails to load in the browser).
+      model.beginUpdate();
+      try {
+        new ModelXmlSerializer(model).import(protectStyleEquals(modelXml));
+        restoreStyleEquals(model.cells);
+      } finally {
+        model.endUpdate();
+      }
     } finally {
       this.loading = false;
     }
@@ -991,7 +998,7 @@ export class MaxGraphEngine implements DiagramEngine {
 
   getCells(): CellInfo[] {
     const out: CellInfo[] = [];
-    const walk = (cell: ReturnType<typeof this.graph.getDefaultParent>) => {
+    const walk = (cell: ReturnType<typeof this.graph.getDefaultParent>, layer: string) => {
       for (const child of cell.getChildren()) {
         if (child.isVertex() || child.isEdge()) {
           out.push({
@@ -1001,13 +1008,16 @@ export class MaxGraphEngine implements DiagramEngine {
             source: child.source?.getId() ?? undefined,
             target: child.target?.getId() ?? undefined,
             attrs: attrsOf(child.getValue()),
+            parent: cell.getId() as string,
+            layer,
             ...(this.isHidden(child) ? { hidden: true } : {}),
           });
         }
-        walk(child);
+        walk(child, layer);
       }
     };
-    walk(this.graph.getDataModel().getRoot()!);
+    // Top-level children of the root are the layers.
+    for (const layer of this.graph.getDataModel().getRoot()!.getChildren()) walk(layer, layer.getId() as string);
     return out;
   }
 

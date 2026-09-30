@@ -133,6 +133,8 @@ Status: **verified** = licence read from the project's own page this session; **
 
 **Exit criteria:** the schedule matches the metadata in the diagram for 3+ real sample networks.
 
+*Status (2026-09-30): scope built and verified; the exit criterion passes on 6 network files, but none was authored by a real user outside this project. The table is editable in place with one undo step per edit and has From/To role and Label columns, whole-diagram/layer/selection scope, and spreadsheet keys. The PDF has the diagram page plus schedule pages, checked in Chrome with 150 cables. It stays responsive at 500 rows. Waiting on real `.drawio` networks. See `docs/decisions/p1b-status.md`.*
+
 ## Phase 2: Animation (1 dev 4-6 wks / 2-3 devs 3-4 wks)
 
 - Flow model: each edge carries one or more flows (id, colour, speed, direction, particle or dash style, start offset), stored as `anim_*` attributes.

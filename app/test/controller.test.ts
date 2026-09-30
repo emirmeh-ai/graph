@@ -287,6 +287,82 @@ describe('EditorController', () => {
   });
 });
 
+describe('schedule scope', () => {
+  it('CSV and PDF rows follow the chosen scope; a snapshot of the selection; reset to all on open and new', async () => {
+    const files = fakeFiles();
+    files.next = { name: 'b.drawio', text: fixture('network-branch.drawio') };
+    const { state } = setup({ files });
+    await controller.open();
+    expect(state().scheduleScope).toEqual({ kind: 'all' });
+    expect(controller.scheduleRows()).toHaveLength(5);
+
+    engine.select(['l1']);
+    controller.setScheduleScope('selection');
+    expect(state().scheduleScope).toEqual({ kind: 'selection', ids: ['l1'] });
+    engine.select(['l2']); // clicking a row later does not change the scope
+    expect(controller.scheduleRows().map((r) => r.id)).toEqual(['l1']);
+    controller.exportSchedule('csv');
+    const csv = String(files.downloads.at(-1)!.data);
+    expect(csv.trim().split('\r\n')).toHaveLength(2); // header + l1
+
+    const layer = engine.activeLayerId();
+    expect(controller.scheduleNote()).toBe('selection');
+    controller.setScheduleScope({ kind: 'layer', layerId: layer });
+    expect(controller.scheduleRows()).toHaveLength(5);
+    expect(controller.scheduleNote()).toBe(`layer ${engine.listLayers()[0].name}`);
+    controller.setScheduleScope('all');
+    expect(state().scheduleScope).toEqual({ kind: 'all' });
+    expect(controller.scheduleNote()).toBeUndefined();
+
+    controller.setScheduleScope('selection');
+    files.next = { name: 'b.drawio', text: fixture('network-branch.drawio') };
+    await controller.open();
+    expect(state().scheduleScope).toEqual({ kind: 'all' });
+    controller.setScheduleScope({ kind: 'layer', layerId: layer });
+    controller.newFile();
+    expect(state().scheduleScope).toEqual({ kind: 'all' });
+  });
+
+  it('a layer scope whose layer is hidden, removed or undone falls back to the whole diagram (panel rows, CSV, PDF note)', async () => {
+    const files = fakeFiles();
+    files.next = { name: 'b.drawio', text: fixture('network-branch.drawio') };
+    setup({ files });
+    await controller.open();
+    const all = controller.scheduleRows().map((r) => r.id);
+    expect(all).toHaveLength(5);
+
+    // Hidden layer.
+    const base = engine.activeLayerId();
+    controller.addLayer();
+    const two = engine.activeLayerId();
+    controller.setScheduleScope({ kind: 'layer', layerId: two });
+    expect(controller.scheduleRows()).toHaveLength(0); // empty but valid
+    engine.setActiveLayer(base);
+    engine.setLayerVisible(two, false);
+    expect(controller.scheduleRows().map((r) => r.id)).toEqual(all);
+    expect(controller.scheduleNote()).toBeUndefined();
+    controller.exportSchedule('csv');
+    expect(String(files.downloads.at(-1)!.data).trim().split('\r\n')).toHaveLength(6);
+
+    // Removed layer.
+    engine.setLayerVisible(two, true);
+    controller.setScheduleScope({ kind: 'layer', layerId: two });
+    expect(controller.scheduleNote()).toMatch(/^layer /);
+    controller.removeLayer(two);
+    expect(engine.listLayers().some((l) => l.id === two)).toBe(false);
+    expect(controller.scheduleRows().map((r) => r.id)).toEqual(all);
+    expect(controller.scheduleNote()).toBeUndefined();
+
+    // Layer creation undone.
+    controller.addLayer();
+    const three = engine.activeLayerId();
+    controller.setScheduleScope({ kind: 'layer', layerId: three });
+    engine.undo();
+    expect(engine.listLayers().some((l) => l.id === three)).toBe(false);
+    expect(controller.scheduleRows().map((r) => r.id)).toEqual(all);
+  });
+});
+
 describe('arrange fits the view', () => {
   const M = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="a" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell><mxCell id="b" vertex="1" parent="1"><mxGeometry x="0" y="100" width="80" height="40" as="geometry"/></mxCell></root></mxGraphModel>`;
   const layout = (x: number) => ({ layout: async () => new Map([['a', { x: 0, y: 0 }], ['b', { x, y: 100 }]]) });

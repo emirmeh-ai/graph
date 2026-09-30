@@ -1,44 +1,76 @@
 # Phase 1b status: cable schedule
 
-Date: 2026-09-28. Built on the Phase 1a shell. The full Phase 1b scope from the plan is not done; see "Not done".
+Date: 2026-09-30, branch `feature/phase-1b`. This replaces the 2026-09-28 note, which predated the properties panel, typed connectors, layers and the diagram PDF export.
 
-## What exists
+Plan scope: "Schedule table generated from connector and device metadata, editable in place. PDF export with the schedule attached." Exit criterion: "the schedule matches the metadata in the diagram for 3+ real sample networks."
 
-- **Schedule model** (`app/src/schedule/schedule.ts`): one row per edge, read from the edge's attributes and its two devices. Pure functions over `CellInfo[]`, no maxGraph.
-- **Engine additions**: `getCells()`, `updateAttributes()` (atomic, one undo step, several changes to one cell build on each other), `select()`, a `load` event.
-- **Panel** (`app/src/ui/SchedulePanel.tsx`, Toolbar "Schedule"): editable table, row click selects the edge on the canvas and canvas selection highlights the row, "Assign IDs", Export CSV, Print / PDF (browser print dialog, landscape, black on white, `print:` styles hide the canvas and toolbar).
-- Rows with a duplicate cable ID or a missing endpoint are highlighted with a tooltip.
+**Summary:** the scope is built and checked in tests and in Chrome. The exit criterion passes on 6 network files, but **none of them was authored by a real user outside this project** (see "Exit criterion"). The criterion's wording ("real sample networks") is therefore met only in the weak sense until real files arrive.
+
+## Done
+
+- **Schedule model** (`app/src/schedule/schedule.ts`): one row per visible edge on the first page, built from the edge's attributes and the two devices. Pure functions over `CellInfo[]`, no maxGraph.
+- **Columns**: Cable ID, Link type, Connector, Cable, From device, From role, From port, To device, To role, To port, Length, VLAN, Circuit, Notes, Label.
+  - New since 2026-09-28: **From role / To role** (the device `role` the properties panel edits) and **Label** (the edge label as text; real draw.io files often keep link facts there, e.g. "Gi0/1", "10G fibre" in `hand-cisco-network`).
+  - Read-only in the table: devices, roles, Connector, Label. Device name and label are edited on the canvas, role and connector type in the properties panel, because they also drive the device's identity or the edge's line style.
+- **Scope** (select in the panel header): Whole diagram (default), one visible layer, or Selection. Selection is a snapshot taken when chosen ("Use current selection" re-takes it), so clicking a row later does not shrink the table. An edge is in a selection when it is selected, or either end is a selected shape or inside a selected group. Duplicate cable IDs are still found across the whole diagram. Export CSV and Export PDF use the same scope; the PDF heading names it ("Cable schedule: name (layer Core)"). Assign IDs always numbers the whole diagram so numbers never collide. The scope resets to Whole diagram on New, Open and autosave restore. A layer scope whose layer is later hidden, removed or undone away falls back to Whole diagram (panel, select, CSV, PDF).
+- **Editing in place**: every editable column (Cable ID, Link type, Cable, From/To port, Length, VLAN, Circuit, Notes) writes one edge attribute, is one undo step, and survives save and reopen. An empty cell removes the attribute.
+- **Keyboard**: Enter commits and moves to the same column one row down (Shift+Enter up); ArrowUp/ArrowDown commit and move; Escape reverts; Tab/Shift+Tab move between editable cells (native). While an IME is composing, Enter/arrows/Escape are left to the IME (also in the properties and layer-name fields). Focusing a row's cell selects that edge on the canvas.
+- **Bug fixed**: Escape in a schedule cell used to commit the typed text anyway (the blur ran before the reverted draft landed; same bug the properties panel had fixed). Now it writes nothing.
+- **PDF export** (`app/src/export/pdf.ts`, Toolbar Export and the panel's Export PDF): page 1 is the vector diagram, then the schedule on as many A4 landscape pages as needed, header repeated, long cells wrapped (never cut), rows with issues shaded, "n / N" footer. Built in the Phase 1 export slice; checked here with many rows.
+- **Performance**: rows are memoised, so a selection change re-renders two rows, not the table. No virtualisation (not needed, see below).
+- **Engine**: `getCells()` now also gives each cell's `parent` and `layer` (needed for layer and group scopes).
+- **Also fixed (Phase 1 regression found here)**: icons whose base64 ends in a single `=` (router, access point) drew as broken images after opening a file, with `ERR_INVALID_URL` in Chrome. The `=` mask was restored after the import had already rendered. Import and restore now run in one model update. Test: `icons.test.ts`.
 
 ## Attribute schema (our choice, not a standard)
 
-Edge: `cable_id`, `link_type`, `cable`, `port_a` (source end), `port_b` (target end), `length`, `vlan`, `circuit`, `notes`.
-Device name: `hostname`, else the label as text (HTML stripped), else the cell id. Devices are read-only in the table (rename on the canvas).
-These are the names the synthetic fixtures already used. Real Drawbridge or draw.io files may use others; that is a mapping to add once we have real files.
+Edge: `cable_id`, `link_type`, `connector_type`, `cable`, `port_a` (source end), `port_b` (target end), `length`, `vlan`, `circuit`, `notes`.
+Device: `hostname` (else the label as text, else the cell id) and `role`. Devices also carry `vlan` and `circuit` (panel-editable); these are **not** in the schedule (see decisions).
 
-## Verified
+## Exit criterion: schedule vs the file's metadata
 
-- `npm test`: 110 tests pass (30 in `packages/drawio`, 80 in `app`). Typecheck clean, build succeeds.
-- Schedule vs file: for every fixture with edges, each row equals the attributes read straight from the file by a different parser (fast-xml-parser, not maxGraph). Also stable across save and re-open.
-- A table edit changes exactly that attribute in the saved file (`semanticDiff` shows only it) and survives reopen. Assigning IDs to a 21-cable network is one undo step and changes nothing but `cable_id`.
-- Bugs the tests caught while writing this: `<br>` in an HTML device label glued words together ("fw-01HA pair"); a batch with two changes to one cell kept only the last; a failing batch was half-applied. All fixed.
-- In Chrome: opened `network-branch` and `network-campus` (21 cables), edited a cell, saw dirty flag and undo, row click selected on canvas, Assign IDs then Undo, CSV downloaded with the expected content.
-- The runtime offline test now also runs the schedule, ID assignment and CSV; still no requests.
+Test: `app/test/schedule-networks.test.ts`. For each file it opens the file in the engine, builds the schedule, and compares every row and every column (the new ones included) with values read straight from the file by a separate parser (fast-xml-parser via `normalize`, its own HTML-to-text, its own hidden-layer check). For files with a draw.io CLI re-save it also checks that draw.io's copy gives the same schedule. A mutation check (swapping To role for From role) made 5 of the 6 files fail, so the comparison is not vacuous.
+
+| File | Origin | Cables | With cable ID | With both ports | With both roles | Result |
+|---|---|---|---|---|---|---|
+| `spikes/fixtures/real/network-dogfood.drawio` | Built in this app's UI (Phase 1 dogfood) | 24 | 0 | 0 | 24 | match; draw.io re-save match |
+| `spikes/fixtures/real/network-dogfood-scheduled.drawio` | The dogfood file filled in through the schedule table in Chrome (values invented by us) | 24 | 24 | 24 | 24 | match; draw.io re-save match |
+| `spikes/fixtures/real/hand-cisco-network.drawio` | Hand-written in draw.io's format, Cisco stencils | 6 | 0 | 0 | 6 | match; draw.io re-save match |
+| `fixtures/network-campus.drawio` | Synthetic generator | 21 | 0 | 20 | 0 | match |
+| `fixtures/network-datacenter.drawio` | Synthetic generator | 48 | 0 | 0 | 48 | match |
+| `fixtures/network-branch.drawio` | Synthetic generator | 5 | 4 | 4 | 3 | match |
+
+**Honesty note:** none of these files was authored by a user outside this project. Two were built in this app, one is hand-written by us, three are generated. The enriched dogfood file's ports, cable types and lengths were typed by a script and made up to look plausible. So the pass shows that the schedule reads exactly what is in the files, including a draw.io re-save. It does not show that real users' files carry these attribute names (`hand-cisco-network` shows the likely case: link facts only in edge labels).
+
+## Verified in Chrome (Playwright, installed Chrome, headless, local dev server)
+
+Scripts and screenshots: session scratchpad `e2e/s_enrich.mjs`, `s_pdf.mjs`, `s_perf.mjs`, `s_url.mjs`; images in `p1b/`.
+
+- **Enrich by keyboard** (`network-dogfood`): Assign IDs gave 24 unique C-nnn. Then 5 columns x 24 rows were typed with Enter moving down (120 cells, every value landed in its cell). ArrowUp/Down commit and move. Tab from Notes goes to the next row's Cable ID. Escape restored the old value and wrote nothing. One edit, then Undo, changed exactly that one cell; Redo brought it back. Focusing a cell marks its row selected. Scope: Selection showed 1 row and stayed at 1 after clicking that row; Layer "Devices" 24, Layer "Security" 0, Whole diagram 24. Saved through the app (download path). `semanticDiff` against the original shows only the edited edge attributes (`cable_id` 24, `port_a` 24, `port_b` 24, `link_type` 24, `cable` 24, `length` 21, `vlan` 1, `notes` 1).
+- **PDF with schedule**, exported from the panel and rasterised page by page with pdfjs-dist in Chrome (images inspected):
+  - `network-dogfood-scheduled`: 2 pages. The diagram page has the icons (router icons included, after the fix above) and connector colours. The schedule page has all 24 rows and 15 columns readable.
+  - A synthetic 150-cable network: 7 pages (diagram + 6 schedule pages of 20-27 rows). Header on every page, "n / 7" footers, long notes wrapped to 3 lines, and all 150 cable IDs present. Exported in about 0.1-0.5 s.
+  - Layer scope: the heading reads "(layer Devices)".
+- **Large table** (synthetic 500 cables, headless Chrome on this machine): opening the panel took about 190 ms. Edit + Enter to the next row focused took 25-35 ms, a row click 30-50 ms, and a switch from 1 row back to all 500 about 180 ms. Typing in a cell re-renders only that input. **Virtualisation is not needed at this size.**
+- No requests other than localhost. After the icon fix, no console errors when opening `network-dogfood`.
 
 ## Not verified
 
-- **Real networks.** The exit criterion says "3+ real sample networks". We have 3 synthetic ones with link metadata (`network-campus`, `network-datacenter`, `network-branch`). Passing on them shows the code is consistent with our own schema, not that real files match.
-- **Printing.** The print rules exist in the stylesheet, but I did not see a printed page or a saved PDF (no print emulation available here).
-- Keyboard use of the table beyond Enter/Escape, very large schedules (hundreds of rows), touch.
-- Once, right after opening `network-branch` in Chrome, one shape showed as selected with no click. I could not reproduce it in four later attempts.
+- Real users' networks (see the exit criterion).
+- The Toolbar's "Export > PDF" menu path with a scope (it calls the same `exportDiagram('pdf')` as the panel button, which was exercised).
+- Dark theme of the schedule panel; touch; screen reader use of the table (inputs have labels, rows `aria-selected`; not tried with a reader).
+- Schedules above 500 rows. The whole table re-renders after each edit, because the rows are rebuilt; at 500 rows that takes about 30 ms.
+- Printing through the browser's print dialog (the PDF export replaces it for the "attached schedule" requirement).
 
-## Not done (Phase 1b scope)
+## Open
 
-- **"PDF export with the schedule attached."** There is no diagram PDF export yet (planned for a later Phase 1 slice, needs a PDF library choice). Today: the schedule alone through the browser's Save as PDF, plus CSV.
-- Device metadata editing (role, mgmt IP, ...) and typed-connector presets: the Phase 1 metadata panel slice. Until then link and device attributes are edited only in the schedule (edges) or come from imported files (devices).
-- Schedule for pages other than the first, and per-layer or selection-only schedules.
+- Only the first page of a multi-page file is scheduled, as in the rest of the editor.
+- After Enter on the last row, focus leaves the table (the value is committed).
+- Group fold icon: maxGraph requests `./expanded.gif` for groups; the dev server answers with HTML (pre-existing, not a schedule issue; the icon is simply not drawn).
+- The synthetic 150/500-cable files are scratch data, not fixtures.
 
 ## Decisions for you
 
-1. Attribute names above (or a different scheme).
-2. Whether "PDF with schedule attached" should wait for the diagram export slice, or if Print / PDF of the schedule alone is enough for now.
-3. Real `.drawio` samples with link metadata, to replace the synthetic exit-criterion check.
+1. **Real files.** The exit criterion wants real networks. Two or three real `.drawio` files with cabling (even partly anonymised) would replace our stand-ins. If they keep link facts in edge labels or other attribute names, we add a mapping.
+2. **Device VLAN / circuit in the schedule.** The panel edits `vlan` and `circuit` on devices too. Today the schedule shows only the link's VLAN and circuit and the device roles. Adding "From VLAN / To VLAN" etc. would make 19 columns, which is tight on A4 landscape. Options: leave as is, add them as optional (hidden by default) columns, or add them to CSV only.
+3. **Editable roles and labels in the table.** Kept read-only (one device appears on many rows, and a role typed as free text would bypass the panel's list). They are easy to make editable if you want spreadsheet-style editing of everything.
+4. Attribute names above (unchanged) or a different scheme.
