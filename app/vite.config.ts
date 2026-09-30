@@ -12,8 +12,29 @@ const require = createRequire(import.meta.url);
 // alias the deep specifier to that resolved absolute path.
 const libavoidWasmPath = path.join(path.dirname(require.resolve('libavoid-js')), 'libavoid.wasm');
 
+// Content-Security-Policy for the built app. Build only: the dev server needs inline scripts and a websocket for HMR.
+// 'wasm-unsafe-eval' is for libavoid's wasm; style-src allows inline styles because maxGraph and React set style attributes;
+// the router worker is a same-origin module worker. Nothing may load from or connect to another origin.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+const cspPlugin = {
+  name: 'inject-csp',
+  apply: 'build' as const,
+  transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' as const }],
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), cspPlugin],
   resolve: {
     alias: [
       // Node tests would otherwise pick svg2pdf's UMD build, which expects a global jsPDF.
