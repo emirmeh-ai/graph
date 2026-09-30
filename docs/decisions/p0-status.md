@@ -11,7 +11,7 @@ Date: 2026-09-28. Evidence is in `spikes/` (scripts, tests, fixtures). "Verified
 | libavoid re-routes 200/300 in under 100 ms, stored as waypoints draw.io keeps | **Revised gate accepted (2026-09-28).** Gate as written fails: self-compiled -O3 build is no faster than npm, only crossing-penalty-off + nudging-off meets 100 ms (tidy graph), dense meshes miss it regardless. Adopting the 4-part revised gate in `p0-libavoid-spike.md` (two quality tiers, Web Worker + cancellation, neighbourhood routing while dragging, dense meshes auto-degrade to cheap mode). Not yet built. Waypoint storage in draw.io still untested. |
 | `anim_*` + waypoints preserved 100% through a draw.io edit/save | **Passes on the proxy (2026-09-29): 5/5 files, including `anim_*` and waypoints (hand-written file), through draw.io desktop's CLI export.** Not a human GUI edit; see "Real-file check". |
 | Every component confirmed with licence or replaced | **Done, with two flagged items** (below). |
-| libavoid distribution model fixed | **Decided (engineering position, not legal advice).** See below. |
+| libavoid distribution model fixed | **Decided and confirmed by the user 2026-09-30:** separate replaceable `.wasm` (engineering position, not legal advice). See below. |
 | `.gravel` go/no-go | **NO-GO** (below). |
 
 ## Real-file check (2026-09-29)
@@ -46,7 +46,7 @@ Decision after the real-file check: keep maxGraph. The one loss is small and fix
 
 See `p0-libavoid-spike.md`. Built from source with Emscripten at -O3 (with and without asserts): same speed as the npm build, so the build is not the cause. A tidy 200/300 graph re-routes in ~175-250 ms at full quality and ~80 ms with crossing penalty and nudging off. Dense random meshes never finish at full quality.
 
-Distribution model (decision): ship `libavoid.wasm` as a separate file loaded at runtime, publish its source and build scripts, keep it replaceable by the user. Risk: whether a wasm module counts as a replaceable dynamic library under LGPL-2.1 is not settled; search results show it is treated as unclear and lawyer-review territory. Adaptagrams also states it dual-licenses commercially ("for a fee we can provide them under a less-restrictive commercial license", contact the authors). That is the fallback if we want no LGPL obligations.
+Distribution model (decision): ship `libavoid.wasm` as a separate file loaded at runtime, publish its source and build scripts, keep it replaceable by the user. Risk: whether a wasm module counts as a replaceable dynamic library under LGPL-2.1 is not settled; search results show it is treated as unclear and lawyer-review territory. Adaptagrams also states it dual-licenses commercially ("for a fee we can provide them under a less-restrictive commercial license", contact the authors). That is the fallback if we want no LGPL obligations. Confirmed by the user on 2026-09-30: we ship the separate `.wasm`; a legal check before a public release is still advisable.
 
 ## Licence audit
 
