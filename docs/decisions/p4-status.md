@@ -32,4 +32,4 @@ Built (2026-09-30):
 Notes for the importers:
 
 - Under `vi.useFakeTimers()` ELK never resolves; tests that call the layout must use real timers.
-- Not verified: the Import menu and dialog in a real browser (no UI test harness exists; type-checked and `vite build` only).
+- Verified in a real browser (2026-09-30, frozen `vite build` + preview on port 5193, Chrome via chrome-devtools MCP, during 4b): Import menu, Mermaid text dialog, import into a new untitled dirty document, warnings notice, CDP drag re-routing, Properties label edit, mermaid isolated in a lazy chunk. Browser save-and-reopen was not checked (native file picker); the round trip is covered headlessly by `assertUsableTopology`.
