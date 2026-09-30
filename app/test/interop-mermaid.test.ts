@@ -67,6 +67,21 @@ describe('mermaid import: structure', { timeout: 60_000 }, () => {
     expect(g.nodes.map((n) => n.id)).toEqual(['n0', 'n1']);
     validateGraph(g);
   });
+
+  it('defaults a missing direction to DOWN and keeps self-loops', async () => {
+    const g = await ir('flowchart\nA-->A\nA-->B');
+    expect(g.direction).toBe('DOWN');
+    expect(g.edges.map((e) => `${e.from}>${e.to}`)).toEqual(['A>A', 'A>B']);
+    validateGraph(g);
+  });
+
+  it('treats a node written with the same id as a subgraph as the group', async () => {
+    const g = await ir('flowchart TD\nsubgraph X [Group X]\na\nend\nX --> a');
+    expect(g.groups.map((x) => x.id)).toEqual(['X']);
+    expect(g.nodes.map((n) => n.id)).toEqual(['a']);
+    expect(g.edges.map((e) => `${e.from}>${e.to}`)).toEqual(['X>a']);
+    validateGraph(g);
+  });
 });
 
 describe('mermaid import: warnings and security', { timeout: 60_000 }, () => {
