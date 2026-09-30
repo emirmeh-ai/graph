@@ -66,6 +66,7 @@ Sources: npm registry metadata (fetched this session) and primary pages via web 
 | gif.js | MIT | 2022, unmaintained. |
 | jszip | MIT OR GPL-3.0-or-later | Take MIT. |
 | fast-xml-parser | (installed as dev dep) | Not audited beyond npm. |
+| DOMPurify | **MPL-2.0 OR Apache-2.0** | npm 3.4.16 (added 2026-09-30); LICENSE and LICENSE-MPL ship in the package. We take Apache-2.0. Used unmodified to sanitise HTML labels before rendering (`app/src/engine/sanitize.ts`). It was already in the lockfile as an optional dependency of jsPDF. |
 | Drawbridge v0.71.0+ | **PolyForm Shield 1.0.0** | Verified on its licences page: "The one thing you may not do is use it to provide a product that competes with Drawbridge." v0.70.0 and earlier: Apache-2.0. Do not use v0.71+ code. Reading v0.70.0 for reference would still need the tag and grant confirmed in the repo; not done. |
 | AWS Architecture Icons | No redistribution licence found | Read 2026-09-29, see `p1-aws-icons.md`. Use is permitted "to create architecture diagrams". The package has no licence file. Site Terms and Trademark Guidelines (§4, §10, §15) grant no right to bundle the icons in a distributed app. **Not bundled**; needs written AWS permission (trademarks@amazon.com). Download is now a direct link with no click-through. GCP, Azure and Cloudflare kits not checked. |
 

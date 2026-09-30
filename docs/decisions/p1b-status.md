@@ -13,7 +13,7 @@ Plan scope: "Schedule table generated from connector and device metadata, editab
   - New since 2026-09-28: **From role / To role** (the device `role` the properties panel edits) and **Label** (the edge label as text; real draw.io files often keep link facts there, e.g. "Gi0/1", "10G fibre" in `hand-cisco-network`).
   - Read-only in the table: device names (rename on the canvas) and Connector (it drives the edge's line style; set it in the properties panel).
   - **From role / To role are editable** (2026-09-30, branch `feature/schedule-extras`, user decision). The cell is a select with router, switch, firewall, server, workstation, cloud, other. An imported role we do not list (e.g. `spine`) stays shown, as in the properties panel. The edit writes `role` on that device, so every row showing the device changes; it is one undo step. A row with no device at that end shows the role as plain text.
-  - **Label is editable**: it sets the edge label via `setLabel` as plain text, like the properties panel. The cell shows the label as text and writes only when the text changed, so an HTML label that is not edited is never rewritten. Typing into an `html=1` label is treated as markup, the same as in the properties panel.
+  - **Label is editable**: plain text via `setLabelText`, like the properties panel. For an `html=1` label, `&`, `<` and `>` are escaped, so typed markup shows literally (security fix, see `p1-status.md`). The cell shows the label as text and writes only when the text changed, so an HTML label that is not edited is never rewritten.
   - **CSV only**: From VLAN, From circuit, To VLAN, To circuit (the devices' `vlan` and `circuit`), appended after Label. The table and PDF keep their 15 columns (user decision).
 - **Scope** (select in the panel header): Whole diagram (default), one visible layer, or Selection. Selection is a snapshot taken when chosen ("Use current selection" re-takes it), so clicking a row later does not shrink the table. An edge is in a selection when it is selected, or either end is a selected shape or inside a selected group. Duplicate cable IDs are still found across the whole diagram. Export CSV and Export PDF use the same scope; the PDF heading names it ("Cable schedule: name (layer Core)"). Assign IDs always numbers the whole diagram so numbers never collide. The scope resets to Whole diagram on New, Open and autosave restore. A layer scope whose layer is later hidden, removed or undone away falls back to Whole diagram (panel, select, CSV, PDF).
 - **Editing in place**: every edge column (Cable ID, Link type, Cable, From/To port, Length, VLAN, Circuit, Notes) writes one edge attribute, is one undo step, and survives save and reopen. An empty cell removes the attribute. Role and label edits: one undo step each, `semanticDiff` shows only that change, and they survive save and reopen (`schedule-fixtures.test.ts`). The pure `editCell` in `schedule.ts` decides what each edit writes.
@@ -63,6 +63,13 @@ Scripts and screenshots: session scratchpad `e2e/s_enrich.mjs`, `s_pdf.mjs`, `s_
 - Export CSV: the header ends with From VLAN, From circuit, To VLAN, To circuit. Spot-checked against the file: C-005 gives edge-rtr-1 `10`/`CKT-ISP-A-001` and fw-1 `1`/empty. The table has no such columns.
 - `network-datacenter`: the unknown roles `spine`/`leaf` show in the select (added to the list).
 - No console errors, no non-local requests.
+
+**Label security (2026-09-30, `e2e/s_xss.mjs`):**
+- A `.drawio` with `<img onerror>`, `<script>` and `javascript:` links in vertex and edge labels: nothing ran in Chrome (`window.__xss` stayed undefined), and the canvas had no `onerror`/`script`/`img`/`javascript:` link. `<b>` was still bold. A cell without `html=1` showed its markup literally.
+- Typing `<img src=z onerror=...><b>typed</b> & co` into the schedule Label cell showed it literally on the canvas and in the table, and one Undo removed it. The same held for markup typed into the properties panel label.
+- Normal formatting still renders: `network-branch` (`<b>fw-01</b><br>HA pair`) and `tricky` (`<b>Bold</b>`).
+- The same script against the pre-fix engine: the handler ran (`window.__xss` = 4), with 2 `onerror` attributes, a script tag and a `javascript:` link in the DOM.
+- CSV formula guard: a leading `-` is now guarded unless the whole value is a plain number (`-12`, `-1.5` stay as they are).
 
 ## Not verified
 
