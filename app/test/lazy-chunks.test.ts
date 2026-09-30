@@ -36,7 +36,7 @@ describe('lazy chunk retry in the real loaders', () => {
       return { default: class { layout = async (g: { children?: unknown[] }) => ({ ...g, children: [{ id: 'a', x: 5, y: 6 }] }); } };
     });
     const { elkLayout } = await import('../src/engine/arrange');
-    const input = { nodes: [{ id: 'a', w: 10, h: 10 }], edges: [], direction: 'TB' as const, nodeSpacing: 10, layerSpacing: 10 };
+    const input = { nodes: [{ id: 'a', w: 10, h: 10 }], edges: [], direction: 'DOWN' as const, nodeSpacing: 10, layerSpacing: 10 };
     await expect(elkLayout.layout(input)).rejects.toThrow(/Failed to fetch|error when mocking/);
     const result = await elkLayout.layout(input);
     expect(result.get('a')).toEqual({ x: 5, y: 6 });
