@@ -193,7 +193,7 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
       edit: (row: ScheduleRow, key: keyof ScheduleRow & string, value: string) => {
         const change = editCell(row, key, value);
         if (change?.kind === 'attrs') engine.updateAttributes(change.changes);
-        else if (change?.kind === 'label') engine.setLabel(change.id, change.label);
+        else if (change?.kind === 'label') engine.setLabelText(change.id, change.label);
       },
       move: (rowId: string, col: string, e: KeyInfo) => {
         const target = keyTarget(rowIds.current, rowId, col, e);

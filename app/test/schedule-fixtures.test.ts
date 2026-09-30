@@ -169,7 +169,7 @@ describe('editing the schedule edits the diagram', () => {
     const row = buildSchedule(engine.getCells()).find((r) => r.id === 'eu0a')!;
     const change = editCell(row, 'label', 'riser 2')!;
     expect(change).toEqual({ kind: 'label', id: 'eu0a', label: 'riser 2' });
-    if (change.kind === 'label') engine.setLabel(change.id, change.label);
+    if (change.kind === 'label') engine.setLabelText(change.id, change.label);
     const saved = saveDocument(engine, doc);
     const diff = semanticDiff(src, saved);
     expect(diff).toHaveLength(1);
