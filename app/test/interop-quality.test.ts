@@ -5,7 +5,7 @@ import { parseDrawioFile } from '@graph/drawio';
 import { elkLayoutCompound } from '../src/engine/arrange';
 import { emptyGraph, type IrGraph } from '../src/interop/ir';
 import { toModel } from '../src/interop/toModel';
-import { assertUsableTopology } from './interop-quality';
+import { InlineRouterWorker, assertRoutesAreReal, assertUsableTopology, segmentCrossesBox } from './interop-quality';
 
 const fixture = async (n: string) => (await parseDrawioFile(readFileSync(join(import.meta.dirname, '..', '..', 'fixtures', n), 'utf8'))).pages[0].modelXml;
 const model = (...parts: string[]) => `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${parts.join('')}</root></mxGraphModel>`;
@@ -77,5 +77,50 @@ describe('assertUsableTopology', { timeout: 60_000 }, () => {
     const xml = model(v('a', 0, 0), v('b', 400, 0), v('wall', 200, -100, '1', 40, 300), e('e1', 'a', 'b'));
     const r = await assertUsableTopology(xml);
     expect(r.routable).toBe(1);
+  });
+});
+
+describe('route quality checks', () => {
+  const box = { x: 100, y: 100, w: 100, h: 50 };
+  it('segmentCrossesBox: inside, through, touching, missing', () => {
+    expect(segmentCrossesBox({ x: 0, y: 125 }, { x: 300, y: 125 }, box, 1)).toBe(true); // straight through
+    expect(segmentCrossesBox({ x: 120, y: 110 }, { x: 180, y: 140 }, box, 1)).toBe(true); // entirely inside
+    expect(segmentCrossesBox({ x: 0, y: 100 }, { x: 300, y: 100 }, box, 1)).toBe(false); // along the border
+    expect(segmentCrossesBox({ x: 200, y: 125 }, { x: 300, y: 125 }, box, 1)).toBe(false); // leaves from the edge
+    expect(segmentCrossesBox({ x: 0, y: 0 }, { x: 300, y: 10 }, box, 1)).toBe(false); // misses
+  });
+
+  const worker = (routes: { edgeId: string; points: { x: number; y: number }[] }[]) => Object.assign(new InlineRouterWorker(), { responses: [{ seq: 1, routes }] }) as unknown as InlineRouterWorker;
+  const geo = { vertices: [{ id: 'a', x: 0, y: 0, w: 50, h: 50, parents: ['1'], rotation: 0, hidden: false }, { id: 'b', x: 400, y: 0, w: 50, h: 50, parents: ['1'], rotation: 0, hidden: false }, { id: 'wall', x: 200, y: -50, w: 20, h: 200, parents: ['1'], rotation: 0, hidden: false }], edges: [] };
+  const edges = [{ id: 'e', source: 'a', target: 'b' }];
+  const check = (routes: { edgeId: string; points: { x: number; y: number }[] }[]) => assertRoutesAreReal(worker(routes), ['e'], edges, geo, new Set(), false);
+
+  it('accepts a real route around the wall', () => {
+    expect(() => check([{ edgeId: 'e', points: [{ x: 50, y: 25 }, { x: 50, y: 200 }, { x: 425, y: 200 }, { x: 425, y: 50 }] }])).not.toThrow();
+  });
+  it('rejects a missing, single-point or zero-length route', () => {
+    expect(() => check([])).toThrow(/has a route/);
+    expect(() => check([{ edgeId: 'e', points: [{ x: 5, y: 5 }] }])).toThrow(/at least two points/);
+    expect(() => check([{ edgeId: 'e', points: [{ x: 5, y: 5 }, { x: 5, y: 5 }] }])).toThrow(/length/);
+    expect(() => check([{ edgeId: 'e', points: [{ x: 5, y: 5 }, { x: NaN, y: 5 }] }])).toThrow(/finite/);
+  });
+  it('rejects a route through another shape', () => {
+    expect(() => check([{ edgeId: 'e', points: [{ x: 50, y: 25 }, { x: 400, y: 25 }] }])).toThrow(/cuts through shape wall/);
+  });
+
+  it('a self-loop gets a degenerate route: rejected, unless it is a recorded known finding', async () => {
+    const xml = model(v('a', 0, 0), v('b', 300, 0), e('e1', 'a', 'b'), e('loop', 'a', 'a'));
+    await expect(assertUsableTopology(xml)).rejects.toThrow();
+    const r = await assertUsableTopology(xml, { knownDegenerate: ['loop'] });
+    expect(r.degenerate).toEqual(['loop']);
+    // A recorded entry that is not degenerate any more is an error, so the list cannot rot.
+    await expect(assertUsableTopology(model(v('a', 0, 0), v('b', 300, 0), e('e1', 'a', 'b')), { knownDegenerate: ['e1'] })).rejects.toThrow(/still degenerate/);
+  });
+
+  it('runs the move check on several edges with different sources', async () => {
+    const xml = model(v('a', 0, 0), v('b', 300, 0), v('c', 0, 200), v('d', 300, 200), v('f', 0, 400), v('g', 300, 400), e('e1', 'a', 'b'), e('e2', 'c', 'd'), e('e3', 'f', 'g'), e('e4', 'a', 'd'));
+    const r = await assertUsableTopology(xml);
+    expect(r.routable).toBe(4);
+    expect(r.moveChecked).toBe(3);
   });
 });
