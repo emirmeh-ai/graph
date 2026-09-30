@@ -235,7 +235,9 @@ describe('importPack hardening (L1, L3, id collisions)', () => {
   });
 
   it('a zip whose header claims a tiny SVG but inflates to hundreds of MB is stopped early', () => {
+    const built = performance.now();
     const zip = zipSync({ 'evil/big.svg': new Uint8Array(300 * 1024 * 1024) }, { level: 1 });
+    const buildMs = performance.now() - built;
     const dv = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
     dv.setUint32(22, 64, true);
     for (let i = 0; i < zip.length - 4; i++) if (dv.getUint32(i, true) === 0x02014b50) dv.setUint32(i + 24, 64, true);
@@ -247,6 +249,9 @@ describe('importPack hardening (L1, L3, id collisions)', () => {
       expect(e).toBeInstanceOf(PackError);
     }
     if (files) expect(files.length).toBe(0);
-    expect(performance.now() - t).toBeLessThan(1000);
-  }, 30_000); // building the 300 MB fixture zip takes ~3 s alone and more under a loaded full-suite run
+    // Load-independent: compressing 300 MB costs at least as much as inflating it, so a guard that stops
+    // early must come in far below the time this same run spent building the fixture. A fixed wall-clock
+    // limit (it was 1 s) failed whenever the full parallel suite slowed this worker down.
+    expect(performance.now() - t).toBeLessThan(Math.max(buildMs / 4, 250));
+  }, 60_000); // building the 300 MB fixture takes ~3 s alone and up to ~15 s in the full parallel suite
 });
