@@ -312,6 +312,22 @@ export class MaxGraphEngine implements DiagramEngine {
     // each mouse move; the router computes preview routes for those positions, and updatePoints below substitutes them.
     // The model is untouched until the drop. Above this many dragged cells maxGraph falls back to the outline preview.
     if (selection) selection.maxLivePreview = 20;
+    // Clicking like draw.io. maxGraph already selects a group member's outermost unselected group on the first click and the
+    // member on the next (its initial-cell and delayed-selection hooks); draw.io also keeps a click on a sibling of the
+    // selected cell at that level, so moving between members of an open group does not jump back to the group.
+    if (selection) {
+      const initialCell = selection.getInitialCellForEvent.bind(selection);
+      selection.getInitialCellForEvent = (me) => {
+        const cell = me.getState()?.cell;
+        const openParent = graph.getSelectionCell()?.getParent();
+        if (cell && openParent?.isVertex() && cell.getParent() === openParent) return cell;
+        return initialCell(me);
+      };
+    }
+    // Shift-click extends or reduces the selection, like Ctrl/Cmd-click (draw.io). On a selected avoid edge, Shift-click
+    // still adds or removes a waypoint and the edge stays selected: its edge handler consumes that press and its release.
+    const isToggleEvent = graph.isToggleEvent.bind(graph);
+    graph.isToggleEvent = (evt) => isToggleEvent(evt) || !!(evt as MouseEvent | null)?.shiftKey;
     const view = graph.getView();
     const updatePoints = view.updatePoints.bind(view);
     view.updatePoints = (edge, points, source, target) => {
