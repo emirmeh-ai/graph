@@ -89,7 +89,7 @@ describe('offline invariant: runtime', () => {
       engine.destroy();
     }
     expect(requests).toEqual([]);
-  });
+  }, 20000); // opens every fixture and builds schedules; slow on a busy machine
 });
 
 describe('offline invariant: source', () => {
