@@ -42,9 +42,9 @@ afterEach(() => {
 });
 
 describe('registry', () => {
-  it('has the four importers, and every stub throws not implemented', async () => {
+  it('has the four importers, and every other stub throws not implemented', async () => {
     expect(IMPORTERS.map((i) => i.id)).toEqual(['mermaid', 'terraform', 'neighbors', 'vsdx']);
-    for (const entry of IMPORTERS) {
+    for (const entry of IMPORTERS.filter((i) => i.id !== 'mermaid')) {
       const importer = await entry.load();
       await expect(importer.import({ name: 'x', text: '' })).rejects.toThrow('not implemented');
     }
@@ -67,7 +67,7 @@ describe('EditorController import', () => {
     const { state } = setup();
     engine.addShape('rectangle', { x: 0, y: 0 });
     const before = engine.serialize();
-    await controller.importText('mermaid', 'graph TD; A-->B');
+    await controller.importText('terraform', '{}');
     expect(engine.serialize()).toBe(before);
     expect(state().notice).toMatchObject({ kind: 'error' });
     expect(state().notice!.text).toContain('not implemented');

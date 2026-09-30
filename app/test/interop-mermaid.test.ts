@@ -92,7 +92,8 @@ describe('mermaid import: warnings and security', { timeout: 60_000 }, () => {
     const g = await ir('flowchart TD\nA["<img src=x onerror=alert(1)>hi<script>alert(1)</script><b>bold</b><br/>two"] -->|"<i>e</i>"| B');
     expect(g.nodes[0].label).toBe('hibold\ntwo');
     expect(g.edges[0].label).toBe('e');
-    expect(plainLabel('&lt;script&gt;x&lt;/script&gt; #quot;q#')).toBe('<script>x</script> "q"');
+    expect(plainLabel('&lt;script&gt;x&lt;/script&gt; &quot;q&quot;')).toBe('<script>x</script> "q"');
+    expect((await ir('flowchart TD\nA["say #quot;hi#35;"]')).nodes[0].label).toBe('say "hi#');
     expect(plainLabel('a <b unterminated')).toBe('a');
     expect(plainLabel('`**md** text`')).toBe('**md** text');
   });
