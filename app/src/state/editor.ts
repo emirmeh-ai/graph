@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
-import type { IconDef } from '../icons/types';
+import { ICON_SIZE, type IconDef } from '../icons/types';
+import { loadIcons } from '../icons';
 import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
 import { buildSchedule, scheduleToCsv } from '../schedule/schedule';
 import type { AutosaveStorage } from '../io/autosave';
@@ -267,6 +268,20 @@ export class EditorController {
   /** Adds an icon to the active layer at the view centre; says so (and adds nothing) when that layer is locked or hidden. */
   addIcon(icon: IconDef): void {
     if (this.engine.addIcon(icon) === null) {
+      this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
+    }
+  }
+
+  /**
+   * Adds the icon dragged from the palette, centred on the drop point (a viewport point). Nothing happens for a drop
+   * outside the canvas or an unknown icon id; a locked or hidden active layer gets the same notice as addIcon.
+   */
+  async dropIcon(iconId: string, client: { x: number; y: number }): Promise<void> {
+    const at = this.engine.clientToGraph(client);
+    if (!at) return;
+    const icon = (await loadIcons()).icons.find((i) => i.id === iconId);
+    if (!icon) return;
+    if (this.engine.addIcon(icon, { x: at.x - ICON_SIZE / 2, y: at.y - ICON_SIZE / 2 }) === null) {
       this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
     }
   }

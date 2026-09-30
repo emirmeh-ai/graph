@@ -4,9 +4,13 @@ import type { EditorController } from '../state/editor';
 
 type Library = { icons: IconDef[]; categories: string[] };
 
+/** Drag data type of a palette icon; the value is the icon id. The canvas accepts it (see App). */
+export const ICON_DRAG_TYPE = 'application/x-graph-icon';
+
 /**
  * Collapsible icon palette. The artwork is a separate chunk that is fetched the first time the section is opened,
- * so the editor's first load carries no icon data. Click an icon to add it at the view centre.
+ * so the editor's first load carries no icon data. Click an icon to add it at the view centre, or drag it onto the
+ * canvas to place it where it is dropped.
  */
 export function IconPalette({ controller }: { controller: EditorController }) {
   const [open, setOpen] = useState(false);
@@ -69,6 +73,11 @@ export function IconPalette({ controller }: { controller: EditorController }) {
                     type="button"
                     title={`Add ${icon.label.toLowerCase()}`}
                     onClick={() => controller.addIcon(icon)}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(ICON_DRAG_TYPE, icon.id);
+                      e.dataTransfer.effectAllowed = 'copy';
+                    }}
                     className="flex flex-col items-center rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700"
                   >
                     <img src={iconImgSrc(icon.svg)} alt="" width={32} height={32} draggable={false} />

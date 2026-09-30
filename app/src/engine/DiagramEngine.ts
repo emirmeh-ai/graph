@@ -88,6 +88,11 @@ export interface DiagramEngine {
    * in (not looked up by id) so the artwork can stay in its lazy chunk.
    */
   addIcon(icon: IconDef, at?: Point): string | null;
+  /**
+   * The diagram point under a viewport (client) point, through the canvas offset, scroll, zoom and translate, for
+   * placing something dropped on the canvas. Null when the point is outside the canvas, or there is no canvas.
+   */
+  clientToGraph(client: Point): Point | null;
   /** Deletes the selected cells and the edges attached to them. Returns how many cells were selected. */
   deleteSelection(): number;
   selectionIds(): string[];

@@ -489,6 +489,19 @@ export class MaxGraphEngine implements DiagramEngine {
     return cell.getId() as string;
   }
 
+  clientToGraph(client: Point): Point | null {
+    const c = this.container;
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    if (client.x < r.left || client.x > r.right || client.y < r.top || client.y > r.bottom) return null;
+    const view = this.graph.getView();
+    const s = view.scale;
+    return {
+      x: (client.x - r.left - c.clientLeft + c.scrollLeft) / s - view.translate.x,
+      y: (client.y - r.top - c.clientTop + c.scrollTop) / s - view.translate.y,
+    };
+  }
+
   addIcon(icon: IconDef, at?: Point): string | null {
     if (!this.canCreate()) return null;
     const p = at ?? this.nextInsertPoint(ICON_SIZE, ICON_SIZE);
