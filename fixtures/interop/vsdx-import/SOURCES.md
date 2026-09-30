@@ -12,9 +12,9 @@ names it; nothing else depends on it.
 
 | File | Author (document properties) | What it holds | Notes |
 |---|---|---|---|
-| `60489.vsdx` | Kevin Nguyen | one page, 108 shapes, 15 connectors (11 glued at both ends, 4 branch off another connector), 2 layers, 4 masters, swimlane and stick figures | connector-to-connector glue becomes junction dots |
+| `60489.vsdx` | Kevin Nguyen | one page, 108 shapes, 15 connectors (11 glued at both ends, 4 branch off another connector), layers, 4 masters, flowchart shapes and stick figures | connector-to-connector glue becomes junction dots |
 | `60973.vsdx` | none set | four pages (Structural, Physical, Logical, Rack), 33 masters, network stencils, EMF pictures | 16 EMF pictures are not imported (warning); several free connectors |
-| `test.vsdx` | Pascal Essiembre | one page, 2 masters ("Classic" 3-D style groups), from the Basic Diagram template | no connectors |
+| `test.vsdx` | Pascal Essiembre | one page, 2 masters (a "Classic" grouped shape), from the Basic Diagram template | no connectors |
 | `test_text_extraction.vsdx` | none set | one page, 3 masters, text in several shapes | no connectors |
 
 Left out on purpose:

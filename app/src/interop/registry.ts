@@ -79,7 +79,7 @@ export const IMPORTERS: readonly ImporterEntry[] = [
     binary: true,
     // A zip: "PK\x03\x04". The head of a binary file is passed through latin1.
     sniff: (head) => head.startsWith('PK\u0003\u0004'),
-    load: async () => notImplemented('vsdx'),
+    load: async () => (await import('./vsdx')).vsdxImporter,
   },
 ];
 
