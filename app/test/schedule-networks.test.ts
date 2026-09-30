@@ -54,6 +54,7 @@ function expectedRows(xml: string): Expected[] {
     return c ? c.attrs.hostname?.trim() || text(c.label) || id! : '';
   };
   const role = (id?: string) => (id && page1.get(id)?.attrs.role) || '';
+  const dev = (id: string | undefined, attr: string) => (id && page1.get(id)?.attrs[attr]) || '';
   return [...page1.values()]
     .filter((c) => c.edge && !hidden(c))
     .map((c) => ({
@@ -67,6 +68,12 @@ function expectedRows(xml: string): Expected[] {
       fromPort: c.attrs.port_a ?? '',
       toDevice: name(c.target),
       toRole: role(c.target),
+      fromId: c.source && page1.get(c.source) ? c.source : undefined,
+      toId: c.target && page1.get(c.target) ? c.target : undefined,
+      fromVlan: dev(c.source, 'vlan'),
+      fromCircuit: dev(c.source, 'circuit'),
+      toVlan: dev(c.target, 'vlan'),
+      toCircuit: dev(c.target, 'circuit'),
       toPort: c.attrs.port_b ?? '',
       length: c.attrs.length ?? '',
       vlan: c.attrs.vlan ?? '',
