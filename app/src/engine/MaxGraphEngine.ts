@@ -537,10 +537,12 @@ export class MaxGraphEngine implements DiagramEngine {
       parent: this.activeLayer(),
       position: [this.snap(p.x), this.snap(p.y)],
       size: [ICON_SIZE, ICON_SIZE],
-      value: icon.role ? withAttributes('', { role: icon.role }) : '',
+      // Vendor brand rules: the service name stays next to a pack icon, and the artwork keeps its aspect (never stretched).
+      value: icon.role ? withAttributes(icon.pack ? icon.label : '', { role: icon.role }) : icon.pack ? icon.label : '',
       style: {
         shape: 'image',
         image: iconDataUri(icon.svg),
+        ...(icon.pack ? { imageAspect: 1 } : {}),
         verticalLabelPosition: 'bottom',
         verticalAlign: 'top',
         labelPosition: 'center',

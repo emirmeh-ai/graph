@@ -192,7 +192,8 @@ describe('round trip through .drawio', () => {
     second.load(xml);
     const cell = normalize(second.serialize()).get(id);
     expect(cell).toEqual(before);
-    expect(cell!.style).toMatchObject({ shape: 'image' });
+    expect(cell!.style).toMatchObject({ shape: 'image', imageAspect: '1' });
+    expect(cell!.label ?? '').toContain('Sample Virtual Machine'); // service name stays beside the icon
     expect(decode(String((cell!.style as Record<string, string>).image))).toBe(icon.svg); // artwork untouched
     second.destroy();
   });
