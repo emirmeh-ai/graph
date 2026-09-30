@@ -20,7 +20,7 @@ Date: 2026-09-29. Branch `feature/editor-core`.
 ## Not verified / open
 
 - Round trip through the draw.io app by a human. The draw.io desktop CLI re-save (a proxy) passed 5/5 files; see `p0-status.md`.
-- Dark-theme exports. (Hops inside the PDF export are verified: the arc is a curve in the PDF exported from Chrome, and `pdf.test.ts` checks it.)
+- Dark-theme exports: the SVG export uses the light palette whatever the theme (`export-svg.test.ts`, 4c9d085); PNG/PDF exported from a dark-theme session were not viewed in a browser. (Hops inside the PDF export are verified: the arc is a curve in the PDF exported from Chrome, and `pdf.test.ts` checks it.)
 - Performance on diagrams much larger than 300 shapes. The obstacle preview rebuilds the snapshot on every mouse move.
 - AWS icons, pending the terms review.
 - ~~Clicking a group member selects the child~~ Fixed, like draw.io: the first click selects the outermost group, each next click goes one level deeper, and dragging via a member moves the whole group. Browser-verified.
