@@ -136,7 +136,11 @@ function PackSection({
  * section each, loaded from the pack store on first expand. Click an icon to add it at the view centre; built-in
  * icons can also be dragged onto the canvas.
  */
-export function IconPalette({ controller, packs = idbPackStore() }: { controller: EditorController; packs?: PackStore }) {
+export function IconPalette({ controller, packs: packsProp }: { controller: EditorController; packs?: PackStore }) {
+  // One store for the palette's lifetime: a fresh one per render would open a new IndexedDB connection each time and
+  // change the identity PackSection's load effect depends on. A supplied store wins; the default is created lazily.
+  const [ownStore] = useState<{ current?: PackStore }>(() => ({}));
+  const packs = packsProp ?? (ownStore.current ??= idbPackStore());
   const [open, setOpen] = useState(false);
   const [library, setLibrary] = useState<Library | null>(null);
   const [failed, setFailed] = useState(false);
@@ -267,9 +271,10 @@ export function IconPalette({ controller, packs = idbPackStore() }: { controller
                 {...({ webkitdirectory: '', directory: '', multiple: true } as any)}
                 className="hidden"
                 onChange={(e) => {
-                  const list = e.target.files;
+                  // Copy first: in Chrome the FileList is live and clearing the value empties it.
+                  const list = Array.from(e.target.files ?? []);
                   e.target.value = '';
-                  if (list?.length) void runImport(() => packFromFileList(list));
+                  if (list.length) void runImport(() => packFromFileList(list));
                 }}
               />
             </span>
@@ -280,7 +285,7 @@ export function IconPalette({ controller, packs = idbPackStore() }: { controller
             </p>
           )}
           {packMetas?.map((meta) => (
-            <PackSection key={meta.id} meta={meta} packs={packs} controller={controller} query={query} onRemoved={refreshPacks} />
+            <PackSection key={`${meta.id}:${meta.importedAt}`}meta={meta} packs={packs} controller={controller} query={query} onRemoved={refreshPacks} />
           ))}
           <p className="mt-1 text-[10px] leading-snug text-slate-500">
             Imported packs stay in this browser and their artwork is never modified.
