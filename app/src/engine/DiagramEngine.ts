@@ -73,7 +73,15 @@ export type EngineEvent =
   /** `derived`: written by the router, not by the user, so it does not make the document modified. */
   | { type: 'change'; derived?: boolean }
   | { type: 'selection'; ids: string[] }
+  /** The view was laid out again (zoom, pan, move, re-route): edge paths from `edgePaths()` may have changed. */
+  | { type: 'geometry' }
   | { type: 'history'; canUndo: boolean; canRedo: boolean };
+
+/** An edge's drawn path as SVG path data, in the coordinate space of `overlayHost()` (view space: zoom and pan applied). */
+export interface EdgePath {
+  id: string;
+  d: string;
+}
 
 export interface DiagramEngine {
   /** Replaces the whole diagram with a draw.io `<mxGraphModel>`. Clears undo history; does not emit `change`. */
@@ -100,6 +108,10 @@ export interface DiagramEngine {
   /** Deletes the selected cells and the edges attached to them. Returns how many cells were selected. */
   deleteSelection(): number;
   selectionIds(): string[];
+  /** The drawn path of every visible edge that has a state. Empty without a canvas. */
+  edgePaths(): EdgePath[];
+  /** SVG group above the cells, in the same coordinates as `edgePaths()`, for drawing on top of the diagram. Null without a canvas. */
+  overlayHost(): SVGGElement | null;
   /** Every vertex and edge, in document order. */
   getCells(): CellInfo[];
   /** Sets or removes custom attributes. All changes are one undo step and report one `change`. */

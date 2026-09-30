@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
+import { TimelineClock } from '../anim/clock';
+import { AnimationOverlay } from '../anim/overlay';
 import { MaxGraphEngine } from '../engine/MaxGraphEngine';
 import type { DiagramEngine } from '../engine/DiagramEngine';
 import { indexedDbAutosave } from '../io/autosave';
 import { browserFiles } from '../io/files';
 import { EditorController, createEditorStore } from '../state/editor';
 import { applyTheme, initialTheme } from '../theme';
+import { AnimationBar, type AnimationSession } from './AnimationBar';
 import { confirmDiscard } from './confirm';
 import { ICON_DRAG_TYPE, IconPalette } from './IconPalette';
 import { LayersPanel } from './LayersPanel';
@@ -16,6 +19,7 @@ import { Toolbar } from './Toolbar';
 interface Session {
   engine: DiagramEngine;
   controller: EditorController;
+  anim: AnimationSession;
 }
 
 const isTextTarget = (t: EventTarget | null) =>
@@ -30,8 +34,12 @@ export function App() {
     applyTheme(theme);
     const engine = new MaxGraphEngine({ container: canvasRef.current! });
     const controller = new EditorController(engine, browserFiles, indexedDbAutosave(), createEditorStore(theme));
+    const clock = new TimelineClock();
+    // Non-production builds only: lets browser checks and the perf bench drive the editor.
+    if (import.meta.env.MODE !== 'production') (window as unknown as { __graph?: unknown }).__graph = { engine, clock };
+    const overlay = new AnimationOverlay(engine, clock);
     let disposed = false;
-    controller.restore().then(() => !disposed && setSession({ engine, controller }));
+    controller.restore().then(() => !disposed && setSession({ engine, controller, anim: { clock, overlay } }));
 
     const flush = () => void controller.flushAutosave();
     const onHide = () => document.visibilityState === 'hidden' && flush();
@@ -41,10 +49,12 @@ export function App() {
     window.addEventListener('beforeunload', unsaved);
 
     return () => {
+      delete (window as unknown as { __graph?: unknown }).__graph;
       disposed = true;
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('beforeunload', unsaved);
+      overlay.dispose();
       controller.dispose();
       engine.destroy();
     };
@@ -82,6 +92,7 @@ export function App() {
           </div>
         )}
       </div>
+      {session && <AnimationBar engine={session.engine} controller={session.controller} anim={session.anim} />}
       {session && <ScheduleSlot session={session} />}
     </div>
   );
