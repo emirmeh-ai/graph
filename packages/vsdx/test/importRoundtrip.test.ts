@@ -70,7 +70,7 @@ describe.each(FILES)('round trip %s', (file) => {
       expect(kept, `page ${i}`).toEqual([]);
 
       // Every edge keeps its ends and is left to the router.
-      for (const c of before.values().filter((x) => x.edge)) {
+      for (const c of [...before.values()].filter((x) => x.edge)) {
         const e = after.get(c.id)!;
         expect([e.source, e.target]).toEqual([c.source, c.target]);
         expect(e.style.libavoid).toBe('1');
