@@ -286,6 +286,20 @@ describe('scheduleToCsv', () => {
     expect(csv).toContain(',-5,'); // plain negative numbers are left alone
   });
 
+  it('guards a leading "-" unless the whole value is a plain number', () => {
+    const rows = buildSchedule([
+      v('a'),
+      v('b'),
+      e('e1', 'a', 'b', { notes: '-2+3+cmd|x', length: '-1.5', circuit: '-12', port_a: '-', vlan: '-10 m' }),
+    ]);
+    const csv = scheduleToCsv(rows);
+    expect(csv).toContain(",'-2+3+cmd|x,");
+    expect(csv).toContain(',-1.5,');
+    expect(csv).toContain(',-12,');
+    expect(csv).toContain(",'-,");
+    expect(csv).toContain(",'-10 m,");
+  });
+
   it('adds device VLAN and circuit for both ends (CSV only, not in the table or PDF columns)', () => {
     const rows = buildSchedule([
       v('a', 'r1', { vlan: '10,20', circuit: '=CKT "A"' }),
