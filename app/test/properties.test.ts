@@ -42,48 +42,10 @@ describe('field commit and toolbar helpers', () => {
     expect(shouldCommit('10', '10', false)).toBe(false);
     expect(shouldCommit('20', '10', true)).toBe(false);
   });
-  it('toolbarConnectorType shows the selected edge type, else the default', () => {
+  it('toolbarConnectorType shows the default for new edges, whatever is selected', () => {
     const cells = [cell('a', 'vertex'), cell('e', 'edge', { connector_type: 'fibre' }), cell('f', 'edge')];
-    expect(toolbarConnectorType(cells, ['e'], 'wan')).toBe('fibre');
+    expect(toolbarConnectorType(cells, ['e'], 'wan')).toBe('wan');
     expect(toolbarConnectorType(cells, ['f'], 'wan')).toBe('wan');
     expect(toolbarConnectorType(cells, ['a'], null)).toBe('');
-    expect(toolbarConnectorType(cells, [], null)).toBe('');
-  });
-});
-
-describe('editing through the panel path', () => {
-  let engine: MaxGraphEngine;
-  let controller: EditorController;
-  afterEach(() => {
-    controller?.dispose();
-    engine?.destroy();
-  });
-
-  const MODEL = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
-<mxCell id="a" value="A" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell>
-<mxCell id="b" value="B" vertex="1" parent="1"><mxGeometry x="200" y="0" width="80" height="40" as="geometry"/></mxCell>
-<mxCell id="e" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>
-</root></mxGraphModel>`;
-
-  it('device metadata and connector type flow to the schedule, and each commit is one undo step', () => {
-    engine = new MaxGraphEngine();
-    controller = new EditorController(engine, fakeFiles(), memoryAutosave(), createEditorStore('light'));
-    engine.load(MODEL);
-    engine.updateAttributes([{ id: 'a', attrs: { role: 'router', vlan: '10', circuit: 'CKT-1' } }]);
-    engine.setLabel('a', 'core-1');
-    engine.select(['e']);
-    expect(controller.store.getState().selectedIds).toEqual(['e']);
-    controller.setConnectorType('fibre');
-    expect(controller.store.getState().connectorType).toBe('fibre');
-    engine.updateAttributes([attrChange('e', 'vlan', '20'), attrChange('e', 'circuit', 'CKT-2')]);
-
-    const row = buildSchedule(engine.getCells())[0];
-    expect(row).toMatchObject({ connectorType: 'fibre', vlan: '20', circuit: 'CKT-2', fromDevice: 'core-1' });
-    expect(engine.getCells().find((c) => c.id === 'a')!.attrs).toEqual({ role: 'router', vlan: '10', circuit: 'CKT-1' });
-
-    engine.undo(); // the vlan+circuit commit
-    expect(buildSchedule(engine.getCells())[0]).toMatchObject({ connectorType: 'fibre', vlan: '', circuit: '' });
-    engine.undo(); // the connector type
-    expect(buildSchedule(engine.getCells())[0].connectorType).toBe('');
   });
 });

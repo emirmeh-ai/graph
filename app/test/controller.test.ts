@@ -27,6 +27,17 @@ afterEach(() => {
 });
 
 describe('EditorController', () => {
+  it('the toolbar connector type is a default for new edges and does not retype the selected edge', () => {
+    setup();
+    engine.load(`<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="a" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell><mxCell id="b" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="200" y="0" width="80" height="40" as="geometry"/></mxCell><mxCell id="e" style="edgeStyle=orthogonalEdgeStyle;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel>`);
+    engine.select(['e']);
+    controller.setConnectorType('wan');
+    expect(controller.store.getState().connectorType).toBe('wan');
+    expect(engine.getCells().find((c) => c.id === 'e')!.attrs.connector_type).toBeUndefined();
+    controller.setSelectionConnectorType('fibre');
+    expect(engine.getCells().find((c) => c.id === 'e')!.attrs.connector_type).toBe('fibre');
+  });
+
   it('starts clean, becomes dirty on edit, and tracks undo/redo and selection', () => {
     const { state } = setup();
     expect(state()).toMatchObject({ dirty: false, canUndo: false, fileName: UNTITLED });
@@ -191,6 +202,21 @@ describe('EditorController', () => {
     expect(autosave.record!.text.match(/vertex="1"/g)).toHaveLength(2);
   });
 
+  it('a route that lands after the autosave saves again, but only when the document is modified', async () => {
+    const { autosave } = setup();
+    const emit = (e: unknown) => (engine as unknown as { emit(e: unknown): void }).emit(e);
+    emit({ type: 'change', derived: true });
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(autosave.writes).toBe(0);
+    engine.addShape('rectangle');
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(autosave.writes).toBe(1);
+    emit({ type: 'change', derived: true });
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(autosave.writes).toBe(2);
+    expect(controller.store.getState().dirty).toBe(true);
+  });
+
   it('flushAutosave writes a pending autosave immediately, and is a no-op when nothing is pending', async () => {
     const { autosave } = setup();
     await controller.flushAutosave();
@@ -258,5 +284,26 @@ describe('EditorController', () => {
     expect(state().scheduleOpen).toBe(true);
     controller.toggleSchedule(false);
     expect(state().scheduleOpen).toBe(false);
+  });
+});
+
+describe('arrange fits the view', () => {
+  const M = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="a" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell><mxCell id="b" vertex="1" parent="1"><mxGeometry x="0" y="100" width="80" height="40" as="geometry"/></mxCell></root></mxGraphModel>`;
+  const layout = (x: number) => ({ layout: async () => new Map([['a', { x: 0, y: 0 }], ['b', { x, y: 100 }]]) });
+  const build = (x: number) => {
+    engine = new MaxGraphEngine({ layoutEngine: layout(x) });
+    controller = new EditorController(engine, fakeFiles(), memoryAutosave(), createEditorStore('light'), 1000);
+    engine.load(M);
+    return vi.spyOn(engine, 'zoomFit');
+  };
+  it('zooms to fit after arrange moved something', async () => {
+    const fit = build(300);
+    await controller.arrange('DOWN');
+    expect(fit).toHaveBeenCalledTimes(1);
+  });
+  it('leaves the view alone when nothing moved', async () => {
+    const fit = build(0);
+    await controller.arrange('DOWN');
+    expect(fit).not.toHaveBeenCalled();
   });
 });

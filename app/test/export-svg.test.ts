@@ -18,7 +18,6 @@ describe('exportSvg (headless)', () => {
     engine = new MaxGraphEngine();
     await openDocument(engine, fixture('network-branch.drawio'));
     const out = engine.exportSvg();
-    (await import('node:fs')).writeFileSync('C:/Users/Emir/AppData/Local/Temp/claude/C--Temp-Projects-GRAPH/487dd93f-c766-4ba6-b60a-23305608462a/scratchpad/branch.svg', out!.svg);
     expect(out).not.toBeNull();
   });
 });
@@ -36,5 +35,28 @@ describe('exportSvg line hops', () => {
 </root></mxGraphModel>`);
     const svg = engine.exportSvg()!.svg;
     expect(svg).toMatch(/ Q /);
+  });
+});
+
+describe('exportSvg theme', () => {
+  const xml = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="a" value="Router A" style="whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="0" y="100" width="120" height="60" as="geometry"/></mxCell>
+<mxCell id="b" value="Switch B" style="ellipse;html=1;" vertex="1" parent="1"><mxGeometry x="300" y="100" width="120" height="60" as="geometry"/></mxCell>
+<mxCell id="e" value="uplink" style="html=1;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel>`;
+
+  it('uses the light palette in the dark theme: same output as the light theme, labels present, theme kept on screen', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    engine = new MaxGraphEngine({ container });
+    engine.load(xml);
+    const light = engine.exportSvg()!.svg;
+    engine.setTheme('dark');
+    const bg = container.style.background;
+    const dark = engine.exportSvg()!.svg;
+    expect(dark).toBe(light);
+    for (const label of ['Router A', 'Switch B', 'uplink']) expect(dark).toContain(label);
+    expect(dark).toContain('stroke="#000000"');
+    for (const darkColour of ['#1f2937', '#9ca3af', '#e5e7eb', '#111827']) expect(dark).not.toContain(darkColour);
+    expect(container.style.background).toBe(bg); // the canvas stays dark after the export
   });
 });

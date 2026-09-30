@@ -48,9 +48,7 @@ export const labelText = (cell: CellInfo) => plainText(cell.label);
  */
 export const shouldCommit = (draft: string, stored: string, cancelled: boolean) => !cancelled && draft !== stored;
 
-/** The type the toolbar select shows: the selected edge's own type when it has one, else the default for new edges. */
-export function toolbarConnectorType(cells: CellInfo[], selectedIds: string[], fallback: ConnectorType | null): ConnectorType | '' {
-  const m = panelModel(cells, selectedIds);
-  const own = m.kind === 'edge' ? connectorTypeOf(m.cell) : '';
-  return own || fallback || '';
+/** The type the toolbar select shows: the default for new edges. The selected edge's own type is edited in the panel. */
+export function toolbarConnectorType(_cells: CellInfo[], _selectedIds: string[], fallback: ConnectorType | null): ConnectorType | '' {
+  return fallback || '';
 }

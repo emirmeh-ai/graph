@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
-import type { IconDef } from '../icons/types';
+import { ICON_SIZE, type IconDef } from '../icons/types';
+import { loadIcons } from '../icons';
 import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
 import { buildSchedule, scheduleToCsv } from '../schedule/schedule';
 import type { AutosaveStorage } from '../io/autosave';
@@ -78,7 +79,12 @@ export class EditorController {
     engine.setTheme(store.getState().theme);
     this.set({ activeLayerId: engine.activeLayerId() });
     this.unsubscribe = engine.subscribe((e) => {
-      if (e.type === 'change') {
+      if (e.type === 'change' && e.derived) {
+        // Route waypoints follow from the geometry; recomputing them after a load is not a user edit.
+        this.set({ revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection() });
+        // A full-tier route can land after the debounced save; save again so the autosave holds it.
+        if (this.store.getState().dirty) this.scheduleAutosave();
+      } else if (e.type === 'change') {
         this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection(), activeLayerId: engine.activeLayerId() });
         this.scheduleAutosave();
       } else if (e.type === 'refused') this.set({ notice: { kind: 'error', text: e.text } });
@@ -194,7 +200,8 @@ export class EditorController {
   }
 
   setConnectorType(connectorType: ConnectorType | null): void {
-    this.engine.setConnectorType(connectorType);
+    // The toolbar sets the default for new edges only; the properties panel edits the selection.
+    this.engine.setConnectorType(connectorType, { defaultOnly: true });
     this.set({ connectorType });
   }
 
@@ -219,7 +226,10 @@ export class EditorController {
     this.set({ arranging: true, notice: null });
     try {
       // A refusal (diagram changed mid-arrange) arrives as its own notice; only an empty result with no notice means nothing to lay out.
+      const before = this.store.getState().revision;
       const n = await this.engine.arrange(direction);
+      // Arranged shapes can land outside the view; fit it, but only when something actually moved.
+      if (n > 0 && this.store.getState().revision !== before) this.engine.zoomFit();
       if (n === 0 && !this.store.getState().notice) this.set({ notice: { kind: 'info', text: 'Nothing to arrange: add shapes first.' } });
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not arrange: ${message(e)}` } });
@@ -260,6 +270,20 @@ export class EditorController {
   /** Adds an icon to the active layer at the view centre; says so (and adds nothing) when that layer is locked or hidden. */
   addIcon(icon: IconDef): void {
     if (this.engine.addIcon(icon) === null) {
+      this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
+    }
+  }
+
+  /**
+   * Adds the icon dragged from the palette, centred on the drop point (a viewport point). Nothing happens for a drop
+   * outside the canvas or an unknown icon id; a locked or hidden active layer gets the same notice as addIcon.
+   */
+  async dropIcon(iconId: string, client: { x: number; y: number }): Promise<void> {
+    const at = this.engine.clientToGraph(client);
+    if (!at) return;
+    const icon = (await loadIcons()).icons.find((i) => i.id === iconId);
+    if (!icon) return;
+    if (this.engine.addIcon(icon, { x: at.x - ICON_SIZE / 2, y: at.y - ICON_SIZE / 2 }) === null) {
       this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
     }
   }

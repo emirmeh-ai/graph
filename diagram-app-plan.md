@@ -117,7 +117,7 @@ Status: **verified** = licence read from the project's own page this session; **
 - Typed connectors as style presets, device role/VLAN/circuit metadata with an editing panel. *Status: done (fibre/copper/wan presets, properties panel; see `docs/decisions/p1-status.md`).*
 - Groups, containers, layers, align and arrange (elkjs for arrange). *Status: done.*
 - `.drawio` open/save, PNG/SVG/PDF export, File System Access API save, IndexedDB autosave, light/dark theme. *Status: done; round trip through the draw.io app itself not yet checked.*
-- Starter icon set: basic network devices plus AWS, lazy-loaded. *Status: 22 original vendor-neutral icons done. AWS deferred until the icon-kit terms are reviewed (`docs/decisions/p1-icons.md`).*
+- Starter icon set: basic network devices plus AWS, lazy-loaded. *Status: 22 original vendor-neutral icons done. AWS dropped from Phase 1 (decision 2026-09-29): the AWS terms allow drawing diagrams with the icons but do not clearly allow bundling them in an app, so we ship generic icons only (`docs/decisions/p1-aws-icons.md`).*
 - Invariant: no login, no network calls. The editor works fully offline.
 
 **Exit criteria:**

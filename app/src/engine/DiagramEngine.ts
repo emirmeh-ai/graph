@@ -66,7 +66,8 @@ export type EngineEvent =
   | { type: 'load' }
   /** An action was refused (e.g. drawing an edge while the active layer is locked); `text` is fit to show the user. */
   | { type: 'refused'; text: string }
-  | { type: 'change' }
+  /** `derived`: written by the router, not by the user, so it does not make the document modified. */
+  | { type: 'change'; derived?: boolean }
   | { type: 'selection'; ids: string[] }
   | { type: 'history'; canUndo: boolean; canRedo: boolean };
 
@@ -87,6 +88,11 @@ export interface DiagramEngine {
    * in (not looked up by id) so the artwork can stay in its lazy chunk.
    */
   addIcon(icon: IconDef, at?: Point): string | null;
+  /**
+   * The diagram point under a viewport (client) point, through the canvas offset, scroll, zoom and translate, for
+   * placing something dropped on the canvas. Null when the point is outside the canvas, or there is no canvas.
+   */
+  clientToGraph(client: Point): Point | null;
   /** Deletes the selected cells and the edges attached to them. Returns how many cells were selected. */
   deleteSelection(): number;
   selectionIds(): string[];
@@ -156,7 +162,11 @@ export interface DiagramEngine {
   /** Replaces the selection with the cells that have these ids (unknown ids are ignored). */
   select(ids: string[]): void;
 
-  /** The whole diagram as SVG, independent of the on-screen zoom and theme. Null when the diagram is empty. */
+  /**
+   * The whole diagram as SVG, independent of the on-screen zoom and theme. Null when the diagram is empty.
+   * Exports always use the light palette (black strokes and text, white default fills), also in the dark theme, so a
+   * printed or shared file is readable; the canvas keeps its theme. PNG adds a white background; the PDF embeds this SVG.
+   */
   exportSvg(margin?: number): SvgExport | null;
 
   undo(): void;
@@ -173,7 +183,7 @@ export interface DiagramEngine {
    * Edges already at that type, and (for `null`) edges without one, are skipped, so a hand-styled untyped edge is never touched.
    * Style and attribute change in one undo step; routing keys are untouched. Unless `selectionOnly`, it also becomes the type of edges created from now on.
    */
-  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean }): void;
+  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean; defaultOnly?: boolean }): void;
   /** Line hops (draw.io jumpStyle=arc): applies to the selected edges and to edges created from now on. One undo step. */
   setLineJumps(on: boolean): void;
 

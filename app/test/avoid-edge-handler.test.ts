@@ -75,13 +75,17 @@ describe('AvoidEdgeHandler', () => {
     expect(engine.canUndo()).toBe(false);
   });
   it('shift-click on the edge adds a waypoint, shift-click on a waypoint removes it', () => {
-    const { handler } = setup('libavoid=1;', '<Array as="points"><mxPoint x="100" y="60"/></Array>');
+    const { handler, state } = setup('libavoid=1;', '<Array as="points"><mxPoint x="100" y="60"/></Array>');
     const h = handler as AvoidEdgeHandler;
     const add = vi.spyOn(h, 'addPoint').mockImplementation(() => {});
     const remove = vi.spyOn(h, 'removePoint').mockImplementation(() => {});
     const handle = vi.spyOn(h, 'getHandleForEvent');
-    const me = (shiftKey: boolean) => ({ isConsumed: () => false, consume: vi.fn(), getEvent: () => ({ shiftKey }) }) as never;
+    const me = (shiftKey: boolean, on: unknown = state) => ({ isConsumed: () => false, consume: vi.fn(), getEvent: () => ({ shiftKey }), getState: () => on }) as never;
     handle.mockReturnValue(null);
+    const sup = vi.spyOn(EdgeHandler.prototype, 'mouseDown').mockImplementation(() => {});
+    h.mouseDown({} as never, me(true, null)); // shift-press on the background or another cell: not a waypoint
+    expect(add).not.toHaveBeenCalled();
+    sup.mockRestore();
     h.mouseDown({} as never, me(true));
     expect(add).toHaveBeenCalledOnce();
     handle.mockReturnValue(1);

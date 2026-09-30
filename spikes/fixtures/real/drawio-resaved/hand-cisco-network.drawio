@@ -1,0 +1,83 @@
+<mxfile host="Electron" agent="hand-written">
+  <diagram id="pg1" name="Cisco core">
+    <mxGraphModel dx="-456" dy="-154" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="0" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <UserObject label="R1 &amp;lt;core&amp;gt;" role="router" vlan="10" anim_speed="fast" id="r1">
+          <mxCell parent="1" style="shape=mxgraph.cisco.routers.router;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;" vertex="1">
+            <mxGeometry height="64" width="64" x="400" y="40" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <UserObject label="SW1" role="switch" vlan="20" id="sw1">
+          <mxCell parent="1" style="shape=mxgraph.cisco.switches.layer_3_switch;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;" vertex="1">
+            <mxGeometry height="64" width="64" x="200" y="200" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <UserObject label="SW2" role="switch" vlan="20" id="sw2">
+          <mxCell parent="1" style="shape=mxgraph.cisco.switches.workgroup_switch;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;" vertex="1">
+            <mxGeometry height="64" width="64" x="600" y="200" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <UserObject label="FW1" role="firewall" vlan="1" id="fw">
+          <mxCell parent="1" style="shape=mxgraph.cisco.security.firewall;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;" vertex="1">
+            <mxGeometry height="64" width="64" x="400" y="200" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <UserObject label="PC1" role="workstation" vlan="20" id="pc1">
+          <mxCell parent="1" style="shape=mxgraph.cisco.computers_and_peripherals.pc;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;" vertex="1">
+            <mxGeometry height="64" width="64" x="120" y="380" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <UserObject label="SRV1" role="server" vlan="30" id="srv">
+          <mxCell parent="1" style="shape=mxgraph.cisco.servers.standard_host;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;" vertex="1">
+            <mxGeometry height="64" width="64" x="680" y="380" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="e1" edge="1" parent="1" source="r1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;strokeWidth=2;" target="fw" value="10G fibre">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <object label="uplink 1" connector_type="fibre" anim_flow="1" anim_dir="forward" id="e2">
+          <mxCell edge="1" parent="1" source="r1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;jumpStyle=arc;jumpSize=8;strokeColor=#FF8000;dashed=1;" target="sw1">
+            <mxGeometry relative="1" as="geometry">
+              <Array as="points">
+                <mxPoint x="232" y="72" />
+              </Array>
+            </mxGeometry>
+          </mxCell>
+        </object>
+        <mxCell id="e3" edge="1" parent="1" source="r1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;jumpStyle=arc;jumpSize=8;" target="sw2" value="uplink 2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="632" y="72" />
+              <mxPoint x="632" y="120" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="sw1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" target="pc1" value="Gi0/1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="152" y="300" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="sw2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="srv" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="632" y="300" />
+              <mxPoint x="712" y="300" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="sw1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jumpStyle=gap;" target="sw2" value="trunk">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="232" y="330" />
+              <mxPoint x="632" y="330" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

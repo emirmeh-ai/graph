@@ -10,6 +10,7 @@ export interface RouteInput {
   shapes: ShapeInput[];
   edges: EdgeInput[];
   tier: Tier;
+  scope?: 'local';
 }
 
 const FATAL_AFTER_ERRORS = 2;

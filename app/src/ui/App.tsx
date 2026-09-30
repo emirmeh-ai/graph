@@ -7,7 +7,7 @@ import { browserFiles } from '../io/files';
 import { EditorController, createEditorStore } from '../state/editor';
 import { applyTheme, initialTheme } from '../theme';
 import { confirmDiscard } from './confirm';
-import { IconPalette } from './IconPalette';
+import { ICON_DRAG_TYPE, IconPalette } from './IconPalette';
 import { LayersPanel } from './LayersPanel';
 import { PropertiesPanel } from './PropertiesPanel';
 import { SchedulePanel } from './SchedulePanel';
@@ -59,7 +59,22 @@ export function App() {
             <IconPalette controller={session.controller} />
           </div>
         )}
-        <div ref={canvasRef} className="relative min-w-0 flex-1 overflow-auto" data-testid="canvas" />
+        <div
+          ref={canvasRef}
+          className="relative min-w-0 flex-1 overflow-auto"
+          data-testid="canvas"
+          onDragOver={(e) => {
+            if (!session || !e.dataTransfer.types.includes(ICON_DRAG_TYPE)) return;
+            e.preventDefault(); // accept the drop
+            e.dataTransfer.dropEffect = 'copy';
+          }}
+          onDrop={(e) => {
+            const id = e.dataTransfer.getData(ICON_DRAG_TYPE);
+            if (!session || !id) return;
+            e.preventDefault();
+            void session.controller.dropIcon(id, { x: e.clientX, y: e.clientY });
+          }}
+        />
         {session && (
           <div className="flex min-h-0 w-56 shrink-0 flex-col">
             <PropertiesPanel engine={session.engine} controller={session.controller} />

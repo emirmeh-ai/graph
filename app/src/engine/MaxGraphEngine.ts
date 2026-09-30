@@ -48,6 +48,7 @@ import { AvoidEdgeHandler } from './avoid/AvoidEdgeHandler';
 import { AvoidRouter } from './avoid/AvoidRouter';
 import type { EdgeInput, ShapeInput, Tier } from './avoid/core';
 import type { RouteRequest, RouteResponse } from './avoid/protocol';
+import { buildRouteIndex, localSnapshot, type IndexedEdgeInput, type RouteIndex } from './avoid/neighbourhood';
 
 /** What the engine needs from a routing worker; a real Worker satisfies it, tests pass a fake. */
 export interface AvoidWorker {
@@ -59,6 +60,8 @@ export interface AvoidWorker {
 /** Gives up respawning a crashing worker after this many consecutive fatal errors. */
 const MAX_RESPAWNS = 3;
 const HOLD_TIMEOUT_MS = 1500;
+/** From this many routed shapes up, drag previews route only the dragged shapes' neighbourhood (see avoid/neighbourhood.ts). */
+export const LOCAL_PREVIEW_MIN_SHAPES = 150;
 
 function createBrowserWorker(): AvoidWorker | undefined {
   if (typeof Worker === 'undefined') return undefined; // vitest/jsdom, very old browsers
@@ -79,6 +82,18 @@ function isPinned(style: Record<string, unknown> | undefined | null): boolean {
 const GRID = 10;
 const GROUP_PADDING = 10;
 
+/** What a group made in the editor looks like: a faint dashed frame with its label inside, top-left. Plain `group` cells from draw.io files keep their own style. */
+const GROUP_LOOK = {
+  dashed: 1,
+  strokeColor: '#64748b',
+  fillColor: '#94a3b8',
+  fillOpacity: 15,
+  verticalAlign: 'top',
+  align: 'left',
+  spacingLeft: 6,
+  spacingTop: 2,
+  html: 1,
+};
 const isLockedStyle = (style: Record<string, unknown> | undefined | null) => String(style?.locked) === '1';
 const isGroupStyle = (style: Record<string, unknown> | undefined | null) =>
   ((style?.baseStyleNames as string[] | undefined) ?? []).includes('group');
@@ -105,6 +120,42 @@ export interface MaxGraphEngineOptions {
   createAvoidWorker?: () => AvoidWorker | undefined;
   /** Test seam: the auto-layout used by arrange(). Defaults to ELK, loaded on first use. */
   layoutEngine?: LayoutEngine;
+}
+
+/**
+ * maxGraph parses a style token with `split('=')` and keeps only the second part, so a value that contains '='
+ * (the base64 padding of `image=data:image/svg+xml,...==`) loses everything after it. Hide every '=' after the first
+ * in a token behind a private-use character for the import, then put them back on the imported cells.
+ */
+const EQ_MASK = String.fromCharCode(0xe000);
+export function protectStyleEquals(xml: string): string {
+  if (!/style="[^"]*=[^";]*=/.test(xml)) return xml;
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  if (doc.getElementsByTagName('parsererror')[0]) return xml;
+  for (const el of Array.from(doc.getElementsByTagName('*'))) {
+    const style = el.getAttribute('style');
+    if (!style || !style.includes('=')) continue;
+    el.setAttribute(
+      'style',
+      style
+        .split(';')
+        .map((t) => {
+          const i = t.indexOf('=');
+          return i < 0 ? t : t.slice(0, i + 1) + t.slice(i + 1).split('=').join(EQ_MASK);
+        })
+        .join(';'),
+    );
+  }
+  return new XMLSerializer().serializeToString(doc);
+}
+function restoreStyleEquals(cells: Record<string, Cell> | null | undefined): void {
+  for (const cell of Object.values(cells ?? {})) {
+    const style = cell.getStyle() as Record<string, unknown> | null;
+    if (!style) continue;
+    for (const [k, v] of Object.entries(style)) {
+      if (typeof v === 'string' && v.includes(EQ_MASK)) style[k] = v.split(EQ_MASK).join('=');
+    }
+  }
 }
 
 export class MaxGraphEngine implements DiagramEngine {
@@ -158,6 +209,9 @@ export class MaxGraphEngine implements DiagramEngine {
   private lastOffsets?: Map<Cell, { dx: number; dy: number }>;
   /** Whether this drag has any unpinned avoid edge; decided once per drag so idle drags cost nothing per mouse move. */
   private previewEnabled?: boolean;
+  /** Built on a drag's first preview frame and kept while the model is unchanged, so a mouse move does not re-walk the model. */
+  private dragIndex?: { gen: number; cells: Cell[]; id: number; moved: Set<string>; index?: RouteIndex };
+  private dragIndexes = 0;
 
   private readonly layoutEngine: LayoutEngine;
   /** Bumps on load and on every edit that is not a route write; arrange() drops its result if it changed while ELK ran. */
@@ -258,6 +312,22 @@ export class MaxGraphEngine implements DiagramEngine {
     // each mouse move; the router computes preview routes for those positions, and updatePoints below substitutes them.
     // The model is untouched until the drop. Above this many dragged cells maxGraph falls back to the outline preview.
     if (selection) selection.maxLivePreview = 20;
+    // Clicking like draw.io. maxGraph already selects a group member's outermost unselected group on the first click and the
+    // member on the next (its initial-cell and delayed-selection hooks); draw.io also keeps a click on a sibling of the
+    // selected cell at that level, so moving between members of an open group does not jump back to the group.
+    if (selection) {
+      const initialCell = selection.getInitialCellForEvent.bind(selection);
+      selection.getInitialCellForEvent = (me) => {
+        const cell = me.getState()?.cell;
+        const openParent = graph.getSelectionCell()?.getParent();
+        if (cell && openParent?.isVertex() && cell.getParent() === openParent) return cell;
+        return initialCell(me);
+      };
+    }
+    // Shift-click extends or reduces the selection, like Ctrl/Cmd-click (draw.io). On a selected avoid edge, Shift-click
+    // still adds or removes a waypoint and the edge stays selected: its edge handler consumes that press and its release.
+    const isToggleEvent = graph.isToggleEvent.bind(graph);
+    graph.isToggleEvent = (evt) => isToggleEvent(evt) || !!(evt as MouseEvent | null)?.shiftKey;
     const view = graph.getView();
     const updatePoints = view.updatePoints.bind(view);
     view.updatePoints = (edge, points, source, target) => {
@@ -316,6 +386,7 @@ export class MaxGraphEngine implements DiagramEngine {
         this.dragging = true;
         this.previewEnabled = undefined;
         this.finishHold(); // a new drag must not inherit the previous drop's held routes
+        this.dragIndex = undefined;
         this.previewPoints.clear();
         start(...args);
       };
@@ -363,7 +434,7 @@ export class MaxGraphEngine implements DiagramEngine {
       if (this.previewing && this.dropping && !this.routing) this.droppedDuringPreview = true;
       // Any other edit while held routes are shown (pin, waypoint, undo) must not be painted over by them.
       else if (this.holdingPreview && !this.routing) this.finishHold();
-      this.emit({ type: 'change' });
+      this.emit(this.routing ? { type: 'change', derived: true } : { type: 'change' });
       this.scheduleHopRefresh();
       if (!this.routing) {
         this.clearOrphanedRoutes();
@@ -382,7 +453,8 @@ export class MaxGraphEngine implements DiagramEngine {
     this.loading = true;
     try {
       this.graph.clearSelection();
-      new ModelXmlSerializer(this.graph.getDataModel()).import(modelXml);
+      new ModelXmlSerializer(this.graph.getDataModel()).import(protectStyleEquals(modelXml));
+      restoreStyleEquals(this.graph.getDataModel().cells);
     } finally {
       this.loading = false;
     }
@@ -415,6 +487,19 @@ export class MaxGraphEngine implements DiagramEngine {
     });
     this.graph.setSelectionCell(cell);
     return cell.getId() as string;
+  }
+
+  clientToGraph(client: Point): Point | null {
+    const c = this.container;
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    if (client.x < r.left || client.x > r.right || client.y < r.top || client.y > r.bottom) return null;
+    const view = this.graph.getView();
+    const s = view.scale;
+    return {
+      x: (client.x - r.left - c.clientLeft + c.scrollLeft) / s - view.translate.x,
+      y: (client.y - r.top - c.clientTop + c.scrollTop) / s - view.translate.y,
+    };
   }
 
   addIcon(icon: IconDef, at?: Point): string | null {
@@ -462,7 +547,7 @@ export class MaxGraphEngine implements DiagramEngine {
     const top = Math.min(...abs.map((b) => b.y)) - GROUP_PADDING;
     const right = Math.max(...abs.map((b) => b.x + b.w)) + GROUP_PADDING;
     const bottom = Math.max(...abs.map((b) => b.y + b.h)) + GROUP_PADDING;
-    const group = new MxCell('', new Geometry(left - frame.x, top - frame.y, right - left, bottom - top), { baseStyleNames: ['group'] } as CellStyle);
+    const group = new MxCell('', new Geometry(left - frame.x, top - frame.y, right - left, bottom - top), { baseStyleNames: ['group'], ...GROUP_LOOK } as unknown as CellStyle);
     group.setVertex(true);
     group.setConnectable(false);
     const model = this.graph.getDataModel();
@@ -1052,8 +1137,9 @@ export class MaxGraphEngine implements DiagramEngine {
     };
   }
 
-  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean }): void {
+  setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean; defaultOnly?: boolean }): void {
     if (!options?.selectionOnly) this.connectorType = type;
+    if (options?.defaultOnly) return;
     // Only edges that would actually change: same type again is a no-op, and clearing leaves untyped edges (which may be hand-styled) alone.
     const edges = this.graph
       .getSelectionCells()
@@ -1234,6 +1320,7 @@ export class MaxGraphEngine implements DiagramEngine {
   }
 
   private endPreview(): void {
+    this.dragIndex = undefined;
     this.previewing = false;
     this.droppedDuringPreview = false;
     this.previewEnabled = undefined;
@@ -1259,15 +1346,57 @@ export class MaxGraphEngine implements DiagramEngine {
   /** Cheap-tier request for the positions of a drag in progress. Touches neither the model nor undo history. */
   private requestPreviewRoutes(offsets: Map<Cell, { dx: number; dy: number }>): void {
     if (this.loading || this.destroyed) return;
-    const snap = this.snapshotForRouter(offsets);
-    if (!snap.edges.length) return;
-    const key = 'cheap' + JSON.stringify(snap);
+    const { snap, key, local } = this.previewSnapshot(offsets);
+    if (!snap.edges.length) {
+      // Nothing routed near the dragged shapes any more: edges left behind go back to their model routes.
+      if (local && this.previewPoints.size) {
+        const ids = [...this.previewPoints.keys()];
+        this.previewPoints.clear();
+        this.relayoutEdges(ids);
+      }
+      return;
+    }
     if (key === this.lastRequestKey) return;
     const router = this.ensureAvoidRouter();
     if (!router) return;
     this.lastRequestKey = key;
     this.lastRequestTier = 'cheap';
-    router.request({ ...snap, tier: 'cheap' });
+    router.request({ ...snap, tier: 'cheap', ...(local ? { scope: 'local' as const } : {}) });
+  }
+
+  /**
+   * The snapshot for one drag frame and its dedupe key. Small diagrams send the whole graph (keyed by its JSON). From
+   * LOCAL_PREVIEW_MIN_SHAPES up, the model is indexed once per drag and each frame sends only the dragged shapes'
+   * neighbourhood, keyed by the drag and its offset: no whole-graph walk or stringify per mouse move.
+   */
+  private previewSnapshot(offsets: Map<Cell, { dx: number; dy: number }>): { snap: { shapes: ShapeInput[]; edges: EdgeInput[] }; key: string; local: boolean } {
+    const cells = [...offsets.keys()];
+    let d = this.dragIndex;
+    if (!d || d.gen !== this.docGen || d.cells.length !== cells.length || d.cells.some((c, i) => c !== cells[i])) {
+      d = this.dragIndex = { gen: this.docGen, cells, id: ++this.dragIndexes, moved: new Set() };
+      const whole = this.snapshotForRouter();
+      if (whole.shapes.length >= LOCAL_PREVIEW_MIN_SHAPES) {
+        const model = this.graph.getDataModel();
+        const edges: IndexedEdgeInput[] = whole.edges.map((e) => {
+          const cell = model.getCell(e.id)!;
+          const o = this.originOf(cell);
+          return { ...e, points: (cell.getGeometry()?.points ?? []).map((p) => ({ x: p.x + o.x, y: p.y + o.y })) };
+        });
+        d.index = buildRouteIndex(whole.shapes, edges);
+        const walk = (c: Cell) => {
+          if (c.isVertex()) d!.moved.add(c.getId() as string);
+          c.getChildren().forEach(walk);
+        };
+        cells.forEach(walk);
+      }
+    }
+    if (!d.index) {
+      const snap = this.snapshotForRouter(offsets);
+      return { snap, key: 'cheap' + JSON.stringify(snap), local: false };
+    }
+    // previewOffsets gives every top-level dragged vertex the same shift.
+    const { dx, dy } = offsets.values().next().value ?? { dx: 0, dy: 0 };
+    return { snap: localSnapshot(d.index, d.moved, dx, dy), key: `local:${d.id}:${dx},${dy}`, local: true };
   }
 
   /** Stores preview routes and has the selection handler re-lay-out the dragged frame through them (view only). */
@@ -1275,12 +1404,26 @@ export class MaxGraphEngine implements DiagramEngine {
     const selection = this.graph.getPlugin<SelectionHandler>('SelectionHandler');
     if (!selection || this.destroyed) return;
     const model = this.graph.getDataModel();
+    const before = new Map(this.previewPoints);
     this.previewPoints.clear();
     for (const { edgeId, points } of res.routes) {
       const cell = model.getCell(edgeId);
       const style = cell?.getStyle() as Record<string, unknown> | undefined;
       if (!cell || !cell.isEdge() || !isAvoidStyle(style) || isPinned(style)) continue;
       this.previewPoints.set(edgeId, points.slice(1, -1).map((p) => ({ x: p.x, y: p.y })));
+    }
+    // Only edges whose preview route changed (or that left the preview) need laying out again.
+    const same = (a: Point[] | undefined, b: Point[]) => !!a && a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y);
+    const changed = [...this.previewPoints].filter(([id, pts]) => !same(before.get(id), pts)).map(([id]) => id);
+    for (const id of before.keys()) if (!this.previewPoints.has(id)) changed.push(id);
+    if (!changed.length) return; // the last frame already drew these routes
+    // Edges not attached to a dragged shape (the dragged shape is only an obstacle) are not part of the handler's frame:
+    // invalidate them so the frame's own validate lays them out through their preview routes too (one whole-view validate
+    // per response, not two), so they move away as the shape nears instead of jumping on the drop.
+    const view = this.graph.getView();
+    for (const id of changed) {
+      const cell = model.getCell(id);
+      if (cell) view.invalidate(cell);
     }
     // The handler restores the dragged states after each frame, so an edge revalidated on its own would be laid out
     // against the undragged shapes: re-run the frame, which shifts the states, validates, and restores.
@@ -1290,9 +1433,6 @@ export class MaxGraphEngine implements DiagramEngine {
     } finally {
       this.applyingPreview = false;
     }
-    // Edges not attached to a dragged shape (the dragged shape is only an obstacle) are not part of the handler's frame:
-    // lay them out through their preview routes too, so they move away as the shape nears instead of jumping on the drop.
-    this.relayoutEdges([...this.previewPoints.keys()], true);
   }
 
   /** Re-lays out edges from the model, or (`preview`) through the current preview routes. View only. */
