@@ -248,5 +248,5 @@ describe('importPack hardening (L1, L3, id collisions)', () => {
     }
     if (files) expect(files.length).toBe(0);
     expect(performance.now() - t).toBeLessThan(1000);
-  });
+  }, 30_000); // building the 300 MB fixture zip takes ~3 s alone and more under a loaded full-suite run
 });
