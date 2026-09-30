@@ -93,7 +93,7 @@ export class EditorController {
       } else if (e.type === 'refused') this.set({ notice: { kind: 'error', text: e.text } });
       else if (e.type === 'load') this.set({ revision: this.store.getState().revision + 1, activeLayerId: engine.activeLayerId() });
       else if (e.type === 'history') this.set({ canUndo: e.canUndo, canRedo: e.canRedo });
-      else this.set({ selectionCount: e.ids.length, selectedIds: e.ids, hasPinnedSelection: engine.hasPinnedSelection() });
+      else if (e.type === 'selection') this.set({ selectionCount: e.ids.length, selectedIds: e.ids, hasPinnedSelection: engine.hasPinnedSelection() });
     });
   }
 

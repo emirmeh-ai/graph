@@ -79,3 +79,55 @@ describe('flow palette contrast', () => {
     },
   );
 });
+
+import { PathTable, PARTICLE_GAP, dashOffset, particleDistances } from '../src/anim/sampler';
+
+const line = (len: number) => ({
+  getTotalLength: () => len,
+  getPointAtLength: (d: number) => ({ x: d, y: 0 }),
+});
+
+describe('PathTable', () => {
+  it('interpolates points along the path and clamps at the ends', () => {
+    const t = new PathTable(line(100));
+    expect(t.at(0).x).toBeCloseTo(0);
+    expect(t.at(37).x).toBeCloseTo(37, 3);
+    expect(t.at(1000).x).toBeCloseTo(100);
+    expect(t.at(-5).x).toBeCloseTo(0);
+  });
+
+  it('handles a zero-length path', () => {
+    const t = new PathTable(line(0));
+    expect(t.length).toBe(0);
+    expect(t.at(5)).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('particleDistances', () => {
+  const flow = { speed: 50, offset: 1 };
+  it('shows nothing before the start offset', () => {
+    expect(particleDistances(flow, 200, 0.5, false)).toEqual([]);
+  });
+  it('spaces particles by the gap and moves them at the speed', () => {
+    const a = particleDistances(flow, 200, 1.2, false);
+    expect(a[0]).toBeCloseTo(10);
+    expect(a[1] - a[0]).toBe(PARTICLE_GAP);
+    const b = particleDistances(flow, 200, 1.3, false);
+    expect(b[0] - a[0]).toBeCloseTo(5);
+  });
+  it('mirrors distances for reverse and returns none on an empty path', () => {
+    expect(particleDistances(flow, 200, 1.2, true)[0]).toBeCloseTo(190);
+    expect(particleDistances(flow, 0, 5, false)).toEqual([]);
+  });
+  it('is a pure function of time, so scrubbing back gives the same frame', () => {
+    expect(particleDistances(flow, 200, 3, false)).toEqual(particleDistances(flow, 200, 3, false));
+  });
+});
+
+describe('dashOffset', () => {
+  it('is 0 before the offset and moves with time', () => {
+    expect(dashOffset({ speed: 10, offset: 2 }, 1, false)).toBe(0);
+    expect(dashOffset({ speed: 10, offset: 2 }, 3, false)).toBe(-10);
+    expect(dashOffset({ speed: 10, offset: 2 }, 3, true)).toBe(10);
+  });
+});

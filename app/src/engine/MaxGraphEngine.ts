@@ -35,8 +35,10 @@ import type {
   SvgExport,
   Theme,
   Tool,
+  EdgePath,
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
+import { polylineData, strokePathData } from './edgePath';
 import { escapeLabelText, sanitizeLabelHtml } from './sanitize';
 import { alignBoxes, distributeBoxes, type AlignMode, type Box, type DistributeAxis, type Shifts } from './align';
 import { DEFAULT_LAYER_SPACING, DEFAULT_NODE_SPACING, elkLayout, type ArrangeDirection, type ArrangeOptions, type LayoutEngine } from './arrange';
@@ -343,6 +345,11 @@ export class MaxGraphEngine implements DiagramEngine {
     view.updatePoints = (edge, points, source, target) => {
       const preview = this.inPreviewFrame || this.holdingPreview ? this.previewPoints.get(edge.cell.getId() as string) : undefined;
       updatePoints(edge, preview ? preview.map((p) => new MxPoint(p.x - edge.origin.x, p.y - edge.origin.y)) : points, source, target);
+    };
+    const validate = view.validate.bind(view);
+    view.validate = (cell) => {
+      validate(cell);
+      this.emit({ type: 'geometry' });
     };
     if (selection) {
       const start = selection.start.bind(selection);
@@ -1004,6 +1011,23 @@ export class MaxGraphEngine implements DiagramEngine {
 
   selectionIds(): string[] {
     return this.graph.getSelectionCells().map((c) => c.getId() as string);
+  }
+
+  edgePaths(): EdgePath[] {
+    if (!this.container) return [];
+    const view = this.graph.getView();
+    const out: EdgePath[] = [];
+    for (const edge of this.allEdges()) {
+      const state = view.getState(edge);
+      if (!state?.shape?.node || this.isHidden(edge)) continue;
+      const d = strokePathData(state.shape.node as Element) ?? polylineData(state.absolutePoints);
+      if (d) out.push({ id: edge.getId() as string, d });
+    }
+    return out;
+  }
+
+  overlayHost(): SVGGElement | null {
+    return (this.container ? (this.graph.getView().getOverlayPane() as SVGGElement | null) : null) ?? null;
   }
 
   getCells(): CellInfo[] {
