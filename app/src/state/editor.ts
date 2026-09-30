@@ -82,6 +82,8 @@ export class EditorController {
       if (e.type === 'change' && e.derived) {
         // Route waypoints follow from the geometry; recomputing them after a load is not a user edit.
         this.set({ revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection() });
+        // A full-tier route can land after the debounced save; save again so the autosave holds it.
+        if (this.store.getState().dirty) this.scheduleAutosave();
       } else if (e.type === 'change') {
         this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection(), activeLayerId: engine.activeLayerId() });
         this.scheduleAutosave();

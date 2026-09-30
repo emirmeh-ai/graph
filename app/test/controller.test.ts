@@ -202,6 +202,21 @@ describe('EditorController', () => {
     expect(autosave.record!.text.match(/vertex="1"/g)).toHaveLength(2);
   });
 
+  it('a route that lands after the autosave saves again, but only when the document is modified', async () => {
+    const { autosave } = setup();
+    const emit = (e: unknown) => (engine as unknown as { emit(e: unknown): void }).emit(e);
+    emit({ type: 'change', derived: true });
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(autosave.writes).toBe(0);
+    engine.addShape('rectangle');
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(autosave.writes).toBe(1);
+    emit({ type: 'change', derived: true });
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(autosave.writes).toBe(2);
+    expect(controller.store.getState().dirty).toBe(true);
+  });
+
   it('flushAutosave writes a pending autosave immediately, and is a no-op when nothing is pending', async () => {
     const { autosave } = setup();
     await controller.flushAutosave();
