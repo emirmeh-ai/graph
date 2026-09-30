@@ -1,0 +1,148 @@
+flowchart LR
+  %% Synthetic: multi-region service mesh (original to this repo)
+  subgraph region0 [Region 1]
+    subgraph r0z0 [Zone A]
+      subgraph r0z0s0 [Service 1]
+        lb000{LB}
+        app000[App]
+        db000[(DB)]
+      end
+      subgraph r0z0s1 [Service 2]
+        lb001{LB}
+        app001[App]
+        db001[(DB)]
+      end
+      subgraph r0z0s2 [Service 3]
+        lb002{LB}
+        app002[App]
+        db002[(DB)]
+      end
+      subgraph r0z0s3 [Service 4]
+        lb003{LB}
+        app003[App]
+        db003[(DB)]
+      end
+    end
+    subgraph r0z1 [Zone B]
+      subgraph r0z1s0 [Service 1]
+        lb010{LB}
+        app010[App]
+        db010[(DB)]
+      end
+      subgraph r0z1s1 [Service 2]
+        lb011{LB}
+        app011[App]
+        db011[(DB)]
+      end
+      subgraph r0z1s2 [Service 3]
+        lb012{LB}
+        app012[App]
+        db012[(DB)]
+      end
+      subgraph r0z1s3 [Service 4]
+        lb013{LB}
+        app013[App]
+        db013[(DB)]
+      end
+    end
+  end
+  subgraph region1 [Region 2]
+    subgraph r1z0 [Zone A]
+      subgraph r1z0s0 [Service 1]
+        lb100{LB}
+        app100[App]
+        db100[(DB)]
+      end
+      subgraph r1z0s1 [Service 2]
+        lb101{LB}
+        app101[App]
+        db101[(DB)]
+      end
+      subgraph r1z0s2 [Service 3]
+        lb102{LB}
+        app102[App]
+        db102[(DB)]
+      end
+      subgraph r1z0s3 [Service 4]
+        lb103{LB}
+        app103[App]
+        db103[(DB)]
+      end
+    end
+    subgraph r1z1 [Zone B]
+      subgraph r1z1s0 [Service 1]
+        lb110{LB}
+        app110[App]
+        db110[(DB)]
+      end
+      subgraph r1z1s1 [Service 2]
+        lb111{LB}
+        app111[App]
+        db111[(DB)]
+      end
+      subgraph r1z1s2 [Service 3]
+        lb112{LB}
+        app112[App]
+        db112[(DB)]
+      end
+      subgraph r1z1s3 [Service 4]
+        lb113{LB}
+        app113[App]
+        db113[(DB)]
+      end
+    end
+  end
+  users((Users)) --> cdn([CDN])
+  cdn --> lb000
+  cdn -.-> lb010
+  cdn --> lb100
+  cdn -.-> lb110
+  lb000 --> app000
+  app000 --> db000
+  lb001 --> app001
+  app001 --> db001
+  lb002 --> app002
+  app002 --> db002
+  lb003 --> app003
+  app003 --> db003
+  lb010 --> app010
+  app010 --> db010
+  lb011 --> app011
+  app011 --> db011
+  lb012 --> app012
+  app012 --> db012
+  lb013 --> app013
+  app013 --> db013
+  lb100 --> app100
+  app100 --> db100
+  lb101 --> app101
+  app101 --> db101
+  lb102 --> app102
+  app102 --> db102
+  lb103 --> app103
+  app103 --> db103
+  lb110 --> app110
+  app110 --> db110
+  lb111 --> app111
+  app111 --> db111
+  lb112 --> app112
+  app112 --> db112
+  lb113 --> app113
+  app113 --> db113
+  app000 ==>|rpc| app001
+  app001 ==>|rpc| app002
+  app002 ==>|rpc| app003
+  app010 ==>|rpc| app011
+  app011 ==>|rpc| app012
+  app012 ==>|rpc| app013
+  db000 <--> db010
+  app100 ==>|rpc| app101
+  app101 ==>|rpc| app102
+  app102 ==>|rpc| app103
+  app110 ==>|rpc| app111
+  app111 ==>|rpc| app112
+  app112 ==>|rpc| app113
+  db100 <--> db110
+  db000 --- db100
+  mon>Monitoring] --> region0
+  mon --> region1

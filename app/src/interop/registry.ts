@@ -54,7 +54,7 @@ export const IMPORTERS: readonly ImporterEntry[] = [
     extensions: ['.mmd', '.mermaid'],
     binary: false,
     sniff: (head) => /^\s*(?:%%[^\n]*\n\s*)*(?:graph|flowchart)\s+(?:TB|TD|BT|RL|LR)\b/i.test(head),
-    load: async () => notImplemented('mermaid'),
+    load: async () => (await import('./mermaid')).mermaidImporter,
   },
   {
     id: 'terraform',
