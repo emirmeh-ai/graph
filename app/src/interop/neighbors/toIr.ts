@@ -79,8 +79,9 @@ export interface NeighborIr {
   icons: Map<string, string>;
 }
 
-export function neighborsToIr(text: string, options: NeighborOptions = {}): NeighborIr {
-  if (text.length > MAX_INPUT_CHARS) throw new Error(`Input is too large (${text.length} characters; the limit is ${MAX_INPUT_CHARS}).`);
+export function neighborsToIr(input: string, options: NeighborOptions = {}): NeighborIr {
+  const text = input.length > MAX_INPUT_CHARS ? input : input.replace(/\r\n?/g, '\n');
+  if (input.length > MAX_INPUT_CHARS) throw new Error(`Input is too large (${input.length} characters; the limit is ${MAX_INPUT_CHARS}).`);
   const lineCount = text.split('\n').length;
   if (lineCount > MAX_LINES) throw new Error(`Input has too many lines (${lineCount}; the limit is ${MAX_LINES}).`);
   const g = emptyGraph();

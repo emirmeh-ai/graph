@@ -169,6 +169,6 @@ export function roleFromCaps(caps: string[], platform?: string): RoleGuess {
 export function osVersionFrom(text: string | undefined): string | undefined {
   const t = (text ?? '').replace(/\s+/g, ' ').trim();
   if (!t) return undefined;
-  const m = /\bversion\s+([^\s,;]+)/i.exec(t) ?? /\bsoftware\s+(\d[^\s,;]*)/i.exec(t) ?? /^(\d[\w.()-]*)/.exec(t);
+  const m = /\bversion\s+([^\s,;]+)/i.exec(t) ?? /\bsoftware\s+(\d[^\s,;]*)/i.exec(t) ?? /\bJUNOS\s+([\w.-]+)/i.exec(t) ?? /^(\d[\w.()-]*)/.exec(t);
   return m ? cleanText(m[1], 60) : undefined;
 }

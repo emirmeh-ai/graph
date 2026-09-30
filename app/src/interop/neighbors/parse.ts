@@ -268,9 +268,10 @@ function parseEosDetail(text: string): RawNeighbor[] {
       flush();
       cur = { local, desc: [], caps: [] };
     } else if (cur) {
-      if ((m = /^\s*-?\s*Chassis ID\s*:\s*(.*)$/i.exec(line))) cur.chassis = val(m[1]);
-      else if ((m = /^\s*Port ID\s*:\s*(.*)$/i.exec(line))) cur.portId = val(m[1]);
-      else if ((m = /^\s*-?\s*Port Description\s*:\s*(.*)$/i.exec(line))) cur.portDesc = val(m[1]);
+      // First value wins: later `Port ID` lines belong to the link-aggregation and management TLVs.
+      if ((m = /^\s*-?\s*Chassis ID\s*:\s*(.*)$/i.exec(line))) cur.chassis = cur.chassis ?? val(m[1]);
+      else if ((m = /^\s*Port ID\s*:\s*(.*)$/i.exec(line))) cur.portId = cur.portId ?? val(m[1]);
+      else if ((m = /^\s*-?\s*Port Description\s*:\s*(.*)$/i.exec(line))) cur.portDesc = cur.portDesc ?? val(m[1]);
       else if ((m = /^\s*-?\s*System Name\s*:\s*(.*)$/i.exec(line))) cur.name = val(m[1]);
       else if ((m = /^\s*-?\s*System Description\s*:\s*(.*)$/i.exec(line))) cur.desc = [val(m[1])];
       else if ((m = /^\s*-?\s*System Capabilities\s*:\s*(.*)$/i.exec(line))) cur.caps = parseCaps(m[1], 'lldp');
@@ -302,9 +303,10 @@ function parseJunosDetail(text: string): RawNeighbor[] {
     else if ((m = /^\s*Parent Interface\s*:\s*(.*)$/i.exec(line))) cur.parent = val(m[1]) || undefined;
     else if (/^\s*Neighbour Information/i.test(line)) inNeighbour = true;
     else if (!inNeighbour) continue;
-    else if ((m = /^\s*Chassis ID\s*:\s*(.*)$/i.exec(line))) cur.chassis = val(m[1]);
-    else if ((m = /^\s*Port ID\s*:\s*(.*)$/i.exec(line))) cur.portId = val(m[1]);
-    else if ((m = /^\s*Port description\s*:\s*(.*)$/i.exec(line))) cur.portDesc = val(m[1]);
+    // First value wins: the management-info block repeats `Port ID` and `Port Description` for the management interface.
+    else if ((m = /^\s*Chassis ID\s*:\s*(.*)$/i.exec(line))) cur.chassis = cur.chassis ?? val(m[1]);
+    else if ((m = /^\s*Port ID\s*:\s*(.*)$/i.exec(line))) cur.portId = cur.portId ?? val(m[1]);
+    else if ((m = /^\s*Port description\s*:\s*(.*)$/i.exec(line))) cur.portDesc = cur.portDesc ?? val(m[1]);
     else if ((m = /^\s*System name\s*:\s*(.*)$/i.exec(line))) cur.name = val(m[1]);
     else if ((m = /^\s*System Description\s*:\s*(.*)$/i.exec(line))) cur.desc = [val(m[1])];
     else if (/^\s*System capabilities/i.test(line)) capMode = true;
@@ -392,12 +394,12 @@ function parseCdpShort(text: string): RawNeighbor[] {
     if (w.length < 4) continue;
     let k = 1;
     let local = w[k++];
-    if (/^[A-Za-z-]+$/.test(local) && /^\d/.test(w[k] ?? '') && /^\d+$/.test(w[k + 1] ?? '')) local += w[k++];
+    if (/^[A-Za-z-]+$/.test(local) && /^\d/.test(w[k] ?? '') && /^\d+$/.test(w[k + 1] ?? '')) local += ` ${w[k++]}`;
     if (!/^\d+$/.test(w[k] ?? '')) continue; // hold time
     const rest = w.slice(k + 1);
     if (!rest.length) continue;
     let port = rest.pop()!;
-    if (rest.length && /^[A-Za-z-]+$/.test(rest[rest.length - 1]) && /^\d/.test(port)) port = rest.pop()! + port;
+    if (rest.length && /^[A-Za-z-]+$/.test(rest[rest.length - 1]) && /^\d/.test(port)) port = `${rest.pop()!} ${port}`;
     const caps: string[] = [];
     while (rest.length && CAP_LETTER.test(rest[0])) caps.push(rest.shift()!);
     out.push({
