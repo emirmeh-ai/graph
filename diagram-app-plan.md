@@ -171,7 +171,7 @@ Status: **verified** = licence read from the project's own page this session; **
 - `.vsdx` opens correctly in Visio or a compatible viewer for 3+ samples.
 - `.gravel` import is formally dropped, with the reason recorded in `docs/decisions/p4-status.md`.
 
-*Status (2026-09-30): code complete and reviewed on `feature/p4-icons-interop`, not merged. Icon packs are user-imported (no vendor artwork ships), imports open as a new document, and mermaid, Terraform, CDP/LLDP and `.vsdx` import and export are built and tested on public samples. Open: the `.vsdx` check in real Visio (3 golden files owed), user-authored sample files, and real-kit verification of the AWS icon layout. See `docs/decisions/p4-status.md`.*
+*Status (2026-09-30): code complete, reviewed and merged to `main`. Icon packs are user-imported (no vendor artwork ships), imports open as a new document, and mermaid, Terraform, CDP/LLDP and `.vsdx` import and export are built and tested on public samples. Open: the `.vsdx` check in real Visio (3 golden files owed), user-authored sample files, and real-kit verification of the AWS icon layout. See `docs/decisions/p4-status.md`.*
 
 ## Phase 5: PWA, Packaging (1 dev 3-5 wks / 2-3 devs 2-3 wks)
 

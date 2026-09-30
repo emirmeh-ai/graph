@@ -1,10 +1,10 @@
 # Phase 4 status: icons and interop
 
-Date: 2026-09-30. Branch `feature/p4-icons-interop` (not merged). Plan: `docs/plans/2026-09-30-phase4-icons-interop.md`.
+Date: 2026-09-30. Branch `feature/p4-icons-interop`, merged to `main` on 2026-09-30 (e3f7751) on the user's OK, with the full app suite not re-confirmed green after the last zip-bomb test fix. Plan: `docs/plans/2026-09-30-phase4-icons-interop.md`.
 
 ## Summary (close-out, 2026-09-30)
 
-**Code complete, reviewed, not merged.** All work packages are built, committed and reviewed (TypeScript and security passes, findings fixed below): shared import plumbing, icon packs, Mermaid, Terraform, CDP/LLDP, `.vsdx` export and `.vsdx` import. `.gravel` is dropped. MCP was removed from the product plan by the user on the same day.
+**Code complete, reviewed, merged to `main` (e3f7751).** All work packages are built, committed and reviewed (TypeScript and security passes, findings fixed below): shared import plumbing, icon packs, Mermaid, Terraform, CDP/LLDP, `.vsdx` export and `.vsdx` import. `.gravel` is dropped. MCP was removed from the product plan by the user on the same day.
 
 Verified (run by the lead or the user): `tsc -p .` clean in `app`, `packages/vsdx` and `packages/drawio`; `packages/vsdx` 97 of 97; `packages/drawio` 33 of 33; the `app` suite 718 of 719, run twice, including once after a 30 s timeout was added. The one failure is the zip-bomb fixture test in `icon-packs-import.test.ts` ("a zip whose header claims a tiny SVG but inflates to hundreds of MB is stopped early"). It passes alone (26 of 26, about 3 s) and fails only in the full parallel run. The cause is not yet identified: a timeout is ruled out by the 30 s limit, so the likely candidates are its own `< 1000 ms` assertion on `readZip` under CPU load, or memory pressure from the 300 MB fixture. **Open.** Run tests from `app/` or `packages/*`, not from the repo root: the root has no vitest config and would also scan the old `.worktrees/`.
 
