@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { normalize, semanticDiff } from '@graph/drawio/diff';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
 import { openDocument, saveDocument } from '../src/io/document';
-import { COLUMNS, FIELD_ATTR, assignCableIds, buildSchedule, fieldChange, plainText, type EditableField, type ScheduleRow } from '../src/schedule/schedule';
+import { COLUMNS, FIELD_ATTR, assignCableIds, buildSchedule, editCell, fieldChange, plainText, type EditableField, type ScheduleRow } from '../src/schedule/schedule';
 
 const dir = join(import.meta.dirname, '..', '..', 'fixtures');
 const fixtures = readdirSync(dir).filter((f) => f.endsWith('.drawio'));
@@ -37,6 +37,12 @@ function expectedRows(xml: string): Omit<ScheduleRow, 'order' | 'issues'>[] {
       fromPort: c.attrs.port_a ?? '',
       toDevice: name(c.target),
       toRole: (c.target && cells.get(c.target)?.attrs.role) || '',
+      fromId: c.source && cells.get(c.source) ? c.source : undefined,
+      toId: c.target && cells.get(c.target) ? c.target : undefined,
+      fromVlan: (c.source && cells.get(c.source)?.attrs.vlan) || '',
+      fromCircuit: (c.source && cells.get(c.source)?.attrs.circuit) || '',
+      toVlan: (c.target && cells.get(c.target)?.attrs.vlan) || '',
+      toCircuit: (c.target && cells.get(c.target)?.attrs.circuit) || '',
       toPort: c.attrs.port_b ?? '',
       length: c.attrs.length ?? '',
       vlan: c.attrs.vlan ?? '',
@@ -103,7 +109,7 @@ describe('editing the schedule edits the diagram', () => {
     const src = readFileSync(join(dir, 'network-campus.drawio'), 'utf8');
     engine = new MaxGraphEngine();
     const doc = await openDocument(engine, src);
-    const editable = COLUMNS.filter((c) => c.editable).map((c) => c.key as EditableField);
+    const editable = COLUMNS.filter((c) => c.editable && c.key in FIELD_ATTR).map((c) => c.key as EditableField); // role and label: below
     expect(editable).toEqual(['cableId', 'linkType', 'cable', 'fromPort', 'toPort', 'length', 'vlan', 'circuit', 'notes']);
     for (const field of editable) {
       const row = buildSchedule(engine.getCells()).find((r) => r.id === 'eu0a')!;
@@ -124,6 +130,55 @@ describe('editing the schedule edits the diagram', () => {
     const row = buildSchedule(engine.getCells()).find((r) => r.id === 'eu0a')!;
     engine.updateAttributes([fieldChange(row, 'fromPort', '  ')]);
     expect(semanticDiff(src, saveDocument(engine, doc))).toEqual([{ cellId: 'eu0a', kind: 'attr', detail: 'port_a: "Te1/0/0" -> undefined' }]);
+    engine.undo();
+    expect(semanticDiff(src, saveDocument(engine, doc))).toEqual([]);
+  });
+
+  it('a role edit writes the device, updates every row of that device, is one undo step and round-trips', async () => {
+    const src = readFileSync(join(dir, 'network-datacenter.drawio'), 'utf8');
+    engine = new MaxGraphEngine();
+    const doc = await openDocument(engine, src);
+    const rows = buildSchedule(engine.getCells());
+    const row = rows[0];
+    const dev = row.fromId!;
+    const before = row.fromRole;
+    const showing = rows.filter((r) => r.fromId === dev || r.toId === dev).map((r) => r.id);
+    expect(showing.length).toBeGreaterThan(1);
+    const change = editCell(row, 'fromRole', 'firewall')!;
+    expect(change.kind).toBe('attrs');
+    if (change.kind === 'attrs') engine.updateAttributes(change.changes);
+    const after = buildSchedule(engine.getCells());
+    for (const id of showing) {
+      const r = after.find((x) => x.id === id)!;
+      expect(r.fromId === dev ? r.fromRole : r.toRole).toBe('firewall');
+    }
+    const saved = saveDocument(engine, doc);
+    expect(semanticDiff(src, saved)).toEqual([{ cellId: dev, kind: 'attr', detail: `role: ${JSON.stringify(before)} -> "firewall"` }]);
+    const reopened = new MaxGraphEngine();
+    await openDocument(reopened, saved);
+    expect(buildSchedule(reopened.getCells()).find((r) => r.id === row.id)!.fromRole).toBe('firewall');
+    reopened.destroy();
+    engine.undo();
+    expect(semanticDiff(src, saveDocument(engine, doc))).toEqual([]);
+  });
+
+  it('a label edit sets the edge label only, is one undo step and round-trips', async () => {
+    const src = readFileSync(join(dir, 'network-campus.drawio'), 'utf8');
+    engine = new MaxGraphEngine();
+    const doc = await openDocument(engine, src);
+    const row = buildSchedule(engine.getCells()).find((r) => r.id === 'eu0a')!;
+    const change = editCell(row, 'label', 'riser 2')!;
+    expect(change).toEqual({ kind: 'label', id: 'eu0a', label: 'riser 2' });
+    if (change.kind === 'label') engine.setLabelText(change.id, change.label);
+    const saved = saveDocument(engine, doc);
+    const diff = semanticDiff(src, saved);
+    expect(diff).toHaveLength(1);
+    expect(diff[0]).toMatchObject({ cellId: 'eu0a', kind: 'label' });
+    expect(diff[0].detail.endsWith('-> riser 2')).toBe(true);
+    const reopened = new MaxGraphEngine();
+    await openDocument(reopened, saved);
+    expect(buildSchedule(reopened.getCells()).find((r) => r.id === 'eu0a')!.label).toBe('riser 2');
+    reopened.destroy();
     engine.undo();
     expect(semanticDiff(src, saveDocument(engine, doc))).toEqual([]);
   });

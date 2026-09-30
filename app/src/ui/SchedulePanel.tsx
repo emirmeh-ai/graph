@@ -5,19 +5,18 @@ import {
   COLUMNS,
   assignCableIds,
   buildSchedule,
-  fieldChange,
+  editCell,
   usableScope,
-  type EditableField,
   type ScheduleRow,
 } from '../schedule/schedule';
 import type { EditorController } from '../state/editor';
-import { shouldCommit } from './properties';
+import { ROLES, shouldCommit } from './properties';
 import { cellKey, composing, keyTarget, parseScopeValue, scopeValue, type KeyInfo } from './scheduleKeys';
 
 const focusCell = (rowId: string, col: string) =>
   // After the commit has re-rendered (a changed cable ID re-sorts the rows).
   requestAnimationFrame(() =>
-    document.querySelector<HTMLInputElement>(`[data-cell="${CSS.escape(cellKey(rowId, col))}"]`)?.focus(),
+    document.querySelector<HTMLElement>(`[data-cell="${CSS.escape(cellKey(rowId, col))}"]`)?.focus(),
   );
 
 /**
@@ -68,6 +67,51 @@ function EditableCell({
 }
 
 /**
+ * Device role: a select that writes on change (one undo step). An imported role we do not list stays shown, as in the
+ * properties panel. Enter and Up/Down move rows instead of changing the value; Escape leaves the cell.
+ */
+function RoleCell({
+  value,
+  label,
+  cell,
+  onCommit,
+  onMove,
+}: {
+  value: string;
+  label: string;
+  cell: string;
+  onCommit: (v: string) => void;
+  onMove: (e: KeyInfo) => boolean;
+}) {
+  const options = value && !(ROLES as readonly string[]).includes(value) ? [...ROLES, value] : ROLES;
+  return (
+    <select
+      aria-label={label}
+      data-cell={cell}
+      value={value}
+      onChange={(e) => onCommit(e.target.value)}
+      onKeyDown={(e) => {
+        const info = { key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode };
+        if (composing(info)) return;
+        if (e.key === 'Escape') e.currentTarget.blur();
+        else if (onMove(info)) {
+          e.preventDefault(); // otherwise the arrow keys change the role
+          e.currentTarget.blur();
+        }
+      }}
+      className="w-full min-w-24 bg-transparent px-0.5 py-0.5 outline-none focus:bg-white focus:ring-1 focus:ring-blue-500 dark:bg-slate-900 dark:focus:bg-slate-900"
+    >
+      <option value="" />
+      {options.map((r) => (
+        <option key={r} value={r}>
+          {r}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
  * Memoised so a change of selection alone re-renders only the rows whose selected state changed. Any edit rebuilds
  * every row object, so after an edit the whole table re-renders (about 30 ms at 500 rows).
  */
@@ -81,7 +125,7 @@ const Row = memo(function Row({
   row: ScheduleRow;
   selected: boolean;
   onSelect: (id: string) => void;
-  onEdit: (row: ScheduleRow, field: EditableField, value: string) => void;
+  onEdit: (row: ScheduleRow, key: keyof ScheduleRow & string, value: string) => void;
   onMove: (rowId: string, col: string, e: KeyInfo) => boolean;
 }) {
   return (
@@ -94,23 +138,31 @@ const Row = memo(function Row({
       }`}
       title={row.issues.join('. ') || undefined}
     >
-      {COLUMNS.map((c) => (
-        <td key={c.key} className="px-1 py-0.5 align-top">
-          {c.editable ? (
-            <EditableCell
-              key={`${row.id}:${row[c.key as EditableField]}`}
-              cell={cellKey(row.id, c.key)}
-              label={`${c.label} of cable ${row.cableId || row.id}`}
-              value={row[c.key as EditableField]}
-              onCommit={(v) => onEdit(row, c.key as EditableField, v)}
-              onMove={(e) => onMove(row.id, c.key, e)}
-            />
-          ) : (
-            // Device names such as "core-sw-1" should not break at the hyphen; the free-text label may wrap.
-            <span className={`px-1 ${c.key === 'label' ? '' : 'whitespace-nowrap'}`}>{String(row[c.key])}</span>
-          )}
-        </td>
-      ))}
+      {COLUMNS.map((c) => {
+        const value = String(row[c.key] ?? '');
+        const props = {
+          cell: cellKey(row.id, c.key),
+          label: `${c.label} of cable ${row.cableId || row.id}`,
+          value,
+          onCommit: (v: string) => onEdit(row, c.key, v),
+          onMove: (e: KeyInfo) => onMove(row.id, c.key, e),
+        };
+        const role = c.key === 'fromRole' || c.key === 'toRole';
+        // A role with no device at that end has nothing to write to.
+        const editable = c.editable && !(role && !(c.key === 'fromRole' ? row.fromId : row.toId));
+        return (
+          <td key={c.key} className="px-1 py-0.5 align-top">
+            {editable && role ? (
+              <RoleCell {...props} />
+            ) : editable ? (
+              <EditableCell key={`${row.id}:${value}`} {...props} />
+            ) : (
+              // Read-only: device names such as "core-sw-1" should not break at the hyphen.
+              <span className="whitespace-nowrap px-1">{value}</span>
+            )}
+          </td>
+        );
+      })}
     </tr>
   );
 });
@@ -138,7 +190,11 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
   const handlers = useMemo(
     () => ({
       select: (id: string) => engine.select([id]),
-      edit: (row: ScheduleRow, field: EditableField, value: string) => engine.updateAttributes([fieldChange(row, field, value)]),
+      edit: (row: ScheduleRow, key: keyof ScheduleRow & string, value: string) => {
+        const change = editCell(row, key, value);
+        if (change?.kind === 'attrs') engine.updateAttributes(change.changes);
+        else if (change?.kind === 'label') engine.setLabelText(change.id, change.label);
+      },
       move: (rowId: string, col: string, e: KeyInfo) => {
         const target = keyTarget(rowIds.current, rowId, col, e);
         if (target === undefined) return false;

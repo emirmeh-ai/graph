@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CellInfo } from '../src/engine/DiagramEngine';
-import { COLUMNS, assignCableIds, buildSchedule, fieldChange, plainText, scheduleToCsv, selectionScope, usableScope } from '../src/schedule/schedule';
+import { COLUMNS, CSV_COLUMNS, assignCableIds, buildSchedule, editCell, fieldChange, plainText, scheduleToCsv, selectionScope, usableScope } from '../src/schedule/schedule';
 
 const v = (id: string, label = '', attrs: Record<string, string> = {}): CellInfo => ({ id, kind: 'vertex', label, attrs });
 const e = (
@@ -114,7 +114,7 @@ describe('buildSchedule', () => {
     const keys = COLUMNS.map((c) => c.key);
     expect(keys.indexOf('fromRole')).toBe(keys.indexOf('fromDevice') + 1);
     expect(keys.indexOf('toRole')).toBe(keys.indexOf('toDevice') + 1);
-    expect(COLUMNS.filter((c) => ['fromRole', 'toRole', 'label'].includes(c.key)).every((c) => !c.editable)).toBe(true);
+    expect(COLUMNS.filter((c) => ['fromRole', 'toRole', 'label'].includes(c.key)).every((c) => c.editable)).toBe(true); // see editCell
   });
 
   it('is empty for a diagram with no edges', () => {
@@ -180,6 +180,44 @@ describe('schedule scope', () => {
   });
 });
 
+describe('editCell (what a table edit writes)', () => {
+  const rows = buildSchedule([
+    v('a', 'r1', { role: 'router' }),
+    v('b', 'sw1', { role: 'switch' }),
+    e('e1', 'a', 'b', { vlan: '10' }, 'uplink'),
+    e('e2', 'b', 'a'),
+    e('dangling', 'a', undefined),
+  ]);
+  const row = (id: string) => rows.find((r) => r.id === id)!;
+
+  it('edge columns write the edge attribute (as fieldChange)', () => {
+    expect(editCell(row('e1'), 'vlan', ' 20 ')).toEqual({ kind: 'attrs', changes: [{ id: 'e1', attrs: { vlan: '20' } }] });
+    expect(editCell(row('e1'), 'notes', '')).toEqual({ kind: 'attrs', changes: [{ id: 'e1', attrs: { notes: null } }] });
+  });
+
+  it('From role / To role write `role` on the device at that end; blank removes it', () => {
+    expect(row('e1')).toMatchObject({ fromId: 'a', toId: 'b' });
+    expect(editCell(row('e1'), 'fromRole', 'firewall')).toEqual({ kind: 'attrs', changes: [{ id: 'a', attrs: { role: 'firewall' } }] });
+    expect(editCell(row('e2'), 'toRole', '')).toEqual({ kind: 'attrs', changes: [{ id: 'a', attrs: { role: null } }] });
+  });
+
+  it('a role cell with no device at that end is not editable', () => {
+    expect(editCell(row('dangling'), 'toRole', 'server')).toBeNull();
+  });
+
+  it('Label sets the edge label (plain text)', () => {
+    expect(editCell(row('e1'), 'label', 'uplink 2')).toEqual({ kind: 'label', id: 'e1', label: 'uplink 2' });
+  });
+
+  it('device names and connector type stay read-only', () => {
+    for (const key of ['fromDevice', 'toDevice', 'connectorType'] as const) expect(editCell(row('e1'), key, 'x')).toBeNull();
+    const editable = COLUMNS.filter((c) => c.editable).map((c) => c.key);
+    expect(editable).toEqual(expect.arrayContaining(['fromRole', 'toRole', 'label']));
+    expect(editable).not.toContain('fromDevice');
+    expect(editable).not.toContain('connectorType');
+  });
+});
+
 describe('fieldChange', () => {
   it('maps a column to its attribute, trims, and removes the attribute when emptied', () => {
     expect(fieldChange({ id: 'e1' }, 'fromPort', ' Gi1/0/1 ')).toEqual({ id: 'e1', attrs: { port_a: 'Gi1/0/1' } });
@@ -227,7 +265,7 @@ describe('scheduleToCsv', () => {
       e('e1', 'a', 'b', { notes: 'line1\nline2', vlan: '10,20' }),
     ]);
     const csv = scheduleToCsv(rows);
-    expect(csv.split('\r\n')[0]).toBe(COLUMNS.map((c) => c.label).join(','));
+    expect(csv.split('\r\n')[0]).toBe(CSV_COLUMNS.map((c) => c.label).join(','));
     expect(csv).toContain('"sw, one"');
     expect(csv).toContain('"sw ""two"""');
     expect(csv).toContain('"line1\nline2"');
@@ -246,6 +284,35 @@ describe('scheduleToCsv', () => {
     expect(csv).toContain(",'+1,");
     expect(csv).toContain(",'@x,");
     expect(csv).toContain(',-5,'); // plain negative numbers are left alone
+  });
+
+  it('guards a leading "-" unless the whole value is a plain number', () => {
+    const rows = buildSchedule([
+      v('a'),
+      v('b'),
+      e('e1', 'a', 'b', { notes: '-2+3+cmd|x', length: '-1.5', circuit: '-12', port_a: '-', vlan: '-10 m' }),
+    ]);
+    const csv = scheduleToCsv(rows);
+    expect(csv).toContain(",'-2+3+cmd|x,");
+    expect(csv).toContain(',-1.5,');
+    expect(csv).toContain(',-12,');
+    expect(csv).toContain(",'-,");
+    expect(csv).toContain(",'-10 m,");
+  });
+
+  it('adds device VLAN and circuit for both ends (CSV only, not in the table or PDF columns)', () => {
+    const rows = buildSchedule([
+      v('a', 'r1', { vlan: '10,20', circuit: '=CKT "A"' }),
+      v('b', 'sw1', { circuit: 'CKT-B' }),
+      e('e1', 'a', 'b', { cable_id: 'C-1' }),
+    ]);
+    expect(rows[0]).toMatchObject({ fromVlan: '10,20', fromCircuit: '=CKT "A"', toVlan: '', toCircuit: 'CKT-B' });
+    const extra = ['From VLAN', 'From circuit', 'To VLAN', 'To circuit'];
+    expect(CSV_COLUMNS.map((c) => c.label)).toEqual([...COLUMNS.map((c) => c.label), ...extra]);
+    for (const l of extra) expect(COLUMNS.map((c) => c.label)).not.toContain(l);
+    const [header, line] = scheduleToCsv(rows).split('\r\n');
+    expect(header.endsWith(',From VLAN,From circuit,To VLAN,To circuit')).toBe(true);
+    expect(line.endsWith(`,"10,20","'=CKT ""A""` + '",,CKT-B')).toBe(true);
   });
 
   it('is just the header for an empty schedule', () => {

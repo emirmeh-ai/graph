@@ -88,7 +88,7 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
       key={`${cell.id}:label:${cell.label}`}
       label="Label"
       value={labelText(cell)}
-      onCommit={(v) => engine.setLabel(cell.id, v)}
+      onCommit={(v) => engine.setLabelText(cell.id, v)}
     />
   );
 

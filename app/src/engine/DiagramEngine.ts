@@ -106,6 +106,8 @@ export interface DiagramEngine {
   updateAttributes(changes: AttributeChange[]): void;
   /** Sets a cell's label text (one undo step); attributes are kept. */
   setLabel(id: string, label: string): void;
+  /** Sets a label from plain text the user typed: escaped for an HTML (`html=1`) label so it shows literally. One undo step. */
+  setLabelText(id: string, text: string): void;
   /**
    * Wraps the selected vertices in a new group vertex (draw.io style `group`, no visible shape; children keep their absolute
    * position but store geometry relative to it; bounds are the union plus padding). One undo step. Returns the group's id,

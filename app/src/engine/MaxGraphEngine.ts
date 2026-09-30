@@ -37,6 +37,7 @@ import type {
   Tool,
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
+import { escapeLabelText, sanitizeLabelHtml } from './sanitize';
 import { alignBoxes, distributeBoxes, type AlignMode, type Box, type DistributeAxis, type Shifts } from './align';
 import { DEFAULT_LAYER_SPACING, DEFAULT_NODE_SPACING, elkLayout, type ArrangeDirection, type ArrangeOptions, type LayoutEngine } from './arrange';
 import { iconDataUri } from '../icons';
@@ -251,6 +252,15 @@ export class MaxGraphEngine implements DiagramEngine {
     // maxGraph's defaults show an <object> cell's tag name ("object") as its label and, on edit, replace
     // the element with a string, which would drop the cell's metadata. Read and write the label attribute instead.
     graph.convertValueToString = (cell) => labelOf(cell.getValue());
+    // As in draw.io, only `html=1` cells have HTML labels; others are plain text (maxGraph's default is graph-wide).
+    graph.isHtmlLabel = (cell) => String((graph.getCurrentCellStyle(cell) as Record<string, unknown> | null)?.html) === '1';
+    // HTML labels reach the page through innerHTML: sanitise what is rendered (imported files included). The stored
+    // label stays as it was. The export path turns HTML labels into text (ExportCanvas), so it never renders markup.
+    const getLabel = graph.getLabel.bind(graph);
+    graph.getLabel = (cell) => {
+      const label = getLabel(cell);
+      return typeof label === 'string' && cell && graph.isHtmlLabel(cell) ? sanitizeLabelHtml(label) : label;
+    };
     graph.cellLabelChanged = (cell, value, autoSize = false) => {
       graph.batchUpdate(() => {
         graph.getDataModel().setValue(cell, withLabel(cell.getValue(), String(value ?? '')));
@@ -1037,6 +1047,12 @@ export class MaxGraphEngine implements DiagramEngine {
     } finally {
       model.endUpdate();
     }
+  }
+
+  setLabelText(id: string, text: string): void {
+    const cell = this.graph.getDataModel().getCell(id);
+    if (!cell) throw new Error(`No cell with id "${id}"`);
+    this.setLabel(id, this.graph.isHtmlLabel(cell) ? escapeLabelText(text) : text);
   }
 
   setLabel(id: string, label: string): void {

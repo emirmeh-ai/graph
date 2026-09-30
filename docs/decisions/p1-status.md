@@ -17,6 +17,15 @@ Date: 2026-09-29. Branch `feature/editor-core`.
 - 281 unit tests pass and `tsc` is clean.
 - The browser checklist A-K passed in real Chrome, driven by Playwright with real mouse events. It covers routing, the panel, groups, layers, align, arrange, icons, exports, autosave reload and theme. Only localhost requests were made.
 
+## Security (2026-09-30)
+
+- **HTML labels could run script** (fixed on `feature/schedule-extras`). maxGraph renders HTML labels with innerHTML and did no sanitising, so a label such as `<img src=x onerror=...>` in an imported `.drawio` file, or typed into a label field, ran in the page. Verified in Chrome before the fix: the handler ran. Now:
+  - Every `html=1` label is sanitised with DOMPurify at render time (`getLabel`), so imported files are covered too. draw.io's formatting stays: b/i/u, br, div/span/font/p, sup/sub, lists, links (http, https, mailto) and inline styles. Removed: scripts, event handlers, iframe/object/embed/img/svg, `javascript:` and `data:` links, and `url()` in styles (which would also break the no-network rule). The stored label is not changed.
+  - Labels without `html=1` are plain text, as in draw.io. Before, every label was rendered as HTML.
+  - Typed labels (properties panel, schedule Label cell) go through `setLabelText`: `&`, `<` and `>` are escaped for HTML labels, so typed markup shows literally.
+  - The SVG, PNG and PDF exports already turn HTML labels into text through an inert parser (tested).
+  - Tooltips are off (maxGraph's TooltipHandler also uses innerHTML; keep it off or sanitise it if tooltips are enabled). The in-place label editor escapes its initial value (maxGraph's `htmlEntities`).
+
 ## Not verified / open
 
 - Round trip through the draw.io app by a human. The draw.io desktop CLI re-save (a proxy) passed 5/5 files; see `p0-status.md`.

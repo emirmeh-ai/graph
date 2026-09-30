@@ -11,9 +11,12 @@ Plan scope: "Schedule table generated from connector and device metadata, editab
 - **Schedule model** (`app/src/schedule/schedule.ts`): one row per visible edge on the first page, built from the edge's attributes and the two devices. Pure functions over `CellInfo[]`, no maxGraph.
 - **Columns**: Cable ID, Link type, Connector, Cable, From device, From role, From port, To device, To role, To port, Length, VLAN, Circuit, Notes, Label.
   - New since 2026-09-28: **From role / To role** (the device `role` the properties panel edits) and **Label** (the edge label as text; real draw.io files often keep link facts there, e.g. "Gi0/1", "10G fibre" in `hand-cisco-network`).
-  - Read-only in the table: devices, roles, Connector, Label. Device name and label are edited on the canvas, role and connector type in the properties panel, because they also drive the device's identity or the edge's line style.
+  - Read-only in the table: device names (rename on the canvas) and Connector (it drives the edge's line style; set it in the properties panel).
+  - **From role / To role are editable** (2026-09-30, branch `feature/schedule-extras`, user decision). The cell is a select with router, switch, firewall, server, workstation, cloud, other. An imported role we do not list (e.g. `spine`) stays shown, as in the properties panel. The edit writes `role` on that device, so every row showing the device changes; it is one undo step. A row with no device at that end shows the role as plain text.
+  - **Label is editable**: plain text via `setLabelText`, like the properties panel. For an `html=1` label, `&`, `<` and `>` are escaped, so typed markup shows literally (security fix, see `p1-status.md`). The cell shows the label as text and writes only when the text changed, so an HTML label that is not edited is never rewritten.
+  - **CSV only**: From VLAN, From circuit, To VLAN, To circuit (the devices' `vlan` and `circuit`), appended after Label. The table and PDF keep their 15 columns (user decision).
 - **Scope** (select in the panel header): Whole diagram (default), one visible layer, or Selection. Selection is a snapshot taken when chosen ("Use current selection" re-takes it), so clicking a row later does not shrink the table. An edge is in a selection when it is selected, or either end is a selected shape or inside a selected group. Duplicate cable IDs are still found across the whole diagram. Export CSV and Export PDF use the same scope; the PDF heading names it ("Cable schedule: name (layer Core)"). Assign IDs always numbers the whole diagram so numbers never collide. The scope resets to Whole diagram on New, Open and autosave restore. A layer scope whose layer is later hidden, removed or undone away falls back to Whole diagram (panel, select, CSV, PDF).
-- **Editing in place**: every editable column (Cable ID, Link type, Cable, From/To port, Length, VLAN, Circuit, Notes) writes one edge attribute, is one undo step, and survives save and reopen. An empty cell removes the attribute.
+- **Editing in place**: every edge column (Cable ID, Link type, Cable, From/To port, Length, VLAN, Circuit, Notes) writes one edge attribute, is one undo step, and survives save and reopen. An empty cell removes the attribute. Role and label edits: one undo step each, `semanticDiff` shows only that change, and they survive save and reopen (`schedule-fixtures.test.ts`). The pure `editCell` in `schedule.ts` decides what each edit writes.
 - **Keyboard**: Enter commits and moves to the same column one row down (Shift+Enter up); ArrowUp/ArrowDown commit and move; Escape reverts; Tab/Shift+Tab move between editable cells (native). While an IME is composing, Enter/arrows/Escape are left to the IME (also in the properties and layer-name fields). Focusing a row's cell selects that edge on the canvas.
 - **Bug fixed**: Escape in a schedule cell used to commit the typed text anyway (the blur ran before the reverted draft landed; same bug the properties panel had fixed). Now it writes nothing.
 - **PDF export** (`app/src/export/pdf.ts`, Toolbar Export and the panel's Export PDF): page 1 is the vector diagram, then the schedule on as many A4 landscape pages as needed, header repeated, long cells wrapped (never cut), rows with issues shaded, "n / N" footer. Built in the Phase 1 export slice; checked here with many rows.
@@ -24,7 +27,7 @@ Plan scope: "Schedule table generated from connector and device metadata, editab
 ## Attribute schema (our choice, not a standard)
 
 Edge: `cable_id`, `link_type`, `connector_type`, `cable`, `port_a` (source end), `port_b` (target end), `length`, `vlan`, `circuit`, `notes`.
-Device: `hostname` (else the label as text, else the cell id) and `role`. Devices also carry `vlan` and `circuit` (panel-editable); these are **not** in the schedule (see decisions).
+Device: `hostname` (else the label as text, else the cell id), `role` (table and panel), and `vlan` and `circuit` (panel; exported in the CSV only).
 
 ## Exit criterion: schedule vs the file's metadata
 
@@ -53,6 +56,21 @@ Scripts and screenshots: session scratchpad `e2e/s_enrich.mjs`, `s_pdf.mjs`, `s_
 - **Large table** (synthetic 500 cables, headless Chrome on this machine): opening the panel took about 190 ms. Edit + Enter to the next row focused took 25-35 ms, a row click 30-50 ms, and a switch from 1 row back to all 500 about 180 ms. Typing in a cell re-renders only that input. **Virtualisation is not needed at this size.**
 - No requests other than localhost. After the icon fix, no console errors when opening `network-dogfood`.
 
+**Schedule extras (2026-09-30, `feature/schedule-extras`, script `e2e/s_extras.mjs`, `s_unknown.mjs`):**
+- `network-dogfood-scheduled`: setting fw-1's role to router from one row changed all 5 rows showing fw-1, and one Undo restored firewall on all 5.
+- On a role select, ArrowDown and Enter move to the next row and leave the value unchanged.
+- A label edit ("DMZ uplink" to "DMZ uplink (LAG)") shows on the canvas, and Enter moves to the next row's label. Escape in a label cell wrote nothing. One Undo restored the table exactly.
+- Export CSV: the header ends with From VLAN, From circuit, To VLAN, To circuit. Spot-checked against the file: C-005 gives edge-rtr-1 `10`/`CKT-ISP-A-001` and fw-1 `1`/empty. The table has no such columns.
+- `network-datacenter`: the unknown roles `spine`/`leaf` show in the select (added to the list).
+- No console errors, no non-local requests.
+
+**Label security (2026-09-30, `e2e/s_xss.mjs`):**
+- A `.drawio` with `<img onerror>`, `<script>` and `javascript:` links in vertex and edge labels: nothing ran in Chrome (`window.__xss` stayed undefined), and the canvas had no `onerror`/`script`/`img`/`javascript:` link. `<b>` was still bold. A cell without `html=1` showed its markup literally.
+- Typing `<img src=z onerror=...><b>typed</b> & co` into the schedule Label cell showed it literally on the canvas and in the table, and one Undo removed it. The same held for markup typed into the properties panel label.
+- Normal formatting still renders: `network-branch` (`<b>fw-01</b><br>HA pair`) and `tricky` (`<b>Bold</b>`).
+- The same script against the pre-fix engine: the handler ran (`window.__xss` = 4), with 2 `onerror` attributes, a script tag and a `javascript:` link in the DOM.
+- CSV formula guard: a leading `-` is now guarded unless the whole value is a plain number (`-12`, `-1.5` stay as they are).
+
 ## Not verified
 
 - Real users' networks (see the exit criterion).
@@ -71,6 +89,6 @@ Scripts and screenshots: session scratchpad `e2e/s_enrich.mjs`, `s_pdf.mjs`, `s_
 ## Decisions for you
 
 1. **Real files.** The exit criterion wants real networks. Two or three real `.drawio` files with cabling (even partly anonymised) would replace our stand-ins. If they keep link facts in edge labels or other attribute names, we add a mapping.
-2. **Device VLAN / circuit in the schedule.** The panel edits `vlan` and `circuit` on devices too. Today the schedule shows only the link's VLAN and circuit and the device roles. Adding "From VLAN / To VLAN" etc. would make 19 columns, which is tight on A4 landscape. Options: leave as is, add them as optional (hidden by default) columns, or add them to CSV only.
-3. **Editable roles and labels in the table.** Kept read-only (one device appears on many rows, and a role typed as free text would bypass the panel's list). They are easy to make editable if you want spreadsheet-style editing of everything.
+2. ~~Device VLAN / circuit in the schedule~~ Decided 2026-09-30: CSV only. Done.
+3. ~~Editable roles and labels in the table~~ Decided 2026-09-30: editable (role select, label as plain text). Done.
 4. Attribute names above (unchanged) or a different scheme.
