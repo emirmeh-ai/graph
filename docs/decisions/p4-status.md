@@ -18,4 +18,18 @@ Date: 2026-09-30. Branch `feature/p4-icons-interop` (not merged). Plan: `docs/pl
 
 ## Work package 4-0 (core plumbing)
 
-See the commit log on the branch. Results and unchecked items are recorded below as the work lands.
+Built (2026-09-30):
+
+- `app/src/interop/ir.ts`: neutral graph (nodes, edges, groups, direction, warnings) and `validateGraph`.
+- `app/src/interop/toModel.ts`: IR plus layout to `<mxGraphModel>`. Groups are containers with relative geometry; edges carry `EDGE_PRESETS.avoid`; attributes go in `<object>`; labels are plain text (`html=0`); ids are the IR's own, in IR order. Attribute names and style values are sanitised.
+- `elkLayoutCompound` in `engine/arrange.ts` (`elkLayout` untouched), `INCLUDE_CHILDREN`, positions relative to the parent group.
+- `interop/registry.ts`: mermaid, terraform, neighbors, vsdx entries with lazy `load()`, `sniff` and extensions. All four are stubs that reject with "not implemented"; a work package replaces its `load`. `interop/build.ts` (`irToModel`) lays out and builds in one call. `interop/vsdxExport.ts` is the lazy export stub.
+- `FileAccess.openBinary`, `openImported(engine, DrawioFile)`, `EditorController.importFile()` and `importText(kind, text, options)`. An import runs to completion first, then opens as a new untitled, dirty document with no file handle (Save asks where), then fits the view. Warnings appear as an info notice (first four, rest counted). A failure, an unrecognised or over-50-MB file, or an edit made while the import ran leaves the open diagram untouched.
+- UI: Import select (File, Mermaid text, CDP/LLDP text) and `ImportTextDialog`. The Export menu has no VSDX entry yet; `exportDiagram('vsdx')` exists behind the stub. The neighbours dialog passes an optional `hostname` option.
+- `DiagramEngine.modelGeometry()`: absolute vertex boxes, edge point lists (start, waypoints, end) and parent chains, computed from the model so it works headless. Edge ends are the rectangle boundary towards the next point (or a fixed `exitX/entryX` anchor), not the true ellipse or diamond perimeter.
+- `app/test/interop-quality.ts` `assertUsableTopology`: loads in the engine, counts, edge ends exist, no sibling overlap, engine round trip is `semanticDiff`-clean, every unpinned visible avoid edge between two leaf shapes gets a route from the real libavoid wasm within a time cap, a routed save re-parses and re-saves identically, and moving a vertex triggers a new route from its new position. Edges with a container at one end are counted but not required to route (the router treats containers as dangling).
+
+Notes for the importers:
+
+- Under `vi.useFakeTimers()` ELK never resolves; tests that call the layout must use real timers.
+- Not verified: the Import menu and dialog in a real browser (no UI test harness exists; type-checked and `vite build` only).
