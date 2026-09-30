@@ -15,6 +15,13 @@ const FORBID_TAGS = [
 ];
 /** Anything that could load a resource from the network or run code inside a CSS value or attribute. */
 const EXTERNAL_URL = /url\(\s*['"]?\s*(?!#)|@import|expression\s*\(|javascript:|vbscript:|-moz-binding|behavior\s*:/i;
+/**
+ * CSS the sanitiser will not pass, on top of EXTERNAL_URL (which only sees the literal spelling). A CSS escape
+ * (a backslash-hex spelling of `url(` or `@import`) writes a fetching construct past that pattern, so any backslash
+ * is refused, as are all at-rules, the functions that can load an image, and comments.
+ */
+const UNSAFE_CSS = /[\\@]|\/\*|<!--|\b(?:image-set|-webkit-image-set|src|image|cross-fade|element|paint)\s*\(/i;
+const cssUnsafe = (css: string): boolean => EXTERNAL_URL.test(css) || UNSAFE_CSS.test(css);
 const RASTER_DATA_URI = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i;
 
 let purifier: ReturnType<typeof DOMPurify> | undefined;
@@ -23,7 +30,7 @@ function instance() {
   const p = DOMPurify(window);
   p.addHook('uponSanitizeElement', (node, data) => {
     const el = node as Element;
-    if (data.tagName === 'style' && EXTERNAL_URL.test(el.textContent ?? '')) el.parentNode?.removeChild(el);
+    if (data.tagName === 'style' && cssUnsafe(el.textContent ?? '')) el.parentNode?.removeChild(el);
     if (data.tagName === 'image') {
       const href = (el.getAttribute('href') ?? el.getAttribute('xlink:href') ?? '').trim();
       if (!RASTER_DATA_URI.test(href)) el.parentNode?.removeChild(el); // only embedded rasters; nothing that fetches
@@ -38,7 +45,7 @@ function instance() {
       if (!internal && !raster) data.keepAttr = false;
       return;
     }
-    if (EXTERNAL_URL.test(value)) data.keepAttr = false;
+    if (EXTERNAL_URL.test(value) || (name === 'style' && cssUnsafe(value))) data.keepAttr = false;
   });
   purifier = p;
   return p;

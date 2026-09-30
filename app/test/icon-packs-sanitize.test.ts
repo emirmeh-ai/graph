@@ -78,4 +78,27 @@ describe('sanitizeSvg', () => {
       if (out !== null) expect(out).not.toMatch(/<script|javascript:|\son\w+=|foreignObject|evil\.example|<!ENTITY/i);
     }
   });
+
+  describe('CSS escapes cannot smuggle a network fetch (M1)', () => {
+    const wrap = (inner: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">${inner}</svg>`;
+    it.each([
+      ['escaped url( in <style>', wrap('<style>.a{fill:u\\72l(https://evil.example/a.svg)}</style><rect class="a" width="1" height="1"/>')],
+      ['escaped @import in <style>', wrap('<style>@\\69mport "https://evil.example/a.css";</style><rect width="1" height="1"/>')],
+      ['escaped url( in a style attribute', wrap('<rect style="fill:u\\72l(https://evil.example/a.svg)" width="1" height="1"/>')],
+      ['image-set( in <style>', wrap('<style>.a{fill:image-set("https://evil.example/a.png" 1x)}</style><rect width="1" height="1"/>')],
+      ['src( in a style attribute', wrap('<rect style="fill:src(&quot;https://evil.example/a.png&quot;)" width="1" height="1"/>')],
+      ['escaped @font-face', wrap('<style>@font-face{src:u\\72l(https://evil.example/f.woff)}</style><rect width="1" height="1"/>')],
+    ])('%s', (_n, svg) => {
+      const out = sanitizeSvg(svg);
+      if (out !== null) {
+        expect(out).not.toMatch(/evil\.example|\|image-set|src\(|@import/i);
+        expect(out).toContain('<rect');
+      }
+    });
+
+    it('still keeps an ordinary class stylesheet (Illustrator/AWS exports use them for colour)', () => {
+      const out = sanitizeSvg(wrap('<style>.cls-1{fill:#f00;stroke:url(#g)}</style><rect class="cls-1" width="1" height="1"/>'))!;
+      expect(out).toContain('.cls-1{fill:#f00');
+    });
+  });
 });
