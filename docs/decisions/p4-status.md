@@ -136,7 +136,7 @@ Not verified: `showDirectoryPicker` (native dialog) path of the folder import; t
 
 | Finding | Result | Tests |
 |---|---|---|
-| H1 neighbours format detection | Fixed (linear-time detection), commit e3f511d | timing tests in the neighbours test file (commit e3f511d) |
+| H1 neighbours format detection | Fixed (linear-time detection), commit e3f511d | `interop-neighbors-redos.test.ts` "every parser finishes fast on whitespace-heavy input", "still detects a junos detail block..." |
 | H2 VSDX `drawio_style` fetches | Fixed: external `image=`, `link=`, `tooltip=` dropped, embedded `data:image` kept | `packages/vsdx/test/importSecurity.test.ts`: "drops external image=, link= and tooltip= from a vertex style, keeps the rest", "applies the same filter to an edge style", "keeps an embedded data:image picture" |
 | M1 icon pack SVG CSS escapes | Fixed: escapes, at-rules, `image-set()`/`src()` rejected in style text and attributes | `app/test/icon-packs-sanitize.test.ts` "CSS escapes cannot smuggle a network fetch (M1)" |
 | M2 VSDX picture budgets | Fixed: per-image cap and total budget | `importSecurity.test.ts` "refuses one picture above the per-image cap", "stops embedding once the total budget is spent..." |
