@@ -32,7 +32,7 @@ Built entirely through the UI in Chrome (Playwright, real mouse and keyboard): `
 
 Bugs and friction found, by priority:
 
-1. ~~Base64 padding dropped from icon `image=` styles on open~~ Fixed (`=` masked around maxGraph's style parser).
+1. ~~Base64 padding dropped from icon `image=` styles on open~~ Fixed (`=` masked around maxGraph's style parser). Follow-up 2026-09-30 (Phase 1b): icons with a single `=` still drew broken on the canvas after open, because the view rendered before the mask was undone. Fixed; see `p1b-status.md`.
 2. ~~Groups invisible~~ Fixed: new groups get a dashed frame, faint fill and a top-left label. Groups loaded from draw.io files keep their own style.
 3. ~~Toolbar connector type retyped the selected edge~~ Fixed: the toolbar sets the default for new edges only; the Properties panel edits the selection.
 4. ~~Shift-click does not extend the selection~~ Fixed: Shift-click adds or removes like Ctrl-click. On a selected avoid edge Shift-click still adds or removes a waypoint and the edge stays selected. Browser-verified.
