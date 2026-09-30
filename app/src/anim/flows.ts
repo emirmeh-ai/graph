@@ -48,7 +48,7 @@ export function serializeFlow(flow: Flow): string {
 
 /** Parses one attribute value; invalid or missing parts fall back to the defaults. Null when the id is invalid. */
 export function parseFlow(id: string, value: string): Flow | null {
-  if (!ID_RE.test(id)) return null;
+  if (!ID_RE.test(id) || id === LEGACY_FLOW_ID) return null;
   const flow: Flow = { id, ...DEFAULT_FLOW };
   for (const part of value.split(';')) {
     const eq = part.indexOf('=');

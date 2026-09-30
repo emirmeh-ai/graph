@@ -24,7 +24,13 @@ Date: 2026-09-30. Branch `feature/p2-animation` (not merged).
   | 30 | 268 | 16.7 ms | 16.8 | 17.0 | 0 |
   | 100 | 900 | 16.7 ms | 16.8 | 16.8 | 0 |
 
+- After the review fixes (below), same page, 4 s each: 100 forward flows (700 particles) 0 frames over 20 ms; 30 and 10 flows in both directions (420 and 140 particles) 0; **100 flows in both directions (1400 particles): p95 33 ms, 29 of 211 frames over 20 ms.** So the load that holds 60fps here is up to roughly 1000 particles drawn at once; the exit criterion (10+ flows) is met with a wide margin, and the limit is per-frame SVG attribute writes on the circles. A canvas overlay would raise it if ever needed.
+- A hostile file (one edge to a vertex at x=100,000,000) loads and plays without a freeze: the sample table is capped at 4096 points, a flow draws at most 200 particles per direction, and all flows together at most 3000.
 - Edits during playback, in Chrome: adding a flow, removing a flow, deleting the edge's target (removes the edge), undo, zoom (routes change), pause, scrub. The overlay followed each one and the clock kept running or held its value as expected.
+
+## Review
+
+`ecc:typescript-reviewer` read the diff (it ran no tests). Fixed: untrusted path length (caps above), a clock jump after a hidden tab (a tick advances at most 100 ms), a rescan of all cells on every router-derived change, dot visibility written every frame, `legacy` accepted as a stored flow id, the debug hook not removed on unmount, and an unguarded `getPointAtLength`. Not changed: per-frame array allocation in `particleDistances` (no drops at the measured loads). The hook stays gated on `MODE !== 'production'` because `import.meta.env.DEV` was false under this machine's dev server.
 
 ## Not verified
 

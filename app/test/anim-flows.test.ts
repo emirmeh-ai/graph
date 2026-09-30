@@ -44,12 +44,12 @@ describe('TimelineClock', () => {
     expect(c.time).toBe(0);
     c.play();
     c.tick(1000);
-    expect(c.tick(1500)).toBeCloseTo(0.5);
+    expect(c.tick(1050)).toBeCloseTo(0.05);
     c.pause();
-    expect(c.tick(9000)).toBeCloseTo(0.5);
+    expect(c.tick(9000)).toBeCloseTo(0.05);
     c.play();
     c.tick(20000);
-    expect(c.tick(20250)).toBeCloseTo(0.75);
+    expect(c.tick(20050)).toBeCloseTo(0.1);
   });
 
   it('scrubs while playing without a jump on the next tick', () => {
@@ -150,5 +150,32 @@ describe('legacy single-flow attributes', () => {
     expect(Object.keys(change.attrs)).toContain('anim_flow_2');
     expect(change.attrs.anim_flow_2).toContain('speed=50');
     expect(legacyClear({ anim_speed: '1' })).toEqual({ anim_speed: null });
+  });
+});
+
+import { MAX_PARTICLES } from '../src/anim/sampler';
+
+describe('hostile input limits', () => {
+  it('caps particles on a huge path and the sample table size', () => {
+    let calls = 0;
+    const huge = { getTotalLength: () => 1e9, getPointAtLength: (d: number) => (calls++, { x: d, y: 0 }) };
+    const table = new PathTable(huge);
+    expect(calls).toBeLessThanOrEqual(4096);
+    expect(table.at(5e8).x).toBeGreaterThan(0);
+    expect(particleDistances({ speed: 10, offset: 0 }, 1e9, 1, false).length).toBeLessThanOrEqual(MAX_PARTICLES + 1);
+  });
+  it('does not sample a zero-length path', () => {
+    let calls = 0;
+    new PathTable({ getTotalLength: () => 0, getPointAtLength: () => (calls++, { x: 0, y: 0 }) });
+    expect(calls).toBe(0);
+  });
+  it('rejects the reserved legacy id as a stored flow id', () => {
+    expect(parseFlow('legacy', 'speed=10')).toBeNull();
+  });
+  it('caps a clock step so a hidden tab does not leap', () => {
+    const c = new TimelineClock();
+    c.play();
+    c.tick(0);
+    expect(c.tick(60_000)).toBeCloseTo(0.1);
   });
 });

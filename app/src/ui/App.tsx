@@ -49,6 +49,7 @@ export function App() {
     window.addEventListener('beforeunload', unsaved);
 
     return () => {
+      delete (window as unknown as { __graph?: unknown }).__graph;
       disposed = true;
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onHide);

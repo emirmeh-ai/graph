@@ -7,12 +7,16 @@ const NS = 'http://www.w3.org/2000/svg';
 const DOT_RADIUS = 4;
 const DASH = 8;
 const GAP = 10;
+/** Most particles drawn across all flows; beyond it flows draw fewer, so a huge file cannot freeze the page. */
+const MAX_DOTS = 3000;
 
 interface FlowView {
   flow: Flow;
   /** Particle flows own a pool of circles that grows with the path; dash flows own one or two paths (forward, reverse). */
   dots: SVGCircleElement[];
   dashes: SVGPathElement[];
+  /** How many dots are currently visible, so visibility is written only when it changes. */
+  shown: number;
 }
 
 interface EdgeView {
@@ -34,6 +38,7 @@ export class AnimationOverlay {
   private flowsByEdge = new Map<string, Flow[]>();
   private geometryDirty = true;
   private frame = 0;
+  private dotBudget = MAX_DOTS;
   private readonly unsubscribe: () => void;
   private readonly unsubscribeClock: () => void;
   private readonly probe: SVGPathElement;
@@ -54,7 +59,8 @@ export class AnimationOverlay {
     this.readFlows();
     this.unsubscribe = engine.subscribe((e) => {
       if (e.type === 'change' || e.type === 'load') {
-        this.readFlows();
+        // Router output is derived from geometry; it never edits attributes, so skip the rescan.
+        if (!(e.type === 'change' && e.derived)) this.readFlows();
         this.geometryDirty = true;
         this.requestFrame();
       } else if (e.type === 'geometry') {
@@ -82,6 +88,7 @@ export class AnimationOverlay {
       this.geometryDirty = false;
       this.syncViews();
     }
+    this.dotBudget = MAX_DOTS;
     for (const view of this.views.values()) this.drawEdge(view, time);
     this.onFrame?.(time);
   }
@@ -150,7 +157,7 @@ export class AnimationOverlay {
   }
 
   private buildFlow(view: EdgeView, flow: Flow, d: string): FlowView {
-    const fv: FlowView = { flow, dots: [], dashes: [] };
+    const fv: FlowView = { flow, dots: [], dashes: [], shown: 0 };
     if (flow.style === 'dash') {
       const passes = flow.direction === 'both' ? 2 : 1;
       for (let i = 0; i < passes; i++) {
@@ -180,8 +187,12 @@ export class AnimationOverlay {
         }
       },
       getPointAtLength: (n) => {
-        const p = probe.getPointAtLength(n);
-        return { x: p.x, y: p.y };
+        try {
+          const p = probe.getPointAtLength(n);
+          return { x: p.x, y: p.y };
+        } catch {
+          return { x: 0, y: 0 };
+        }
       },
     });
   }
@@ -199,28 +210,29 @@ export class AnimationOverlay {
       }
       const table = view.table;
       if (!table) continue;
-      const dists =
+      let dists =
         flow.direction === 'both'
           ? [...particleDistances(flow, table.length, time, false), ...particleDistances(flow, table.length, time, true)]
           : particleDistances(flow, table.length, time, flow.direction === 'reverse');
+      if (dists.length > this.dotBudget) dists = dists.slice(0, this.dotBudget);
+      this.dotBudget -= dists.length;
       while (fv.dots.length < dists.length) {
         const c = document.createElementNS(NS, 'circle');
         c.setAttribute('r', String(DOT_RADIUS));
         c.setAttribute('fill', flow.color);
+        c.setAttribute('visibility', 'hidden');
         view.group.appendChild(c);
         fv.dots.push(c);
       }
-      for (let i = 0; i < fv.dots.length; i++) {
+      for (let i = 0; i < dists.length; i++) {
         const dot = fv.dots[i];
-        if (i >= dists.length) {
-          dot.setAttribute('visibility', 'hidden');
-          continue;
-        }
         const p = table.at(dists[i], this.point);
         dot.setAttribute('cx', p.x.toFixed(1));
         dot.setAttribute('cy', p.y.toFixed(1));
-        dot.setAttribute('visibility', 'visible');
+        if (i >= fv.shown) dot.setAttribute('visibility', 'visible');
       }
+      for (let i = dists.length; i < fv.shown; i++) fv.dots[i].setAttribute('visibility', 'hidden');
+      fv.shown = dists.length;
     }
   }
 }

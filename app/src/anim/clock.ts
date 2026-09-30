@@ -3,6 +3,9 @@
  * so tests need no timers and the renderer drives it from a single requestAnimationFrame loop.
  * Pausing keeps the time; scrubbing sets it. Adding or removing flows never touches the clock.
  */
+/** Longest wall-time step one tick may advance the clock by. */
+const MAX_STEP_MS = 100;
+
 export class TimelineClock {
   private t = 0;
   private running = false;
@@ -46,7 +49,8 @@ export class TimelineClock {
   /** Feed the current wall time in ms (e.g. the rAF timestamp). Returns the time in seconds. */
   tick(nowMs: number): number {
     if (this.running) {
-      if (this.last !== null) this.t += Math.max(0, nowMs - this.last) / 1000;
+      // A hidden tab stops requestAnimationFrame; the cap keeps the timeline from leaping when it returns.
+      if (this.last !== null) this.t += Math.min(MAX_STEP_MS, Math.max(0, nowMs - this.last)) / 1000;
       this.last = nowMs;
     }
     return this.t;

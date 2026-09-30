@@ -3,8 +3,11 @@ import type { Flow } from './flows';
 
 /** Distance between neighbouring particles of one flow, in view px. */
 export const PARTICLE_GAP = 48;
-/** Spacing of the sample table along a path, in view px. */
+/** Spacing of the sample table along a path, in view px, and the most samples one table may hold (paths come from files, so length is untrusted). */
 const STEP = 4;
+const MAX_SAMPLES = 4096;
+/** Most particles one flow draws in one direction; a longer path widens the gap instead. */
+export const MAX_PARTICLES = 200;
 
 /** The two SVG path calls the sampler needs, so tests can supply a fake and the browser an SVGPathElement. */
 export interface PathMeasure {
@@ -22,9 +25,10 @@ export class PathTable {
   constructor(measure: PathMeasure) {
     const total = measure.getTotalLength();
     this.length = Number.isFinite(total) && total > 0 ? total : 0;
-    this.n = Math.max(2, Math.ceil(this.length / STEP) + 1);
+    this.n = Math.min(MAX_SAMPLES, Math.max(2, Math.ceil(this.length / STEP) + 1));
     this.xs = new Float32Array(this.n);
     this.ys = new Float32Array(this.n);
+    if (this.length === 0) return;
     for (let i = 0; i < this.n; i++) {
       const p = measure.getPointAtLength(this.length * (i / (this.n - 1)));
       this.xs[i] = p.x;
@@ -50,10 +54,11 @@ export class PathTable {
  */
 export function particleDistances(flow: Pick<Flow, 'speed' | 'offset'>, length: number, t: number, reverse: boolean): number[] {
   if (length <= 0 || t < flow.offset) return [];
+  const gap = Math.max(PARTICLE_GAP, length / MAX_PARTICLES);
   const travelled = (t - flow.offset) * flow.speed;
-  const phase = travelled % PARTICLE_GAP;
+  const phase = travelled % gap;
   const out: number[] = [];
-  for (let d = phase; d < length; d += PARTICLE_GAP) out.push(reverse ? length - d : d);
+  for (let d = phase; d < length; d += gap) out.push(reverse ? length - d : d);
   return out;
 }
 
