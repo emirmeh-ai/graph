@@ -991,7 +991,7 @@ export class MaxGraphEngine implements DiagramEngine {
 
   getCells(): CellInfo[] {
     const out: CellInfo[] = [];
-    const walk = (cell: ReturnType<typeof this.graph.getDefaultParent>) => {
+    const walk = (cell: ReturnType<typeof this.graph.getDefaultParent>, layer: string) => {
       for (const child of cell.getChildren()) {
         if (child.isVertex() || child.isEdge()) {
           out.push({
@@ -1001,13 +1001,16 @@ export class MaxGraphEngine implements DiagramEngine {
             source: child.source?.getId() ?? undefined,
             target: child.target?.getId() ?? undefined,
             attrs: attrsOf(child.getValue()),
+            parent: cell.getId() as string,
+            layer,
             ...(this.isHidden(child) ? { hidden: true } : {}),
           });
         }
-        walk(child);
+        walk(child, layer);
       }
     };
-    walk(this.graph.getDataModel().getRoot()!);
+    // Top-level children of the root are the layers.
+    for (const layer of this.graph.getDataModel().getRoot()!.getChildren()) walk(layer, layer.getId() as string);
     return out;
   }
 

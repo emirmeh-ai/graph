@@ -30,6 +30,10 @@ export interface CellInfo {
   target?: string;
   /** Custom attributes (draw.io `<object>` attributes), without `id` and `label`. */
   attrs: Record<string, string>;
+  /** Id of the parent cell: the layer, or the group the cell is in. */
+  parent?: string;
+  /** Id of the layer (top-level child of the root) the cell is on. */
+  layer?: string;
   /** Set (true) when the cell or one of its ancestors, typically its layer, is hidden. */
   hidden?: boolean;
 }

@@ -39,8 +39,13 @@ export const FIELD_ATTR: Record<EditableField, string> = {
 export interface ScheduleRow extends Record<EditableField, string> {
   /** Edge id. */
   id: string;
+  /** Edge label as text. Real draw.io files often keep link facts ("Gi0/1", "10G fibre") there. */
+  label: string;
   fromDevice: string;
+  /** Device `role` attribute (the properties panel edits it). */
+  fromRole: string;
   toDevice: string;
+  toRole: string;
   /** Position of the edge in the document; the tie-breaker for sorting. */
   order: number;
   issues: string[];
@@ -58,15 +63,42 @@ export const COLUMNS: Column[] = [
   // Read-only here: the type also drives the edge's line style, so it is set from the properties panel or toolbar.
   { key: 'connectorType', label: 'Connector', editable: false },
   { key: 'cable', label: 'Cable', editable: true },
+  // Device columns are read-only: rename on the canvas, set the role in the properties panel.
   { key: 'fromDevice', label: 'From device', editable: false },
+  { key: 'fromRole', label: 'From role', editable: false },
   { key: 'fromPort', label: 'From port', editable: true },
   { key: 'toDevice', label: 'To device', editable: false },
+  { key: 'toRole', label: 'To role', editable: false },
   { key: 'toPort', label: 'To port', editable: true },
   { key: 'length', label: 'Length', editable: true },
   { key: 'vlan', label: 'VLAN', editable: true },
   { key: 'circuit', label: 'Circuit', editable: true },
   { key: 'notes', label: 'Notes', editable: true },
+  // Read-only: edited on the canvas or in the properties panel (labels may be HTML).
+  { key: 'label', label: 'Label', editable: false },
 ];
+
+/**
+ * Which cables the schedule lists. Hidden layers are always left out. `selection` holds a snapshot of the
+ * selected ids taken when the scope was chosen, so selecting a row afterwards does not shrink the table.
+ */
+export type ScheduleScope = { kind: 'all' } | { kind: 'layer'; layerId: string } | { kind: 'selection'; ids: string[] };
+
+export const ALL: ScheduleScope = { kind: 'all' };
+
+export const selectionScope = (ids: readonly string[]): ScheduleScope => ({ kind: 'selection', ids: [...ids] });
+
+/** An edge is in a selection when it is selected, or either end is a selected shape or inside a selected group. */
+function inScope(scope: ScheduleScope, edge: CellInfo, byId: Map<string, CellInfo>): boolean {
+  if (scope.kind === 'all') return true;
+  if (scope.kind === 'layer') return edge.layer === scope.layerId;
+  const picked = new Set(scope.ids);
+  const under = (id: string | undefined) => {
+    for (let c = id ? byId.get(id) : undefined; c; c = c.parent ? byId.get(c.parent) : undefined) if (picked.has(c.id)) return true;
+    return false;
+  };
+  return picked.has(edge.id) || under(edge.source) || under(edge.target);
+}
 
 /** Labels may be HTML (draw.io writes `html=1` labels); the schedule wants the text. */
 export function plainText(label: string): string {
@@ -80,7 +112,7 @@ function deviceName(cell: CellInfo | undefined, fallbackId: string | undefined):
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-export function buildSchedule(cells: CellInfo[]): ScheduleRow[] {
+export function buildSchedule(cells: CellInfo[], scope: ScheduleScope = ALL): ScheduleRow[] {
   const byId = new Map(cells.map((c) => [c.id, c]));
   const rows: ScheduleRow[] = cells
     .filter((c) => c.kind === 'edge' && !c.hidden) // edges on a hidden layer stay out, as they do in the SVG
@@ -99,9 +131,12 @@ export function buildSchedule(cells: CellInfo[]): ScheduleRow[] {
         linkType: a[FIELD_ATTR.linkType] ?? '',
         connectorType: a[FIELD_ATTR.connectorType] ?? '',
         cable: a[FIELD_ATTR.cable] ?? '',
+        label: plainText(edge.label),
         fromDevice: deviceName(from, edge.source),
+        fromRole: from?.attrs.role ?? '',
         fromPort: a[FIELD_ATTR.fromPort] ?? '',
         toDevice: deviceName(to, edge.target),
+        toRole: to?.attrs.role ?? '',
         toPort: a[FIELD_ATTR.toPort] ?? '',
         length: a[FIELD_ATTR.length] ?? '',
         vlan: a[FIELD_ATTR.vlan] ?? '',
@@ -115,8 +150,10 @@ export function buildSchedule(cells: CellInfo[]): ScheduleRow[] {
   for (const r of rows) if (r.cableId) seen.set(r.cableId, (seen.get(r.cableId) ?? 0) + 1);
   for (const r of rows) if (r.cableId && seen.get(r.cableId)! > 1) r.issues.push('Duplicate cable ID');
 
+  // Duplicates are counted over the whole diagram above, then narrowed to the scope.
+  const shown = scope.kind === 'all' ? rows : rows.filter((r) => inScope(scope, byId.get(r.id)!, byId));
   // Numeric-aware, blanks last, document order for ties.
-  return rows.sort((x, y) => {
+  return shown.sort((x, y) => {
     if (!x.cableId !== !y.cableId) return x.cableId ? -1 : 1;
     return collator.compare(x.cableId, y.cableId) || x.order - y.order;
   });

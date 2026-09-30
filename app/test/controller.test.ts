@@ -287,6 +287,40 @@ describe('EditorController', () => {
   });
 });
 
+describe('schedule scope', () => {
+  it('CSV and PDF rows follow the chosen scope; a snapshot of the selection; reset to all on open and new', async () => {
+    const files = fakeFiles();
+    files.next = { name: 'b.drawio', text: fixture('network-branch.drawio') };
+    const { state } = setup({ files });
+    await controller.open();
+    expect(state().scheduleScope).toEqual({ kind: 'all' });
+    expect(controller.scheduleRows()).toHaveLength(5);
+
+    engine.select(['l1']);
+    controller.setScheduleScope('selection');
+    expect(state().scheduleScope).toEqual({ kind: 'selection', ids: ['l1'] });
+    engine.select(['l2']); // clicking a row later does not change the scope
+    expect(controller.scheduleRows().map((r) => r.id)).toEqual(['l1']);
+    controller.exportSchedule('csv');
+    const csv = String(files.downloads.at(-1)!.data);
+    expect(csv.trim().split('\r\n')).toHaveLength(2); // header + l1
+
+    const layer = engine.activeLayerId();
+    controller.setScheduleScope({ kind: 'layer', layerId: layer });
+    expect(controller.scheduleRows()).toHaveLength(5);
+    controller.setScheduleScope('all');
+    expect(state().scheduleScope).toEqual({ kind: 'all' });
+
+    controller.setScheduleScope('selection');
+    files.next = { name: 'b.drawio', text: fixture('network-branch.drawio') };
+    await controller.open();
+    expect(state().scheduleScope).toEqual({ kind: 'all' });
+    controller.setScheduleScope({ kind: 'layer', layerId: layer });
+    controller.newFile();
+    expect(state().scheduleScope).toEqual({ kind: 'all' });
+  });
+});
+
 describe('arrange fits the view', () => {
   const M = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="a" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell><mxCell id="b" vertex="1" parent="1"><mxGeometry x="0" y="100" width="80" height="40" as="geometry"/></mxCell></root></mxGraphModel>`;
   const layout = (x: number) => ({ layout: async () => new Map([['a', { x: 0, y: 0 }], ['b', { x, y: 100 }]]) });

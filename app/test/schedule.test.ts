@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CellInfo } from '../src/engine/DiagramEngine';
-import { COLUMNS, assignCableIds, buildSchedule, fieldChange, plainText, scheduleToCsv } from '../src/schedule/schedule';
+import { COLUMNS, assignCableIds, buildSchedule, fieldChange, plainText, scheduleToCsv, selectionScope } from '../src/schedule/schedule';
 
 const v = (id: string, label = '', attrs: Record<string, string> = {}): CellInfo => ({ id, kind: 'vertex', label, attrs });
 const e = (
@@ -98,9 +98,73 @@ describe('buildSchedule', () => {
     expect(rows.map((r) => r.id)).toEqual(['c2', 'c10', 'blank1', 'blank2']);
   });
 
+  it('shows the role of the device at each end and the edge label as text', () => {
+    const rows = buildSchedule([
+      v('a', 'r1', { role: 'router' }),
+      v('b', 'sw1', { role: 'switch' }),
+      v('c', 'pc'),
+      e('e1', 'a', 'b', {}, '<b>10G</b>&nbsp;fibre'),
+      e('e2', 'b', 'c'),
+      e('e3', 'b', undefined),
+    ]);
+    const row = (id: string) => rows.find((r) => r.id === id)!;
+    expect(row('e1')).toMatchObject({ fromRole: 'router', toRole: 'switch', label: '10G fibre' });
+    expect(row('e2')).toMatchObject({ fromRole: 'switch', toRole: '', label: '' });
+    expect(row('e3')).toMatchObject({ fromRole: 'switch', toRole: '' });
+    const keys = COLUMNS.map((c) => c.key);
+    expect(keys.indexOf('fromRole')).toBe(keys.indexOf('fromDevice') + 1);
+    expect(keys.indexOf('toRole')).toBe(keys.indexOf('toDevice') + 1);
+    expect(COLUMNS.filter((c) => ['fromRole', 'toRole', 'label'].includes(c.key)).every((c) => !c.editable)).toBe(true);
+  });
+
   it('is empty for a diagram with no edges', () => {
     expect(buildSchedule([v('a')])).toEqual([]);
     expect(buildSchedule([])).toEqual([]);
+  });
+});
+
+describe('schedule scope', () => {
+  const L = (layer: string, c: ReturnType<typeof v>) => ({ ...c, layer });
+  const cells = [
+    L('1', v('a')),
+    L('1', v('b')),
+    L('2', v('g')),
+    { ...L('2', v('c')), parent: 'g' },
+    L('2', v('d')),
+    L('1', e('ab', 'a', 'b')),
+    L('2', e('bc', 'b', 'c')),
+    L('2', e('cd', 'c', 'd')),
+    { ...L('3', e('hid', 'a', 'd')), hidden: true },
+  ];
+  const ids = (scope: Parameters<typeof buildSchedule>[1]) => buildSchedule(cells, scope).map((r) => r.id).sort();
+
+  it('defaults to every visible edge', () => {
+    expect(ids(undefined)).toEqual(['ab', 'bc', 'cd']);
+    expect(ids({ kind: 'all' })).toEqual(['ab', 'bc', 'cd']);
+  });
+
+  it('per layer: the edges on that layer', () => {
+    expect(ids({ kind: 'layer', layerId: '2' })).toEqual(['bc', 'cd']);
+    expect(ids({ kind: 'layer', layerId: '3' })).toEqual([]); // hidden stays out
+  });
+
+  it('selection: selected edges and every edge touching a selected shape or a shape inside a selected group', () => {
+    expect(ids({ kind: 'selection', ids: ['ab'] })).toEqual(['ab']);
+    expect(ids({ kind: 'selection', ids: ['b'] })).toEqual(['ab', 'bc']);
+    expect(ids({ kind: 'selection', ids: ['g'] })).toEqual(['bc', 'cd']);
+    expect(ids({ kind: 'selection', ids: [] })).toEqual([]);
+  });
+
+  it('duplicate IDs are flagged across the whole diagram, not just the rows in scope', () => {
+    const dup = [v('a'), v('b'), e('e1', 'a', 'b', { cable_id: 'C-1' }), { ...e('e2', 'b', 'a', { cable_id: 'C-1' }), layer: 'x' }];
+    expect(buildSchedule(dup, { kind: 'selection', ids: ['e1'] })[0].issues).toEqual(['Duplicate cable ID']);
+  });
+
+  it('selectionScope keeps a snapshot of the ids, so clicking a row later does not narrow the table', () => {
+    const ids0 = ['b'];
+    const scope = selectionScope(ids0);
+    ids0.push('x');
+    expect(scope).toEqual({ kind: 'selection', ids: ['b'] });
   });
 });
 

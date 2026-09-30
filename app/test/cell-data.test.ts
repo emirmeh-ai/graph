@@ -25,9 +25,9 @@ describe('MaxGraphEngine cell data', () => {
     engine = new MaxGraphEngine();
     engine.load(OBJECTS);
     expect(engine.getCells()).toEqual([
-      { id: 'a', kind: 'vertex', label: 'core-1', source: undefined, target: undefined, attrs: { hostname: 'core-1', role: 'core' } },
-      { id: 'b', kind: 'vertex', label: 'plain', source: undefined, target: undefined, attrs: {} },
-      { id: 'e', kind: 'edge', label: '', source: 'a', target: 'b', attrs: { link_type: 'fiber', port_a: 'Te1/0/1' } },
+      { id: 'a', kind: 'vertex', label: 'core-1', source: undefined, target: undefined, parent: '1', layer: '1', attrs: { hostname: 'core-1', role: 'core' } },
+      { id: 'b', kind: 'vertex', label: 'plain', source: undefined, target: undefined, parent: '1', layer: '1', attrs: {} },
+      { id: 'e', kind: 'edge', label: '', source: 'a', target: 'b', parent: '1', layer: '1', attrs: { link_type: 'fiber', port_a: 'Te1/0/1' } },
     ]);
   });
 

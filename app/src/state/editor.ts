@@ -3,7 +3,7 @@ import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, Diagra
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { loadIcons } from '../icons';
 import { newDocument, openDocument, saveDocument, type OpenDocument } from '../io/document';
-import { buildSchedule, scheduleToCsv } from '../schedule/schedule';
+import { ALL, buildSchedule, scheduleToCsv, selectionScope, type ScheduleRow, type ScheduleScope } from '../schedule/schedule';
 import type { AutosaveStorage } from '../io/autosave';
 import type { FileAccess, FileHandle } from '../io/files';
 
@@ -25,6 +25,8 @@ export interface EditorState {
   /** Bumps on every edit and every load; views that read the diagram recompute when it changes. */
   revision: number;
   scheduleOpen: boolean;
+  /** Which cables the schedule panel, its CSV and the PDF list. Back to all on open and new. */
+  scheduleScope: ScheduleScope;
   /** An arrange is running (ELK is loading or laying out); the Arrange control is disabled meanwhile. */
   arranging: boolean;
   /** Layer that new shapes go into (mirrors the engine, which does not emit for it). */
@@ -53,6 +55,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     hasPinnedSelection: false,
     revision: 0,
     scheduleOpen: false,
+    scheduleScope: ALL,
     arranging: false,
     activeLayerId: '',
     notice: null,
@@ -104,6 +107,7 @@ export class EditorController {
       this.set({
         fileName: rec.name,
         dirty: true,
+        scheduleScope: ALL,
         notice: { kind: 'info', text: `Recovered "${rec.name}" from autosave. Save it to keep it.` },
       });
     } catch (e) {
@@ -114,7 +118,7 @@ export class EditorController {
   newFile(): void {
     this.doc = newDocument(this.engine);
     this.handle = undefined;
-    this.set({ fileName: UNTITLED, dirty: false, notice: null });
+    this.set({ fileName: UNTITLED, dirty: false, notice: null, scheduleScope: ALL });
     this.queueAutosaveNow();
   }
 
@@ -124,7 +128,7 @@ export class EditorController {
       if (!picked) return;
       this.doc = await openDocument(this.engine, picked.text);
       this.handle = picked.handle;
-      this.set({ fileName: picked.name, dirty: false, notice: null });
+      this.set({ fileName: picked.name, dirty: false, notice: null, scheduleScope: ALL });
       this.queueAutosaveNow();
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not open file: ${message(e)}` } });
@@ -161,7 +165,7 @@ export class EditorController {
         const { svgToPng } = await import('../export/png');
         this.files.download(await svgToPng(diagram!), `${base}.png`, 'image/png');
       } else {
-        const schedule = buildSchedule(this.engine.getCells());
+        const schedule = this.scheduleRows();
         if (!diagram && !schedule.length) {
           this.set({ notice: { kind: 'error', text: 'Nothing to export: the diagram is empty.' } });
           return;
@@ -176,8 +180,19 @@ export class EditorController {
 
   exportSchedule(kind: 'csv'): void {
     void kind;
-    const rows = buildSchedule(this.engine.getCells());
+    const rows = this.scheduleRows();
     this.files.download(scheduleToCsv(rows), `${this.baseName()}-cable-schedule.csv`, 'text/csv');
+  }
+
+  /** The schedule in the current scope: what the panel shows and what CSV and PDF export. */
+  scheduleRows(): ScheduleRow[] {
+    return buildSchedule(this.engine.getCells(), this.store.getState().scheduleScope);
+  }
+
+  /** 'selection' snapshots the current selection; a layer scope names the layer. */
+  setScheduleScope(scope: 'all' | 'selection' | ScheduleScope): void {
+    const next = scope === 'all' ? ALL : scope === 'selection' ? selectionScope(this.store.getState().selectedIds) : scope;
+    this.set({ scheduleScope: next });
   }
 
   toggleSchedule(open = !this.store.getState().scheduleOpen): void {
