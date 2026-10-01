@@ -69,6 +69,7 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     globPatterns: ['**/*.{js,css,html,wasm,svg,png,ico,json,woff,woff2,webmanifest}'],
     maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
     navigateFallback: 'index.html',
+    navigateFallbackDenylist: [/^\/licenses\//, /^\/healthz$/],
     cleanupOutdatedCaches: true,
     // Take control on first activation so the very first session is already offline-capable. skipWaiting stays off (prompt mode):
     // an updated worker waits until the user clicks Reload.
