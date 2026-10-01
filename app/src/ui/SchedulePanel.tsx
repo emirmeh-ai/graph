@@ -62,7 +62,7 @@ function EditableCell({
           e.currentTarget.blur();
         }
       }}
-      className="w-full min-w-20 bg-transparent px-1 py-0.5 min-h-6 focus:bg-white focus:ring-2 focus:ring-blue-600 dark:focus:ring-blue-300 dark:focus:bg-slate-900"
+      className="w-full min-w-20 bg-transparent px-1 py-0.5 min-h-6 rounded-control font-mono text-small text-text focus:bg-raised focus:ring-2 focus:ring-ring pointer-coarse:min-h-11"
     />
   );
 }
@@ -100,7 +100,7 @@ function RoleCell({
           e.currentTarget.blur();
         }
       }}
-      className="w-full min-w-24 bg-transparent px-0.5 py-0.5 min-h-6 focus:bg-white focus:ring-2 focus:ring-blue-600 dark:focus:ring-blue-300 dark:bg-slate-900 dark:focus:bg-slate-900"
+      className="w-full min-w-24 bg-transparent px-0.5 py-0.5 min-h-6 rounded-control text-small text-text focus:bg-raised focus:ring-2 focus:ring-ring pointer-coarse:min-h-11"
     >
       <option value="" />
       {options.map((r) => (
@@ -134,8 +134,8 @@ const Row = memo(function Row({
       aria-selected={selected}
       onClick={() => onSelect(row.id)}
       onFocus={() => !selected && onSelect(row.id)}
-      className={`border-b border-slate-100 dark:border-slate-800 ${selected ? 'bg-blue-100 dark:bg-blue-950' : ''} ${
-        row.issues.length ? 'bg-amber-50 dark:bg-amber-950/40' : ''
+      className={`h-9 border-b border-border ${selected ? 'bg-accent-soft' : ''} ${
+        row.issues.length && !selected ? 'bg-warning/10' : ''
       }`}
       title={row.issues.join('. ') || undefined}
     >
@@ -152,14 +152,14 @@ const Row = memo(function Row({
         // A role with no device at that end has nothing to write to.
         const editable = c.editable && !(role && !(c.key === 'fromRole' ? row.fromId : row.toId));
         return (
-          <td key={c.key} className="px-1 py-0.5 align-top">
+          <td key={c.key} className="px-1 py-0 align-middle">
             {editable && role ? (
               <RoleCell {...props} />
             ) : editable ? (
               <EditableCell key={`${row.id}:${value}`} {...props} />
             ) : (
               // Read-only: device names such as "core-sw-1" should not break at the hyphen.
-              <span className="whitespace-nowrap px-1">{value}</span>
+              <span className="whitespace-nowrap px-1 font-mono text-small text-text">{value}</span>
             )}
           </td>
         );
@@ -209,10 +209,10 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
   return (
     <section
       aria-label="Cable schedule"
-      className="flex max-h-[45vh] min-h-40 flex-col border-t border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900"
+      className="flex max-h-[45vh] min-h-40 flex-col rounded-card border border-border bg-raised text-text shadow-float"
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-1 dark:border-slate-700">
-        <h2 className="text-sm font-semibold">Cable schedule</h2>
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1">
+        <h2 className="text-micro font-semibold uppercase tracking-[0.04em] text-text-muted">Cable schedule</h2>
         <Select
           aria-label="Schedule scope"
           value={scopeValue(scope)}
@@ -237,6 +237,7 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
         </Select>
         {scope.kind === 'selection' && (
           <Button
+            variant="outline"
             disabled={selectedIds.length === 0}
             onClick={() => controller.setScheduleScope('selection')}
             title="Replace the picked items with the current selection"
@@ -244,12 +245,13 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
             Use current selection
           </Button>
         )}
-        <span className="text-sm text-slate-600 dark:text-slate-300">
+        <span className="text-body text-text-muted">
           {rows.length} {rows.length === 1 ? 'cable' : 'cables'}
-          {problems > 0 && <span className="ml-2 text-amber-700 dark:text-amber-400">{problems} with issues</span>}
+          {problems > 0 && <span className="ml-2 text-warning">{problems} with issues</span>}
         </span>
         <span className="ml-auto flex gap-1">
           <Button
+            variant="outline"
             disabled={unnumbered === 0}
             onClick={() => engine.updateAttributes(assignCableIds(allRows))}
             title="Give every cable without an ID the next free C-nnn"
@@ -257,18 +259,21 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
             Assign IDs{unnumbered > 0 ? ` (${unnumbered})` : ''}
           </Button>
           <Button
+            variant="outline"
             disabled={rows.length === 0}
             onClick={() => controller.exportSchedule('csv')}
           >
             Export CSV
           </Button>
           <Button
+            variant="outline"
             onClick={() => void controller.exportDiagram('pdf')}
             title="PDF with the diagram and this schedule"
           >
             Export PDF
           </Button>
           <Button
+            variant="outline"
             onClick={() => controller.toggleSchedule(false)}
           >
             Close
@@ -277,18 +282,18 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
       </div>
 
       {rows.length === 0 ? (
-        <p className="px-3 py-4 text-sm text-slate-600 dark:text-slate-300">
+        <p className="px-3 py-4 text-body text-text-muted">
           {scope.kind === 'all'
             ? 'No cables yet. Connect two shapes and the link appears here.'
             : 'No cables in this scope. Choose "Whole diagram" to see them all.'}
         </p>
       ) : (
-        <div className="overflow-auto">
-          <table className="w-full border-collapse text-sm">
-            <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800">
+        <div className="overflow-auto rounded-b-card">
+          <table className="w-full border-collapse text-body">
+            <thead className="sticky top-0 z-10 bg-panel">
               <tr>
                 {COLUMNS.map((c) => (
-                  <th key={c.key} className="border-b border-slate-300 px-2 py-1 text-left font-medium dark:border-slate-600">
+                  <th key={c.key} className="h-9 border-b border-border-strong px-2 py-0 text-left text-micro font-semibold uppercase tracking-[0.04em] text-text-muted">
                     {c.label}
                   </th>
                 ))}

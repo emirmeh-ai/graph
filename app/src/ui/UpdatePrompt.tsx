@@ -34,13 +34,13 @@ export function UpdatePrompt() {
       role="alertdialog"
       aria-modal="false"
       aria-labelledby={titleId}
-      className="flex items-center justify-center gap-2 border-b border-blue-300 bg-blue-50 px-3 py-1 text-sm dark:border-blue-800 dark:bg-blue-950"
+      className="flex items-center justify-center gap-2 border-b border-border bg-raised px-3 py-1 text-body text-text"
     >
       <span id={titleId}>New version available</span>
       <Button variant="primary" onClick={apply}>
         Reload
       </Button>
-      <Button onClick={() => setDismissed(true)}>Later</Button>
+      <Button variant="outline" onClick={() => setDismissed(true)}>Later</Button>
     </div>
   );
 }

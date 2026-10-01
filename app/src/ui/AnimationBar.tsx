@@ -63,9 +63,9 @@ function Transport({ anim }: { anim: AnimationSession }) {
         value={Math.min(time, SCRUB_SECONDS)}
         onChange={(e) => seek(Number(e.target.value))}
         aria-valuetext={`${time.toFixed(1)} seconds`}
-        className="min-h-6 min-w-24 max-w-md flex-1"
+        className="min-h-6 min-w-24 max-w-md flex-1 accent-accent pointer-coarse:min-h-11"
       />
-      <span className="w-14 text-xs tabular-nums text-slate-600 dark:text-slate-300">{time.toFixed(1)} s</span>
+      <span className="w-14 font-mono text-small tabular-nums text-text-muted">{time.toFixed(1)} s</span>
     </div>
   );
 }
@@ -79,7 +79,7 @@ function NumberField({ label, value, min, onCommit }: { label: string; value: nu
     else setDraft(String(value));
   };
   return (
-    <label className="text-xs text-slate-600 dark:text-slate-300">
+    <label className="text-small text-text-muted">
       {label}{' '}
       <Input
         aria-label={label}
@@ -89,7 +89,7 @@ function NumberField({ label, value, min, onCommit }: { label: string; value: nu
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-        className="w-16"
+        className="w-16 font-mono"
       />
     </label>
   );
@@ -140,7 +140,7 @@ function FlowEditor({ engine, controller }: { engine: DiagramEngine; controller:
     return engine.getCells().find((c) => c.id === selectedIds[0] && c.kind === 'edge') ?? null;
   }, [engine, revision, selectedIds]);
 
-  if (!edge) return <div className="text-xs text-slate-500 dark:text-slate-400">Select one connector to edit its flows.</div>;
+  if (!edge) return <div className="text-small text-text-muted">Select one connector to edit its flows.</div>;
   const flows = readFlows(edge.attrs);
   return (
     <div className="flex flex-col gap-1">
@@ -162,7 +162,7 @@ function FlowEditor({ engine, controller }: { engine: DiagramEngine; controller:
 
 export function AnimationBar({ engine, controller, anim }: { engine: DiagramEngine; controller: EditorController; anim: AnimationSession }) {
   return (
-    <div className="flex flex-col gap-2 border-t border-slate-200 px-2 py-1 dark:border-slate-700" data-testid="animation-bar">
+    <div className="flex flex-col gap-2 border-t border-border bg-raised px-2 py-1 text-text" data-testid="animation-bar">
       <Transport anim={anim} />
       <FlowEditor engine={engine} controller={controller} />
     </div>
