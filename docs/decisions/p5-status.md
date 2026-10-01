@@ -30,3 +30,7 @@ Branch `feature/p5-packaging`. Plan: `diagram-app-plan.md` Phase 5.
 ## Remaining Phase 5
 
 Tauri desktop build, Docker image (static server; must serve `.wasm` as `application/wasm` and `manifest.webmanifest` correctly).
+
+## Desktop (Tauri v2) - written, NOT compiled (2026-10-01)
+
+`app/src-tauri/` (Cargo.toml, build.rs, lib.rs/main.rs, tauri.conf.json, core-only capability, icons from `tauri icon`), scripts `tauri:dev` / `tauri:build`, `.github/workflows/desktop.yml` (win, macOS universal, ubuntu-22.04; unsigned; artifacts only), `app/test/tauri-config.test.ts` (static no-telemetry checks). No plugins, no network capability. PWA plugin and SW registration are skipped under the Tauri CLI. Rust was not available: nothing was compiled or launched; no Cargo.lock. Open: file save on macOS/Linux webviews, signing, wasm swap is rebuild-only (embedded assets). Details: `docs/decisions/p5-desktop.md`.

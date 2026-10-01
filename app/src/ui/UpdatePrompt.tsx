@@ -10,7 +10,8 @@ export function UpdatePrompt() {
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+    // Under the Tauri desktop shell there is no service worker (the build disables the PWA plugin); skip registration.
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator) || '__TAURI_INTERNALS__' in window) return;
     let cancelled = false;
     void import('virtual:pwa-register')
       .then(({ registerSW }) => {

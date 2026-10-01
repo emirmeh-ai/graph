@@ -17,7 +17,7 @@ It is not hashed, renamed or inlined (`app/pwa.config.ts`, `stableWasmPlugin`; `
 1. Build your own `libavoid.wasm` from the adaptagrams sources with the same embind interface that `libavoid-js` 0.5.0-beta.5 exports (the JS glue in `node_modules/libavoid-js/dist/index.js` expects that interface). Build notes and flags used in our spike (Emscripten 6.0.10, `-O3 -fwasm-exceptions`; the flag is required because libavoid throws C++ exceptions) are in `docs/decisions/p0-libavoid-spike.md` and `spikes/native/build.ps1`. The spike builds bare libavoid without the embind layer; the layer comes from the `libavoid-js` sources (`https://github.com/Aksem/libavoid-js` family), which you also need to rebuild.
 2. Either
    - at build time: `LIBAVOID_WASM=/path/to/libavoid.wasm npm run build` in `app/` (the build then emits your file as `dist/assets/libavoid.wasm` and the PWA precache revision is computed from it), or
-   - in an already built distribution: overwrite `assets/libavoid.wasm` in the served directory (Docker: the `assets/` folder of the web root; Tauri: the unpacked resource of the same name).
+   - in an already built distribution: overwrite `assets/libavoid.wasm` in the served directory (Docker: the `assets/` folder of the web root; Tauri: not possible, assets are embedded in the executable; rebuild with `LIBAVOID_WASM`, see `p5-desktop.md`).
 3. Reload with a cleared cache. For the PWA see below.
 
 ## PWA caching and replacement
