@@ -41,6 +41,7 @@ import type {
   VertexGeometry,
 } from './DiagramEngine';
 import { htmlToText } from './htmlText';
+import { CanvasChrome, applyHandlerTheme, resolveCanvasTokens } from './canvasTheme';
 import { polylineData, strokePathData } from './edgePath';
 import { escapeLabelText, sanitizeLabelHtml } from './sanitize';
 import { alignBoxes, distributeBoxes, type AlignMode, type Box, type DistributeAxis, type Shifts } from './align';
@@ -115,9 +116,10 @@ class ExportCanvas extends SvgCanvas2D {
   }
 }
 
-const PALETTE: Record<Theme, { background: string; fill: string; stroke: string; text: string }> = {
-  light: { background: '#ffffff', fill: '#ffffff', stroke: '#000000', text: '#000000' },
-  dark: { background: '#111827', fill: '#1f2937', stroke: '#9ca3af', text: '#e5e7eb' },
+/** Default look of cells that carry no colors of their own. Cells with authored colors keep them in both themes. */
+const PALETTE: Record<Theme, { fill: string; stroke: string; text: string }> = {
+  light: { fill: '#ffffff', stroke: '#000000', text: '#000000' },
+  dark: { fill: '#1f2937', stroke: '#9ca3af', text: '#e5e7eb' },
 };
 
 export interface MaxGraphEngineOptions {
@@ -193,6 +195,8 @@ export class MaxGraphEngine implements DiagramEngine {
   private respawns = 0;
   private warnedNoWorker = false;
   private destroyed = false;
+  private chrome?: CanvasChrome;
+  private themeObserver?: MutationObserver;
   /** Set after MAX_RESPAWNS consecutive worker failures; cleared by load() or choosing the avoid preset again. */
   private gaveUp = false;
   /** Edges whose points we wrote, so points can be cleared if an undo strips their avoid marker (route writes bypass undo). */
@@ -466,6 +470,16 @@ export class MaxGraphEngine implements DiagramEngine {
       this.emit({ type: 'selection', ids: this.selectionIds() }),
     );
 
+    if (container) {
+      // The canvas background and its 24px line grid are CSS (index.css, .graph-canvas): they follow the theme tokens.
+      container.classList.add('graph-canvas');
+      this.chrome = new CanvasChrome(graph, resolveCanvasTokens('light'));
+      // The app toggles the `dark` class after the engine's setTheme runs; re-read the tokens once it has.
+      if (typeof MutationObserver !== 'undefined') {
+        this.themeObserver = new MutationObserver(() => this.applyChromeTheme());
+        this.themeObserver.observe(container.ownerDocument.documentElement, { attributes: true, attributeFilter: ['class'] });
+      }
+    }
     this.setTheme('light');
   }
 
@@ -1202,8 +1216,16 @@ export class MaxGraphEngine implements DiagramEngine {
     const stylesheet = this.graph.getStylesheet();
     Object.assign(stylesheet.getDefaultVertexStyle(), { fillColor: c.fill, strokeColor: c.stroke, fontColor: c.text });
     Object.assign(stylesheet.getDefaultEdgeStyle(), { strokeColor: c.stroke, fontColor: c.text });
-    if (this.container) this.container.style.background = c.background;
+    this.applyChromeTheme();
     this.graph.refresh();
+  }
+
+  /** Selection, handles, connection points and hover ring follow the theme tokens; diagram content is not touched. */
+  private applyChromeTheme(): void {
+    if (!this.chrome || this.destroyed) return;
+    const tokens = resolveCanvasTokens(this.theme);
+    applyHandlerTheme(tokens);
+    this.chrome.setTokens(tokens);
   }
 
   setEdgePreset(preset: EdgePreset): void {
@@ -1355,6 +1377,8 @@ export class MaxGraphEngine implements DiagramEngine {
 
   destroy(): void {
     this.destroyed = true;
+    this.themeObserver?.disconnect();
+    this.chrome?.destroy();
     if (this.escapeListener) this.container?.ownerDocument.removeEventListener('keydown', this.escapeListener);
     this.endPreview();
     this.listeners.clear();

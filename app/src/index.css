@@ -130,6 +130,25 @@ body {
   overflow: hidden;
 }
 
+/*
+ * Diagram canvas (class added by MaxGraphEngine): token background plus a 24px line grid. `local` makes the grid scroll with
+ * the diagram. Diagram content colors are never themed here; only the editor's own surface is.
+ */
+.graph-canvas {
+  background-color: var(--color-canvas);
+  background-image:
+    linear-gradient(to right, var(--color-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-attachment: local;
+}
+
+/* Rubber band selection: translucent accent fill, solid accent-text border (maxGraph's default is opaque blue). */
+div.mxRubberband {
+  border-color: var(--color-accent-text);
+  background: color-mix(in srgb, var(--color-accent-text) 16%, transparent);
+}
+
 /* Native selects, inputs and scrollbars follow the theme. */
 .dark {
   color-scheme: dark;
