@@ -1,21 +1,25 @@
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { CellInfo, ConnectorType, DiagramEngine } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
+import { Input, Select } from './controls';
 import { CONNECTOR_TYPES, ROLES, attrChange, connectorTypeOf, labelText, panelModel, shouldCommit } from './properties';
 import { composing } from './scheduleKeys';
 
-const inputClass = 'w-full rounded border border-slate-300 bg-transparent px-1 py-0.5 text-sm dark:border-slate-600';
 
 /** Commits on blur or Enter, reverts on Escape; never per keystroke, so one edit is one undo step. */
 function TextField({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {
   const [draft, setDraft] = useState(value);
   const cancelled = useRef(false);
+  const id = useId();
   return (
-    <label className="block text-xs text-slate-600 dark:text-slate-300">
-      {label}
-      <input
-        aria-label={label}
+    <div className="text-xs text-slate-600 dark:text-slate-300">
+      <label htmlFor={id} className="block">
+        {label}
+      </label>
+      <Input
+        id={id}
+        placeholder={`Enter ${label.toLowerCase()}`}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => {
@@ -31,9 +35,9 @@ function TextField({ label, value, onCommit }: { label: string; value: string; o
             e.currentTarget.blur();
           }
         }}
-        className={inputClass}
+        className="w-full"
       />
-    </label>
+    </div>
   );
 }
 
@@ -49,19 +53,22 @@ function SelectField({
   onCommit: (v: string) => void;
 }) {
   // A role we do not list (from an imported file) stays visible instead of silently blanking.
+  const id = useId();
   const shown = value && !options.some((o) => o.value === value) ? [...options, { value, label: value }] : options;
   return (
-    <label className="block text-xs text-slate-600 dark:text-slate-300">
-      {label}
-      <select aria-label={label} value={value} onChange={(e) => onCommit(e.target.value)} className={inputClass}>
+    <div className="text-xs text-slate-600 dark:text-slate-300">
+      <label htmlFor={id} className="block">
+        {label}
+      </label>
+      <Select id={id} value={value} onChange={(e) => onCommit(e.target.value)} className="w-full">
         <option value="">None</option>
         {shown.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
         ))}
-      </select>
-    </label>
+      </Select>
+    </div>
   );
 }
 
@@ -132,6 +139,9 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
           {text(model.cell, 'Circuit', 'circuit')}
           {text(model.cell, 'VLAN', 'vlan')}
         </>
+      )}
+      {(model.kind === 'vertex' || model.kind === 'edge') && (
+        <p className="text-xs text-slate-600 dark:text-slate-300">Text fields apply when you press Enter or leave the field. Esc cancels.</p>
       )}
     </aside>
   );

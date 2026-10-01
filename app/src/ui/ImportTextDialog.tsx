@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { Button, Input } from './controls';
 import type { ImportKind } from '../interop/registry';
 
 /** Longest text the box takes; the importers apply their own, stricter, caps. */
@@ -26,11 +27,14 @@ export function ImportTextDialog({
   onClose,
 }: {
   kind: TextImportKind;
-  onImport: (kind: TextImportKind, text: string, options?: Record<string, string>) => void;
+  /** May return a promise of an error message (or null on success); the dialog then stays open and shows it. */
+  onImport: (kind: TextImportKind, text: string, options?: Record<string, string>) => void | null | string | Promise<void | null | string>;
   onClose: () => void;
 }) {
   const [text, setText] = useState('');
   const [device, setDevice] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -61,21 +65,34 @@ export function ImportTextDialog({
     }
   };
 
-  const submit = () => {
-    if (!text.trim()) return;
-    onImport(kind, text, kind === 'neighbors' && device.trim() ? { hostname: device.trim() } : undefined);
+  const submit = async () => {
+    if (!text.trim() || busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const result = await onImport(kind, text, kind === 'neighbors' && device.trim() ? { hostname: device.trim() } : undefined);
+      if (typeof result === 'string') setError(result);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Escape must not silently throw away pasted text: ask first when there is some. */
+  const requestClose = () => {
+    if (!text.trim() || window.confirm('Discard the pasted text?')) onClose();
   };
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        // A stray click outside must not lose pasted text, so the backdrop only closes an empty dialog.
+        if (e.target === e.currentTarget && !text.trim()) onClose();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
+        if (e.key === 'Escape') requestClose();
         else if (e.key === 'Tab') trapTab(e);
-        else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
+        else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void submit();
       }}
     >
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex max-h-full w-full max-w-2xl flex-col gap-2 rounded bg-white p-4 shadow-lg dark:bg-slate-800">
@@ -85,36 +102,41 @@ export function ImportTextDialog({
           ref={area}
           value={text}
           maxLength={MAX_CHARS}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setError(null);
+          }}
+          aria-describedby={`${titleId}-count${error ? ` ${titleId}-error` : ''}`}
+          aria-invalid={error ? true : undefined}
           placeholder={copy.placeholder}
           spellCheck={false}
           aria-label="Text to import"
-          className="h-64 w-full resize-y rounded border border-slate-300 bg-transparent p-2 font-mono text-sm dark:border-slate-600"
+          className="h-64 w-full resize-y rounded border border-slate-300 bg-transparent p-2 font-mono text-sm focus-visible:outline-2 dark:border-slate-600"
         />
+        <p id={`${titleId}-count`} className={`text-right text-xs tabular-nums ${text.length >= MAX_CHARS * 0.9 ? 'text-red-700 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
+          {text.length.toLocaleString('en-US')} / {MAX_CHARS.toLocaleString('en-US')} characters
+        </p>
+        {error && (
+          <p id={`${titleId}-error`} role="alert" className="rounded bg-red-100 px-2 py-1 text-sm text-red-900 dark:bg-red-950 dark:text-red-200">
+            {error}
+          </p>
+        )}
         {kind === 'neighbors' && (
           <label className="flex items-center gap-2 text-sm">
             This device is called
-            <input
+            <Input
               value={device}
               onChange={(e) => setDevice(e.target.value)}
               placeholder="only if the output has no prompt line"
-              className="min-w-0 flex-1 rounded border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-600"
+              className="min-w-0 flex-1"
             />
           </label>
         )}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded px-3 py-1 text-sm hover:bg-slate-200 dark:hover:bg-slate-700">
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={submit}
-            disabled={!text.trim()}
-            title="Import (Ctrl+Enter)"
-            className="rounded bg-blue-600 px-3 py-1 text-sm text-white disabled:opacity-40"
-          >
-            Import
-          </button>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={() => void submit()} disabled={!text.trim() || busy} title="Import (Ctrl+Enter)">
+            {busy ? 'Importing…' : 'Import'}
+          </Button>
         </div>
       </div>
     </div>

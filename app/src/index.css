@@ -17,3 +17,29 @@ body {
 body {
   overflow: hidden;
 }
+
+/* Native selects, inputs and scrollbars follow the theme. */
+.dark {
+  color-scheme: dark;
+}
+
+/* One visible keyboard focus indicator everywhere; the dark variant is lighter for contrast on slate-800/900. */
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+.dark :focus-visible {
+  outline-color: #93c5fd;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

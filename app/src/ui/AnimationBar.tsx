@@ -6,13 +6,11 @@ import type { AnimationOverlay } from '../anim/overlay';
 import { FLOW_PALETTE } from '../anim/palette';
 import type { DiagramEngine } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
+import { Button, Input, Select } from './controls';
 
 /** Length of the scrub bar in seconds; the clock itself is not limited. */
 const SCRUB_SECONDS = 60;
 
-const field = 'rounded border border-slate-300 bg-transparent px-1 py-0.5 text-xs dark:border-slate-600';
-const button =
-  'rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800';
 
 export interface AnimationSession {
   clock: TimelineClock;
@@ -50,12 +48,12 @@ function Transport({ anim }: { anim: AnimationSession }) {
 
   return (
     <div className="flex items-center gap-2">
-      <button type="button" className={button} onClick={toggle} aria-label={playing ? 'Pause animation' : 'Play animation'}>
+      <Button variant="outline" onClick={toggle} aria-label={playing ? 'Pause animation' : 'Play animation'}>
         {playing ? 'Pause' : 'Play'}
-      </button>
-      <button type="button" className={button} onClick={() => seek(0)} aria-label="Rewind animation">
+      </Button>
+      <Button variant="outline" onClick={() => seek(0)} aria-label="Rewind animation">
         Rewind
-      </button>
+      </Button>
       <input
         type="range"
         aria-label="Animation time"
@@ -64,7 +62,8 @@ function Transport({ anim }: { anim: AnimationSession }) {
         step={0.1}
         value={Math.min(time, SCRUB_SECONDS)}
         onChange={(e) => seek(Number(e.target.value))}
-        className="w-64"
+        aria-valuetext={`${time.toFixed(1)} seconds`}
+        className="min-h-6 min-w-24 max-w-md flex-1"
       />
       <span className="w-14 text-xs tabular-nums text-slate-600 dark:text-slate-300">{time.toFixed(1)} s</span>
     </div>
@@ -82,7 +81,7 @@ function NumberField({ label, value, min, onCommit }: { label: string; value: nu
   return (
     <label className="text-xs text-slate-600 dark:text-slate-300">
       {label}{' '}
-      <input
+      <Input
         aria-label={label}
         type="number"
         value={draft}
@@ -90,7 +89,7 @@ function NumberField({ label, value, min, onCommit }: { label: string; value: nu
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-        className={`${field} w-16`}
+        className="w-16"
       />
     </label>
   );
@@ -106,28 +105,28 @@ function FlowRow({ edgeId, attrs, flow, engine }: { edgeId: string; attrs: Recor
   const inPalette = FLOW_PALETTE.some((p) => p.hex === flow.color);
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="flow-row">
-      <select aria-label="Flow colour" value={flow.color} onChange={(e) => write({ color: e.target.value })} className={field}>
+      <Select aria-label="Flow colour" value={flow.color} onChange={(e) => write({ color: e.target.value })}>
         {FLOW_PALETTE.map((p) => (
           <option key={p.hex} value={p.hex}>
             {p.name}
           </option>
         ))}
         {!inPalette && <option value={flow.color}>{flow.color}</option>}
-      </select>
+      </Select>
       <NumberField label="Speed" value={flow.speed} min={1} onCommit={(speed) => write({ speed })} />
-      <select aria-label="Flow direction" value={flow.direction} onChange={(e) => write({ direction: e.target.value as FlowDirection })} className={field}>
+      <Select aria-label="Flow direction" value={flow.direction} onChange={(e) => write({ direction: e.target.value as FlowDirection })}>
         <option value="forward">Forward</option>
         <option value="reverse">Reverse</option>
         <option value="both">Both</option>
-      </select>
-      <select aria-label="Flow style" value={flow.style} onChange={(e) => write({ style: e.target.value as FlowStyle })} className={field}>
+      </Select>
+      <Select aria-label="Flow style" value={flow.style} onChange={(e) => write({ style: e.target.value as FlowStyle })}>
         <option value="particle">Particles</option>
         <option value="dash">Dashes</option>
-      </select>
+      </Select>
       <NumberField label="Start (s)" value={flow.offset} min={0} onCommit={(offset) => write({ offset })} />
-      <button type="button" className={button} onClick={remove}>
+      <Button variant="outline" onClick={remove}>
         Remove
-      </button>
+      </Button>
     </div>
   );
 }
@@ -149,14 +148,13 @@ function FlowEditor({ engine, controller }: { engine: DiagramEngine; controller:
         <FlowRow key={`${edge.id}:${f.id}:${JSON.stringify(f)}`} edgeId={edge.id} attrs={edge.attrs} flow={f} engine={engine} />
       ))}
       <div>
-        <button
-          type="button"
-          className={button}
+        <Button
+          variant="outline"
           disabled={flows.length >= MAX_FLOWS_PER_EDGE}
           onClick={() => engine.updateAttributes([setFlowChange(edge.id, { id: nextFlowId(edge.attrs), ...DEFAULT_FLOW })])}
         >
           Add flow
-        </button>
+        </Button>
       </div>
     </div>
   );

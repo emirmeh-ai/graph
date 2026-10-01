@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { Button } from './controls';
 
 /**
  * PWA update prompt: registers the service worker (production builds only) and shows a small non-blocking banner when a new
@@ -8,6 +9,7 @@ import { useEffect, useState } from 'react';
 export function UpdatePrompt() {
   const [apply, setApply] = useState<null | (() => void)>(null);
   const [dismissed, setDismissed] = useState(false);
+  const titleId = useId();
 
   useEffect(() => {
     // Under the Tauri desktop shell there is no service worker (the build disables the PWA plugin); skip registration.
@@ -27,22 +29,18 @@ export function UpdatePrompt() {
 
   if (!apply || dismissed) return null;
   return (
+    // In normal flow above the toolbar, so it can never cover the animation bar or schedule controls. Not modal: no focus is taken.
     <div
-      role="status"
-      className="fixed bottom-3 right-3 z-50 flex items-center gap-2 rounded border border-slate-300 bg-white px-3 py-2 text-sm shadow-lg dark:border-slate-600 dark:bg-slate-800"
+      role="alertdialog"
+      aria-modal="false"
+      aria-labelledby={titleId}
+      className="flex items-center justify-center gap-2 border-b border-blue-300 bg-blue-50 px-3 py-1 text-sm dark:border-blue-800 dark:bg-blue-950"
     >
-      <span>New version available</span>
-      <button type="button" onClick={apply} className="rounded bg-blue-600 px-3 py-1 text-sm text-white">
+      <span id={titleId}>New version available</span>
+      <Button variant="primary" onClick={apply}>
         Reload
-      </button>
-      <button
-        type="button"
-        onClick={() => setDismissed(true)}
-        aria-label="Dismiss"
-        className="rounded px-2 py-1 text-sm hover:bg-slate-200 dark:hover:bg-slate-700"
-      >
-        Later
-      </button>
+      </Button>
+      <Button onClick={() => setDismissed(true)}>Later</Button>
     </div>
   );
 }

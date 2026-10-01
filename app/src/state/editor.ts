@@ -484,6 +484,11 @@ export class EditorController {
   }
 
   /** Hides the current notice banner. */
+  /** Puts a short confirmation in the notice region (role=status) so screen reader users hear what a menu action did. */
+  announce(text: string) {
+    this.set({ notice: { kind: 'info', text } });
+  }
+
   dismissNotice() {
     if (this.store.getState().notice) this.set({ notice: null });
   }

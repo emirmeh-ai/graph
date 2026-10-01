@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { TimelineClock } from '../anim/clock';
 import { AnimationOverlay } from '../anim/overlay';
@@ -10,6 +10,7 @@ import { EditorController, createEditorStore } from '../state/editor';
 import { applyTheme, initialTheme } from '../theme';
 import { AnimationBar, type AnimationSession } from './AnimationBar';
 import { confirmDiscard } from './confirm';
+import { Drawer } from './Drawer';
 import { ICON_DRAG_TYPE, IconPalette } from './IconPalette';
 import { LayersPanel } from './LayersPanel';
 import { PropertiesPanel } from './PropertiesPanel';
@@ -55,7 +56,17 @@ export function App() {
     if (import.meta.env.MODE !== 'production') (window as unknown as { __graph?: unknown }).__graph = { engine, clock };
     const overlay = new AnimationOverlay(engine, clock);
     let disposed = false;
-    controller.restore().then(() => !disposed && setSession({ engine, controller, anim: { clock, overlay } }));
+    // restore() reports its own failure as a notice (shown in the toolbar); the editor opens on an empty diagram either way.
+    controller
+      .restore()
+      .catch(() => controller.store.setState({ notice: { kind: 'error', text: 'Could not restore the autosaved diagram.' } }))
+      .then(() => !disposed && setSession({ engine, controller, anim: { clock, overlay } }));
+
+    // Users who ask for reduced motion get a paused animation; they can still press Play on purpose.
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const onReduce = () => reduce?.matches && clock.pause();
+    onReduce();
+    reduce?.addEventListener?.('change', onReduce);
 
     const flush = () => void controller.flushAutosave();
     const onHide = () => document.visibilityState === 'hidden' && flush();
@@ -67,6 +78,7 @@ export function App() {
     return () => {
       delete (window as unknown as { __graph?: unknown }).__graph;
       disposed = true;
+      reduce?.removeEventListener?.('change', onReduce);
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('beforeunload', unsaved);
@@ -78,16 +90,21 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col">
+      <UpdatePrompt />
       {session ? <Loaded session={session} panels={panels} /> : <div className="h-10 border-b border-slate-200 dark:border-slate-700" />}
       <div className="relative flex min-h-40 flex-1">
         {session && (
-          <div
+          <Drawer
             id="panel-left"
-            className={`${leftOpen ? 'flex' : 'hidden'} absolute inset-y-0 left-0 z-30 w-44 min-h-0 flex-col overflow-y-auto border-r border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900 md:static md:flex md:shrink-0 md:shadow-none`}
+            side="left"
+            open={leftOpen}
+            onClose={() => setLeftOpen(false)}
+            className={`${leftOpen ? 'flex' : 'hidden'} absolute inset-y-0 left-0 z-30 w-44 min-h-0 flex-col outline-none overflow-y-auto overflow-x-hidden border-r border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900 md:static md:flex md:shrink-0 md:shadow-none`}
           >
             <IconPalette controller={session.controller} />
-          </div>
+          </Drawer>
         )}
+        <div className="relative flex min-w-0 flex-1">
         <div
           ref={canvasRef}
           className="relative min-w-0 flex-1 overflow-auto"
@@ -104,20 +121,50 @@ export function App() {
             void session.controller.dropIcon(id, { x: e.clientX, y: e.clientY });
           }}
         />
+        {session ? <EmptyHint engine={session.engine} controller={session.controller} /> : <LoadingHint />}
+        </div>
         {session && (
-          <div
+          <Drawer
             id="panel-right"
-            className={`${rightOpen ? 'flex' : 'hidden'} absolute inset-y-0 right-0 z-30 w-56 min-h-0 flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900 md:static md:flex md:shrink-0 md:overflow-visible md:border-l-0 md:shadow-none`}
+            side="right"
+            open={rightOpen}
+            onClose={() => setRightOpen(false)}
+            className={`${rightOpen ? 'flex' : 'hidden'} absolute inset-y-0 right-0 z-30 w-56 min-h-0 flex-col outline-none overflow-y-auto overflow-x-hidden border-l border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900 md:static md:flex md:shrink-0 md:overflow-visible md:shadow-none`}
           >
             <PropertiesPanel engine={session.engine} controller={session.controller} />
             <LayersPanel engine={session.engine} controller={session.controller} />
-          </div>
+          </Drawer>
         )}
       </div>
       {session && <AnimationBar engine={session.engine} controller={session.controller} anim={session.anim} />}
       {session && <ScheduleSlot session={session} />}
-      <UpdatePrompt />
     </div>
+  );
+}
+
+function LoadingHint() {
+  return (
+    <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-slate-600 dark:text-slate-300">
+      <span className="flex items-center gap-2">
+        <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
+        Restoring your diagram…
+      </span>
+    </div>
+  );
+}
+
+/** Shown over an empty canvas; it never takes pointer events, so drawing and dropping still reach the canvas. */
+function EmptyHint({ engine, controller }: { engine: DiagramEngine; controller: EditorController }) {
+  const revision = useStore(controller.store, (s) => s.revision);
+  const empty = useMemo(() => {
+    void revision;
+    return engine.getCells().length === 0;
+  }, [engine, revision]);
+  if (!empty) return null;
+  return (
+    <p data-testid="empty-hint" className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-slate-600 dark:text-slate-300">
+      Add a shape, drag an icon onto the canvas, or import a diagram.
+    </p>
   );
 }
 
@@ -154,6 +201,9 @@ function Loaded({ session: { engine, controller }, panels }: { session: Session;
       } else if (mod && key === 'y') {
         e.preventDefault();
         engine.redo();
+      } else if (!mod && !e.altKey && !e.shiftKey && (key === 'v' || key === 'c')) {
+        if (e.target instanceof Element && e.target.closest('[role=menu]')) return; // typing in a menu searches it
+        controller.setTool(key === 'v' ? 'select' : 'connect');
       } else if (key === 'delete' || key === 'backspace') {
         e.preventDefault();
         engine.deleteSelection();

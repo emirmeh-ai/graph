@@ -13,8 +13,12 @@ export function initialTheme(): Theme {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
+export const THEME_COLOR: Record<Theme, string> = { light: '#ffffff', dark: '#1e293b' };
+
 export function applyTheme(theme: Theme): void {
   document.documentElement.classList.toggle('dark', theme === 'dark');
+  // An explicit choice overrides the media-specific tags in index.html.
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', THEME_COLOR[theme]));
   try {
     localStorage.setItem(KEY, theme);
   } catch {

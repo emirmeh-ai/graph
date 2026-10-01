@@ -2,11 +2,34 @@ import { useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { DiagramEngine, LayerInfo } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
+import { Button, IconButton, Select } from './controls';
 import { shouldCommit } from './properties';
 import { composing } from './scheduleKeys';
 
-const iconButton =
-  'rounded px-1 text-xs hover:bg-slate-200 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-slate-700';
+const svg = { viewBox: '0 0 16 16', width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+const EyeIcon = () => (
+  <svg {...svg}>
+    <path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" />
+    <circle cx="8" cy="8" r="2" />
+  </svg>
+);
+const EyeOffIcon = () => (
+  <svg {...svg}>
+    <path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" />
+    <path d="M2 14L14 2" />
+  </svg>
+);
+const LockIcon = ({ open }: { open: boolean }) => (
+  <svg {...svg}>
+    <rect x="3" y="7" width="10" height="7" rx="1" />
+    <path d={open ? 'M5 7V5a3 3 0 0 1 6 0' : 'M5 7V5a3 3 0 0 1 6 0v2'} />
+  </svg>
+);
+const TrashIcon = () => (
+  <svg {...svg}>
+    <path d="M2 4h12M6 4V2h4v2M4 4l1 10h6l1-10" />
+  </svg>
+);
 
 /** Commits on blur or Enter, reverts on Escape, like the properties fields: one rename is one undo step. */
 function NameField({ name, onCommit }: { name: string; onCommit: (v: string) => void }) {
@@ -30,7 +53,7 @@ function NameField({ name, onCommit }: { name: string; onCommit: (v: string) => 
           e.currentTarget.blur();
         }
       }}
-      className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-sm hover:border-slate-300 dark:hover:border-slate-600"
+      className="min-h-6 min-w-16 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-sm hover:border-slate-300 dark:hover:border-slate-600"
     />
   );
 }
@@ -57,36 +80,27 @@ function LayerRow({
         disabled={layer.locked || !layer.visible}
         onChange={() => controller.setActiveLayer(layer.id)}
       />
-      <button
-        type="button"
-        className={iconButton}
-        aria-pressed={layer.visible}
-        aria-label={layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`}
+      {/* The labels name the action, and the icon shows the current state, so there is no aria-pressed to contradict them. */}
+      <IconButton
+        label={layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`}
         title={layer.visible ? 'Hide layer' : 'Show layer'}
+        icon={layer.visible ? <EyeIcon /> : <EyeOffIcon />}
         onClick={() => engine.setLayerVisible(layer.id, !layer.visible)}
-      >
-        {layer.visible ? 'Show' : 'Hidden'}
-      </button>
-      <button
-        type="button"
-        className={iconButton}
-        aria-pressed={layer.locked}
-        aria-label={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}
+      />
+      <IconButton
+        label={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}
         title={layer.locked ? 'Unlock layer' : 'Lock layer'}
+        icon={<LockIcon open={!layer.locked} />}
         onClick={() => engine.setLayerLocked(layer.id, !layer.locked)}
-      >
-        {layer.locked ? 'Locked' : 'Lock'}
-      </button>
+      />
       <NameField key={`${layer.id}:${layer.name}`} name={layer.name} onCommit={(v) => engine.renameLayer(layer.id, v)} />
-      <button
-        type="button"
-        className={iconButton}
-        aria-label={`Delete ${layer.name}`}
+      <IconButton
+        variant="danger"
+        label={`Delete ${layer.name}`}
         title="Delete layer (it must be empty)"
-        onClick={() => controller.removeLayer(layer.id)}
-      >
-        Delete
-      </button>
+        icon={<TrashIcon />}
+        onClick={() => window.confirm(`Delete layer "${layer.name}"? A layer that still holds shapes cannot be deleted.`) && controller.removeLayer(layer.id)}
+      />
     </li>
   );
 }
@@ -106,9 +120,9 @@ export function LayersPanel({ engine, controller }: { engine: DiagramEngine; con
     >
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Layers</h2>
-        <button type="button" className={iconButton} onClick={() => controller.addLayer()} title="Add a layer">
+        <Button onClick={() => controller.addLayer()} title="Add a layer">
           + Add
-        </button>
+        </Button>
       </div>
       <ul className="space-y-1">
         {[...layers].reverse().map((layer) => (
@@ -117,12 +131,12 @@ export function LayersPanel({ engine, controller }: { engine: DiagramEngine; con
       </ul>
       <label className="block text-xs text-slate-600 dark:text-slate-300">
         Move selection to
-        <select
+        <Select
           aria-label="Move selection to layer"
           value=""
           disabled={selectionCount === 0}
           onChange={(e) => e.target.value && controller.moveSelectionToLayer(e.target.value)}
-          className="w-full rounded border border-slate-300 bg-transparent px-1 py-0.5 text-sm disabled:opacity-40 dark:border-slate-600"
+          className="w-full"
         >
           <option value="">Choose layer…</option>
           {layers.map((l) => (
@@ -130,7 +144,7 @@ export function LayersPanel({ engine, controller }: { engine: DiagramEngine; con
               {l.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
     </aside>
   );

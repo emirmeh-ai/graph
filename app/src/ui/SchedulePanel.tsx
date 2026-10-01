@@ -10,6 +10,7 @@ import {
   type ScheduleRow,
 } from '../schedule/schedule';
 import type { EditorController } from '../state/editor';
+import { Button, Select } from './controls';
 import { ROLES, shouldCommit } from './properties';
 import { cellKey, composing, keyTarget, parseScopeValue, scopeValue, type KeyInfo } from './scheduleKeys';
 
@@ -61,7 +62,7 @@ function EditableCell({
           e.currentTarget.blur();
         }
       }}
-      className="w-full min-w-20 bg-transparent px-1 py-0.5 outline-none focus:bg-white focus:ring-1 focus:ring-blue-500 dark:focus:bg-slate-900"
+      className="w-full min-w-20 bg-transparent px-1 py-0.5 min-h-6 focus:bg-white focus:ring-2 focus:ring-blue-600 dark:focus:ring-blue-300 dark:focus:bg-slate-900"
     />
   );
 }
@@ -99,7 +100,7 @@ function RoleCell({
           e.currentTarget.blur();
         }
       }}
-      className="w-full min-w-24 bg-transparent px-0.5 py-0.5 outline-none focus:bg-white focus:ring-1 focus:ring-blue-500 dark:bg-slate-900 dark:focus:bg-slate-900"
+      className="w-full min-w-24 bg-transparent px-0.5 py-0.5 min-h-6 focus:bg-white focus:ring-2 focus:ring-blue-600 dark:focus:ring-blue-300 dark:bg-slate-900 dark:focus:bg-slate-900"
     >
       <option value="" />
       {options.map((r) => (
@@ -212,11 +213,10 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-1 dark:border-slate-700">
         <h2 className="text-sm font-semibold">Cable schedule</h2>
-        <select
+        <Select
           aria-label="Schedule scope"
           value={scopeValue(scope)}
           onChange={(e) => controller.setScheduleScope(parseScopeValue(e.target.value))}
-          className="rounded border border-slate-300 bg-transparent px-1 py-0.5 text-sm dark:border-slate-600 dark:bg-slate-900"
           title="Which cables to list (Export CSV and Export PDF use the same)"
         >
           <option value="all">Whole diagram</option>
@@ -234,55 +234,45 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
               Selected items
             </option>
           )}
-        </select>
+        </Select>
         {scope.kind === 'selection' && (
-          <button
-            type="button"
+          <Button
             disabled={selectedIds.length === 0}
             onClick={() => controller.setScheduleScope('selection')}
-            className="rounded px-2 py-1 text-sm hover:bg-slate-200 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-slate-700"
             title="Replace the picked items with the current selection"
           >
             Use current selection
-          </button>
+          </Button>
         )}
         <span className="text-sm text-slate-600 dark:text-slate-300">
           {rows.length} {rows.length === 1 ? 'cable' : 'cables'}
           {problems > 0 && <span className="ml-2 text-amber-700 dark:text-amber-400">{problems} with issues</span>}
         </span>
         <span className="ml-auto flex gap-1">
-          <button
-            type="button"
+          <Button
             disabled={unnumbered === 0}
             onClick={() => engine.updateAttributes(assignCableIds(allRows))}
-            className="rounded px-2 py-1 text-sm hover:bg-slate-200 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-slate-700"
             title="Give every cable without an ID the next free C-nnn"
           >
             Assign IDs{unnumbered > 0 ? ` (${unnumbered})` : ''}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             disabled={rows.length === 0}
             onClick={() => controller.exportSchedule('csv')}
-            className="rounded px-2 py-1 text-sm hover:bg-slate-200 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-slate-700"
           >
             Export CSV
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             onClick={() => void controller.exportDiagram('pdf')}
-            className="rounded px-2 py-1 text-sm hover:bg-slate-200 dark:hover:bg-slate-700"
             title="PDF with the diagram and this schedule"
           >
             Export PDF
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             onClick={() => controller.toggleSchedule(false)}
-            className="rounded px-2 py-1 text-sm hover:bg-slate-200 dark:hover:bg-slate-700"
           >
             Close
-          </button>
+          </Button>
         </span>
       </div>
 

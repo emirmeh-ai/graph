@@ -149,6 +149,7 @@ export function IconPalette({ controller, packs: packsProp }: { controller: Edit
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const folderInput = useRef<HTMLInputElement>(null);
+  const zipInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open || library) return;
@@ -236,23 +237,18 @@ export function IconPalette({ controller, packs: packsProp }: { controller: Edit
           <div className="mt-2 flex items-center justify-between gap-1 border-t border-slate-200 pt-1 dark:border-slate-700">
             <span className="text-[10px] uppercase tracking-wide text-slate-600 dark:text-slate-300">Icon packs</span>
             <span className="flex gap-1">
-              <label className="cursor-pointer rounded border border-slate-300 px-1 py-0.5 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800">
-                {busy ? 'Importing…' : 'Import pack (.zip)'}
-                {/* Hidden inputs: the pickers are native, so no download or server is involved. */}
-                <input
-                  type="file"
-                  accept=".zip,application/zip"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (file) void runImport(() => packFromZipFile(file));
-                  }}
-                />
-              </label>
               <button
                 type="button"
-                className="rounded border border-slate-300 px-1 py-0.5 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                disabled={busy}
+                className="rounded border border-slate-300 px-1 py-0.5 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-600 dark:hover:bg-slate-800"
+                onClick={() => zipInput.current?.click()}
+              >
+                {busy ? 'Importing…' : 'Import pack (.zip)'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className="rounded border border-slate-300 px-1 py-0.5 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-600 dark:hover:bg-slate-800"
                 onClick={() => {
                   // Prefer the directory picker; older browsers fall back to a webkitdirectory input.
                   if (typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function') {
@@ -264,6 +260,20 @@ export function IconPalette({ controller, packs: packsProp }: { controller: Edit
               >
                 Import pack (folder)
               </button>
+              {/* Hidden input: the picker is native, so no download or server is involved. */}
+              <input
+                ref={zipInput}
+                type="file"
+                accept=".zip,application/zip"
+                aria-label="Icon pack file"
+                tabIndex={-1}
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void runImport(() => packFromZipFile(file));
+                }}
+              />
               <input
                 ref={folderInput}
                 type="file"
