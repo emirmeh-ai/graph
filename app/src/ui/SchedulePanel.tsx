@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { DiagramEngine } from '../engine/DiagramEngine';
 import {
@@ -62,7 +62,7 @@ function EditableCell({
           e.currentTarget.blur();
         }
       }}
-      className="w-full min-w-20 bg-transparent px-1 py-0.5 min-h-6 rounded-control font-mono text-small text-text focus:bg-raised focus:ring-2 focus:ring-ring pointer-coarse:min-h-11"
+      className="w-full min-w-20 rounded-control border border-border-strong bg-transparent px-1 py-0.5 min-h-6 font-mono text-small text-text focus:bg-raised focus:ring-2 focus:ring-ring pointer-coarse:min-h-11"
     />
   );
 }
@@ -100,7 +100,7 @@ function RoleCell({
           e.currentTarget.blur();
         }
       }}
-      className="w-full min-w-24 bg-transparent px-0.5 py-0.5 min-h-6 rounded-control text-small text-text focus:bg-raised focus:ring-2 focus:ring-ring pointer-coarse:min-h-11"
+      className="w-full min-w-24 rounded-control border border-border-strong bg-transparent px-0.5 py-0.5 min-h-6 text-small text-text focus:bg-raised focus:ring-2 focus:ring-ring pointer-coarse:min-h-11"
     >
       <option value="" />
       {options.map((r) => (
@@ -131,7 +131,7 @@ const Row = memo(function Row({
 }) {
   return (
     <tr
-      aria-selected={selected}
+      aria-current={selected ? 'true' : undefined}
       onClick={() => onSelect(row.id)}
       onFocus={() => !selected && onSelect(row.id)}
       className={`h-9 border-b border-border ${selected ? 'bg-accent-soft' : ''} ${
@@ -139,7 +139,7 @@ const Row = memo(function Row({
       }`}
       title={row.issues.join('. ') || undefined}
     >
-      {COLUMNS.map((c) => {
+      {COLUMNS.map((c, index) => {
         const value = String(row[c.key] ?? '');
         const props = {
           cell: cellKey(row.id, c.key),
@@ -152,7 +152,11 @@ const Row = memo(function Row({
         // A role with no device at that end has nothing to write to.
         const editable = c.editable && !(role && !(c.key === 'fromRole' ? row.fromId : row.toId));
         return (
-          <td key={c.key} className="px-1 py-0 align-middle">
+          // The selected row is marked by a 2px accent-text bar on its first cell as well as the fill (never a fill alone).
+          <td key={c.key} className={`px-1 py-0 align-middle ${index === 0 ? `border-l-2 ${selected ? 'border-accent-text' : 'border-transparent'}` : ''}`}>
+            {index === 0 && row.issues.length > 0 && (
+              <span className="sr-only">Issues: {row.issues.join('. ')}. </span>
+            )}
             {editable && role ? (
               <RoleCell {...props} />
             ) : editable ? (
@@ -182,6 +186,7 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
   // Assign IDs numbers every cable in the diagram, whatever the scope, so numbering never collides.
   const allRows = useMemo(() => (scope.kind === 'all' ? rows : buildSchedule(cells)), [cells, rows, scope]);
+  const headingId = useId();
   const unnumbered = allRows.filter((r) => !r.cableId).length;
   const problems = rows.filter((r) => r.issues.length).length;
 
@@ -212,7 +217,7 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
       className="flex max-h-[45vh] min-h-40 flex-col rounded-card border border-border bg-raised text-text shadow-float"
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1">
-        <h2 className="text-micro font-semibold uppercase tracking-[0.04em] text-text-muted">Cable schedule</h2>
+        <h2 id={headingId} className="text-micro font-semibold uppercase tracking-[0.04em] text-text-muted">Cable schedule</h2>
         <Select
           aria-label="Schedule scope"
           value={scopeValue(scope)}
@@ -247,7 +252,7 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
         )}
         <span className="text-body text-text-muted">
           {rows.length} {rows.length === 1 ? 'cable' : 'cables'}
-          {problems > 0 && <span className="ml-2 text-warning">{problems} with issues</span>}
+          {problems > 0 && <span className="ml-2 text-warning-text">{problems} with issues</span>}
         </span>
         <span className="ml-auto flex gap-1">
           <Button
@@ -288,12 +293,13 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
             : 'No cables in this scope. Choose "Whole diagram" to see them all.'}
         </p>
       ) : (
-        <div className="overflow-auto rounded-b-card">
-          <table className="w-full border-collapse text-body">
+        // scroll-pt-9: a focused cell scrolls into view below the 36px sticky header, not under it.
+        <div className="scroll-pt-9 overflow-auto rounded-b-card">
+          <table aria-labelledby={headingId} className="w-full border-collapse text-body">
             <thead className="sticky top-0 z-10 bg-panel">
               <tr>
                 {COLUMNS.map((c) => (
-                  <th key={c.key} className="h-9 border-b border-border-strong px-2 py-0 text-left text-micro font-semibold uppercase tracking-[0.04em] text-text-muted">
+                  <th key={c.key} scope="col" className="h-9 border-b border-border-strong px-2 py-0 text-left text-micro font-semibold uppercase tracking-[0.04em] text-text-muted">
                     {c.label}
                   </th>
                 ))}

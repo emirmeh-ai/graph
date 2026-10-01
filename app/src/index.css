@@ -66,6 +66,8 @@
   /* Status, separate from the accent */
   --color-danger: #b91c1c;
   --color-warning: #b45309;
+  /* Text on or beside a warning tint: raw warning fails 4.5:1 over bg-warning/10 in light (contrast doc) */
+  --color-warning-text: #92400e;
   --color-success: #15803d;
   /* Focus ring and shadow color */
   --color-ring: #0f766e;
@@ -110,6 +112,7 @@
   --color-accent-soft: #12423d;
   --color-danger: #f87171;
   --color-warning: #fbbf24;
+  --color-warning-text: #fbbf24;
   --color-success: #4ade80;
   --color-ring: #5eead4;
   --color-shadow: rgb(0 0 0 / 0.5);
