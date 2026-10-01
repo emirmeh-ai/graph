@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type Ref } from 'react';
-import { Button } from './controls';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { Button, ariaChord } from './controls';
 import { Icon } from './Icon';
 
 export interface MenuItem {
@@ -23,7 +23,8 @@ export type MenuEntry = MenuItem | MenuSeparator;
  * Menu button (WAI-ARIA menu-button pattern): the button has aria-haspopup="menu" and aria-expanded; the popup is a role=menu
  * of role=menuitem (or menuitemcheckbox) entries with roving focus, 28px rows, an optional mono shortcut column, 9px separator
  * rows and no submenus. Arrow keys, Home/End and first-letter typing move; Enter or Space picks;
- * Escape closes and returns focus to the button; Tab or a click outside closes. The popup is position:fixed so a scrolling
+ * Escape closes and returns focus to the button; Tab closes, returns focus to the button and then moves on from it; a click outside,
+ * a resize or a scroll closes. The popup is clamped to the viewport and opens above the button when there is no room below. It is position:fixed so a scrolling
  * toolbar does not clip it. Callers announce what a pick did through the notice region.
  */
 export function MenuButton({
@@ -52,7 +53,8 @@ export function MenuButton({
   const menu = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<'first' | 'last'>('first');
   const menuId = useId();
-  const reasonId = useId();
+  // True right after a pick or Tab returned focus to the trigger: that focus must not pop the tooltip. Cleared on blur or a key.
+  const [quiet, setQuiet] = useState(false);
 
   const entries = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role^=menuitem]:not([aria-disabled=true])') ?? []);
 
@@ -62,10 +64,31 @@ export function MenuButton({
     pendingFocus.current = at;
     setOpen(true);
   };
-  const close = (refocus: boolean) => {
+  const close = (refocus: boolean, silent = false) => {
+    if (silent) setQuiet(true);
     setOpen(false);
     if (refocus) button.current?.focus();
   };
+  /** Closing without a keyboard or pick path (click outside, resize, scroll, disabled): refocus only if focus was inside the menu and would be lost. */
+  const dismiss = () => {
+    const keep = !!menu.current?.contains(document.activeElement);
+    close(keep, keep);
+  };
+
+  // Keep the popup inside the viewport: shift left if it overflows, flip above the button if there is no room below.
+  useLayoutEffect(() => {
+    const r = button.current?.getBoundingClientRect();
+    const m = menu.current;
+    if (!open || !r || !m) return;
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    const w = m.offsetWidth;
+    const h = m.offsetHeight;
+    const left = Math.min(Math.max(4, r.left), Math.max(4, vw - w - 4));
+    const below = r.bottom + 2;
+    const top = below + h > vh - 4 && r.top - 2 - h >= 4 ? r.top - 2 - h : below;
+    setPos({ left, top, maxHeight: Math.max(0, vh - 8), overflowY: 'auto' });
+  }, [open]);
 
   // Move focus into the menu once it is rendered.
   useEffect(() => {
@@ -79,19 +102,29 @@ export function MenuButton({
     if (!open) return;
     const away = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (!menu.current?.contains(t) && !button.current?.contains(t)) setOpen(false);
+      if (!menu.current?.contains(t) && !button.current?.contains(t)) dismiss();
+    };
+    const moved = (e: Event) => {
+      if (e.type === 'scroll' && menu.current?.contains(e.target as Node)) return; // the menu's own overflow scroll
+      dismiss();
     };
     document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
+    window.addEventListener('resize', moved);
+    window.addEventListener('scroll', moved, true);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      window.removeEventListener('resize', moved);
+      window.removeEventListener('scroll', moved, true);
+    };
   }, [open]);
 
   // A button that becomes disabled while open must not leave a menu behind.
   useEffect(() => {
-    if (disabled) setOpen(false);
+    if (disabled && menu.current) dismiss();
   }, [disabled]);
 
   const pick = (value: string) => {
-    close(true); // focus first, so a dialog opened by the pick remembers this button as its opener
+    close(true, true); // focus first, so a dialog opened by the pick remembers this button as its opener
     onSelect(value);
   };
 
@@ -110,7 +143,7 @@ export function MenuButton({
       e.preventDefault();
       e.stopPropagation(); // do not also close a surrounding drawer or dialog
       close(true);
-    } else if (e.key === 'Tab') close(false);
+    } else if (e.key === 'Tab') close(true, true); // focus to the trigger; the default Tab then moves on from it
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const ch = e.key.toLowerCase();
       const n = list.findIndex((el, k) => k > i && el.textContent?.trim().toLowerCase().startsWith(ch));
@@ -127,12 +160,15 @@ export function MenuButton({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={label}
-        aria-describedby={disabled && disabledReason ? reasonId : undefined}
+        disabledReason={disabledReason}
+        suppressTooltip={quiet}
+        onBlur={() => setQuiet(false)}
         title={disabled && disabledReason ? disabledReason : title}
         disabled={disabled}
         variant="outline"
         onClick={() => (open ? close(false) : show('first'))}
         onKeyDown={(e) => {
+          setQuiet(false);
           if (e.key === 'ArrowDown') {
             e.preventDefault();
             show('first');
@@ -145,11 +181,6 @@ export function MenuButton({
         {children}
         <Icon name="chevron-down" size={12} />
       </Button>
-      {disabled && disabledReason && (
-        <span id={reasonId} className="sr-only">
-          {disabledReason}
-        </span>
-      )}
       {open && <MenuList ref={menu} id={menuId} label={label} items={items} style={pos} onKeyDown={onMenuKey} onPick={pick} className="fixed z-50" />}
     </>
   );
@@ -199,6 +230,7 @@ export function MenuList({
             aria-checked={it.checked === undefined ? undefined : it.checked}
             tabIndex={-1}
             aria-disabled={it.disabled || undefined}
+            aria-keyshortcuts={it.shortcut ? ariaChord(it.shortcut) : undefined}
             onClick={() => !it.disabled && onPick(it.value)}
             className="flex h-7 w-full items-center gap-2 whitespace-nowrap rounded-control px-2 text-left not-aria-disabled:hover:bg-accent-soft not-aria-disabled:hover:text-accent-text focus:bg-accent-soft focus:text-accent-text aria-disabled:cursor-not-allowed aria-disabled:opacity-40 pointer-coarse:h-11"
           >
@@ -208,7 +240,7 @@ export function MenuList({
               </span>
             )}
             <span className="flex-1">{it.label}</span>
-            {it.shortcut && <kbd className="ml-6 font-mono text-micro text-text-muted">{it.shortcut}</kbd>}
+            {it.shortcut && <kbd aria-hidden className="ml-6 font-mono text-micro text-text-muted">{it.shortcut}</kbd>}
           </button>
         ),
       )}

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes } from 'react';
+import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
 import { Icon, isIconName, type IconName } from './Icon';
 import { Tooltip, splitTitle } from './Tooltip';
 
@@ -14,6 +14,8 @@ const FIELD = `${TARGET} rounded-field border border-border-strong bg-panel px-2
  * Variant looks. Hover and active apply only to enabled buttons (enabled:). `pressed` is the toggle-on look (active prop):
  * accent-soft fill carries accent-text AND an inset accent outline, so selection is never a fill difference alone.
  */
+// Danger tints are limited to /10 and /15: text-danger on /20 fails 4.5:1 in light on canvas and panel and in dark on raised
+// (docs/decisions/2026-10-01-ui-tokens-contrast.md).
 const VARIANTS = {
   ghost: {
     rest: 'text-text enabled:hover:bg-panel enabled:active:bg-border',
@@ -28,7 +30,7 @@ const VARIANTS = {
     pressed: 'bg-accent text-accent-fg ring-2 ring-inset ring-accent-fg enabled:hover:brightness-110',
   },
   danger: {
-    rest: 'text-danger enabled:hover:bg-danger/10 enabled:active:bg-danger/20',
+    rest: 'text-danger enabled:hover:bg-danger/10 enabled:active:bg-danger/15',
     pressed: 'bg-danger/15 text-danger ring-1 ring-inset ring-danger',
   },
 } as const;
@@ -43,6 +45,21 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
   /** Shortcut hint shown in the tooltip. A trailing "(Ctrl+Z)" in `title` is taken as the hint when this is not given. */
   shortcut?: string;
+  /** Class for the inline-flex span that wraps every button (it hosts the tooltip), for example to make it fill a row. */
+  wrapperClassName?: string;
+  /** Why the button is disabled; read by screen readers (sr-only text through aria-describedby), not only by the tooltip. */
+  disabledReason?: string;
+  /** Hold the tooltip back, for example right after a menu pick returned focus to the trigger. */
+  suppressTooltip?: boolean;
+}
+
+/** Display chord ("Ctrl+Z", "Del") to the ARIA aria-keyshortcuts vocabulary ("Control+Z", "Delete"). */
+export function ariaChord(s: string): string {
+  const map: Record<string, string> = { Ctrl: 'Control', Cmd: 'Meta', Del: 'Delete', Esc: 'Escape' };
+  return s
+    .split('+')
+    .map((k) => map[k] ?? k)
+    .join('+');
 }
 
 export function Button({
@@ -50,6 +67,9 @@ export function Button({
   active,
   loading,
   shortcut,
+  wrapperClassName = '',
+  disabledReason,
+  suppressTooltip,
   title,
   className = '',
   type = 'button',
@@ -58,29 +78,43 @@ export function Button({
   ...rest
 }: ButtonProps & { ref?: Ref<HTMLButtonElement> }) {
   const look = VARIANTS[variant];
+  const reasonId = useId();
   const tip = title ? splitTitle(title) : undefined;
+  const tipShortcut = tip ? (shortcut ?? tip.shortcut) : shortcut;
+  const showReason = !!rest.disabled && !!disabledReason;
+  // A tooltip that only repeats the accessible name adds nothing to a screen reader: no description link then.
+  const redundant = !!tip && tip.label === rest['aria-label'] && !tipShortcut;
   const ownDescribedBy = rest['aria-describedby'];
   const button = (describedBy?: string) => (
-    <button
-      type={type}
-      aria-pressed={active}
-      {...rest}
-      aria-busy={loading || undefined}
-      aria-disabled={loading || undefined}
-      aria-describedby={[ownDescribedBy, describedBy].filter(Boolean).join(' ') || undefined}
-      onClick={loading ? undefined : onClick}
-      className={`${TARGET} inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control px-2 py-1 text-body font-medium transition-colors duration-150 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-40 ${
-        active ? look.pressed : look.rest
-      } ${loading ? 'cursor-progress' : ''} ${className}`}
-    >
-      {loading && <Icon name="loader" className="animate-spin motion-reduce:animate-none" />}
-      {children}
-    </button>
+    <>
+      <button
+        type={type}
+        aria-pressed={active}
+        aria-keyshortcuts={tipShortcut ? ariaChord(tipShortcut) : undefined}
+        {...rest}
+        aria-busy={loading || undefined}
+        aria-disabled={loading || undefined}
+        aria-describedby={[ownDescribedBy, showReason ? reasonId : undefined, redundant ? undefined : describedBy].filter(Boolean).join(' ') || undefined}
+        onClick={loading ? undefined : onClick}
+        className={`${TARGET} inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control px-2 py-1 text-body font-medium transition-colors duration-150 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-40 ${
+          active ? look.pressed : look.rest
+        } ${loading ? 'cursor-progress' : ''} ${className}`}
+      >
+        {loading && <Icon name="loader" className="animate-spin motion-reduce:animate-none" />}
+        {children}
+      </button>
+      {showReason && (
+        <span id={reasonId} className="sr-only">
+          {disabledReason}
+        </span>
+      )}
+    </>
   );
-  if (!tip) return button();
+  // Always the same wrapper, so a title that appears or disappears never remounts the button (focus and state survive).
   // The tooltip is suppressed while the button's popup (a menu) is open so it never covers it.
+  const expanded = rest['aria-expanded'] === true || rest['aria-expanded'] === 'true';
   return (
-    <Tooltip label={tip.label} shortcut={shortcut ?? tip.shortcut} disabled={rest['aria-expanded'] === true || rest['aria-expanded'] === 'true'}>
+    <Tooltip label={tip?.label ?? ''} shortcut={tipShortcut} disabled={!tip || expanded || !!suppressTooltip} className={wrapperClassName}>
       {button}
     </Tooltip>
   );

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 
 /** Hover delay before a tooltip appears. Keyboard focus shows it at once. */
 export const TOOLTIP_DELAY_MS = 400;
+/** Grace period between leaving the control and hiding, so the pointer can travel onto the chip (WCAG 1.4.13: hoverable). */
+export const TOOLTIP_GRACE_MS = 100;
 
 /**
  * Splits a legacy title such as "Undo (Ctrl+Z)" into label and shortcut so existing call sites keep working.
@@ -19,18 +21,23 @@ export function splitTitle(title: string): { label: string; shortcut?: string } 
  * (`aria-describedby`); the render prop receives that id and the caller puts it on the control.
  *
  * Wraps the control in an inline-flex span so a disabled control (which swallows pointer events) still triggers it.
- * Not hoverable: the chip has pointer-events none so it never blocks the canvas.
+ * Hoverable (WCAG 1.4.13): leaving the control starts a short grace timer that entering the chip cancels, so the pointer can
+ * reach the chip without it vanishing. Touch pointers never open it (a tap is not a hover); tooltip text must not be the only
+ * place information lives. It hides on scroll and resize.
  */
 export function Tooltip({
   label,
   shortcut,
   disabled,
+  className = '',
   children,
 }: {
   label: string;
   shortcut?: string;
   /** Suppress the tooltip, for example while the control's menu is open. */
   disabled?: boolean;
+  /** Extra classes for the wrapping span. */
+  className?: string;
   children: (describedBy: string | undefined) => ReactNode;
 }) {
   const [visible, setVisible] = useState(false);
@@ -39,7 +46,8 @@ export function Tooltip({
   const chip = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const id = useId();
-  // Focus that follows a mouse press is not keyboard focus: no tooltip then (the hover path already handles the mouse).
+  // Focus that follows a pointer press (mouse, pen or touch) is not keyboard focus: no tooltip then (hover handles the mouse).
+  // Cleared on mouseup (touch emits its compatibility mousedown, which moves focus, after pointerup), on a mouse leaving, and on keydown or blur.
   const mouseFocus = useRef(false);
 
   const clear = () => {
@@ -51,6 +59,10 @@ export function Tooltip({
     setVisible(false);
     setPos(null);
   }, []);
+  const hideAfterGrace = () => {
+    clear();
+    timer.current = setTimeout(hide, TOOLTIP_GRACE_MS);
+  };
   const showAfter = (ms: number) => {
     clear();
     if (ms <= 0) setVisible(true);
@@ -74,6 +86,17 @@ export function Tooltip({
     return () => document.removeEventListener('keydown', onKey, true);
   }, [visible, hide]);
 
+  // A tooltip anchored to a control that scrolled or resized away would point at nothing.
+  useEffect(() => {
+    if (!visible) return;
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    return () => {
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('resize', hide);
+    };
+  }, [visible, hide]);
+
   // Place the chip below the control, centred, clamped to the viewport; flip above when there is no room.
   useLayoutEffect(() => {
     if (!visible || !host.current || !chip.current) return;
@@ -86,17 +109,33 @@ export function Tooltip({
     const below = a.bottom + 6;
     const top = below + h > vh - 4 && a.top - 6 - h >= 4 ? a.top - 6 - h : below;
     setPos({ left, top });
-  }, [visible]);
+  }, [visible, label, shortcut]);
 
   return (
     <span
       ref={host}
-      className="inline-flex"
-      onMouseEnter={() => !disabled && showAfter(TOOLTIP_DELAY_MS)}
-      onMouseLeave={hide}
-      onMouseDown={() => {
+      className={`inline-flex ${className}`}
+      onPointerEnter={(e) => {
+        if (disabled || e.pointerType === 'touch') return;
+        if (visible) clear(); // back from the chip or the gap: keep it
+        else showAfter(TOOLTIP_DELAY_MS);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'touch') return;
+        if (e.pointerType === 'mouse') mouseFocus.current = false;
+        if (visible) hideAfterGrace();
+        else hide();
+      }}
+      onPointerDown={(e) => {
         mouseFocus.current = true;
-        hide();
+        if (!chip.current?.contains(e.target as Node)) hide();
+      }}
+      onMouseDown={(e) => {
+        mouseFocus.current = true;
+        if (!chip.current?.contains(e.target as Node)) hide();
+      }}
+      onMouseUp={() => {
+        mouseFocus.current = false;
       }}
       onKeyDown={() => {
         mouseFocus.current = false;
@@ -115,8 +154,9 @@ export function Tooltip({
           ref={chip}
           id={id}
           role="tooltip"
+          onPointerEnter={clear}
           style={pos ?? { left: 0, top: 0, visibility: 'hidden' }}
-          className="pointer-events-none fixed z-[60] flex max-w-72 items-center gap-2 rounded-control bg-text px-2 py-1 text-small text-canvas shadow-float transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none"
+          className="fixed z-[60] flex max-w-72 items-center gap-2 rounded-control bg-text px-2 py-1 text-small text-canvas shadow-float transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none"
         >
           <span>{label}</span>
           {shortcut && <kbd className="font-mono text-micro font-medium opacity-80">{shortcut}</kbd>}

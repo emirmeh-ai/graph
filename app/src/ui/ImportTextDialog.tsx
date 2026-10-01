@@ -90,7 +90,7 @@ export function ImportTextDialog({
         if (e.target === e.currentTarget && !text.trim()) onClose();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') requestClose();
+        if (e.key === 'Escape') { if (!e.defaultPrevented) requestClose(); } // else a tooltip or menu inside consumed it
         else if (e.key === 'Tab') trapTab(e);
         else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void submit();
       }}

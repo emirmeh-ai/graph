@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MenuButton } from '../src/ui/MenuButton';
@@ -109,6 +109,29 @@ describe('MenuButton', () => {
     expect(document.querySelector('[role=menu]')).toBeNull();
   });
 
+  it('Tab closes the menu, returns focus to the trigger and does not cancel the default Tab', async () => {
+    const host = await mount(menu());
+    const btn = host.querySelector('button')!;
+    await click(btn);
+    const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    await act(async () => void document.activeElement!.dispatchEvent(ev));
+    expect(ev.defaultPrevented).toBe(false);
+    expect(document.querySelector('[role=menu]')).toBeNull();
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('a click outside refocuses the trigger only if focus was inside the menu', async () => {
+    const host = await mount(createElement('div', null, menu(), createElement('input', { id: 'other' })));
+    const btn = host.querySelector('button')!;
+    await click(btn);
+    await act(async () => void document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    expect(document.activeElement).toBe(btn); // focus was on a menu item
+    await click(btn);
+    document.getElementById('other')!.focus(); // focus moved elsewhere while open
+    await act(async () => void document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    expect(document.activeElement).toBe(document.getElementById('other'));
+  });
+
   it('a disabled menu button explains why to assistive tech', async () => {
     const host = await mount(menu(vi.fn(), { disabled: true, disabledReason: 'Select two or more shapes.' }));
     const btn = host.querySelector('button')!;
@@ -119,12 +142,18 @@ describe('MenuButton', () => {
 });
 
 describe('Drawer', () => {
+  // jsdom has no layout: every element reports a box, except those inside a hidden attribute.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+      return (this.closest('[hidden]') ? [] : [{}]) as unknown as DOMRectList;
+    });
+  });
   const drawer = (open: boolean, onClose = vi.fn()) =>
     createElement(
       'div',
       null,
       createElement('button', { id: 'toggle' }, 'toggle'),
-      createElement(Drawer, { id: 'panel-left', side: 'left', open, onClose, className: 'x', children: createElement('input', { id: 'inner' }) }),
+      createElement(Drawer, { id: 'panel-left', side: 'left', label: 'Shapes', open, onClose, className: 'x', children: createElement('input', { id: 'inner' }) }),
     );
 
   it('closes on Escape while open, not while closed', async () => {
@@ -145,11 +174,87 @@ describe('Drawer', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('closes on a scrim mousedown', async () => {
+  it('closes on a scrim click, not on mousedown', async () => {
     const onClose = vi.fn();
     await mount(drawer(true, onClose));
-    await act(async () => void document.querySelector('[data-testid=panel-left-scrim]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    const scrim = document.querySelector('[data-testid=panel-left-scrim]')!;
+    await act(async () => void scrim.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    expect(onClose).not.toHaveBeenCalled();
+    await click(scrim);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a labelled modal dialog while open below md, plain content when closed, and still closes on Escape', async () => {
+    const onClose = vi.fn();
+    await mount(drawer(false, onClose));
+    expect(document.getElementById('panel-left')!.getAttribute('role')).toBeNull();
+    const r = root!;
+    await act(async () => r.render(drawer(true, onClose)));
+    const panel = document.getElementById('panel-left')!;
+    expect(panel.getAttribute('role')).toBe('dialog');
+    expect(panel.getAttribute('aria-modal')).toBe('true');
+    expect(panel.getAttribute('aria-label')).toBe('Shapes');
+    await key(panel, 'Escape');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not a dialog from md up', async () => {
+    Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
+    try {
+      await mount(drawer(true));
+      expect(document.getElementById('panel-left')!.getAttribute('role')).toBeNull();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
+  describe('Tab trap', () => {
+    const multi = (onClose = vi.fn()) =>
+      createElement(
+        'div',
+        null,
+        createElement('button', { id: 'outside' }, 'outside'),
+        createElement(Drawer, {
+          id: 'panel-left',
+          side: 'left',
+          label: 'Shapes',
+          open: true,
+          onClose,
+          className: 'x',
+          children: [
+            createElement('input', { key: 'h', type: 'hidden' }),
+            createElement('button', { key: 'a', id: 'a' }, 'a'),
+            createElement('button', { key: 'n', id: 'neg', tabIndex: -1 }, 'neg'),
+            createElement('button', { key: 'z', id: 'z' }, 'z'),
+            createElement('button', { key: 'hid', id: 'hid', hidden: true }, 'hid'),
+          ],
+        }),
+      );
+    const tab = async (shiftKey = false) => {
+      const ev = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      await act(async () => void document.activeElement!.dispatchEvent(ev));
+      return ev;
+    };
+
+    it('wraps over hidden, tabindex -1 and hidden-input elements', async () => {
+      await mount(multi());
+      expect(document.activeElement!.id).toBe('a');
+      document.getElementById('z')!.focus();
+      expect((await tab()).defaultPrevented).toBe(true);
+      expect(document.activeElement!.id).toBe('a');
+      expect((await tab(true)).defaultPrevented).toBe(true);
+      expect(document.activeElement!.id).toBe('z');
+    });
+
+    it('pulls focus back in when it has strayed outside the panel', async () => {
+      await mount(multi());
+      document.getElementById('outside')!.focus();
+      expect((await tab()).defaultPrevented).toBe(true);
+      expect(document.activeElement!.id).toBe('a');
+      document.getElementById('outside')!.focus();
+      await tab(true);
+      expect(document.activeElement!.id).toBe('z');
+    });
   });
 
   it('moves focus in on open and back to the toggle on close', async () => {
@@ -237,6 +342,15 @@ describe('ImportTextDialog discard guard', () => {
     expect(onClose).not.toHaveBeenCalled();
     await key(area, 'Escape');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('an Escape already consumed by something inside does not trigger the discard guard', async () => {
+    const confirm = vi.spyOn(window, 'confirm');
+    const { area, onClose } = await setup();
+    area.addEventListener('keydown', (e) => e.preventDefault(), true);
+    await key(area, 'Escape');
+    expect(confirm).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('Escape on an empty dialog closes without asking', async () => {

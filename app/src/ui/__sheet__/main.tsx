@@ -15,7 +15,7 @@ import { MenuButton, MenuList, type MenuEntry } from '../MenuButton';
  */
 const VARIANTS: ButtonVariant[] = ['ghost', 'outline', 'primary', 'danger'];
 const HOVER: Record<ButtonVariant, string> = { ghost: 'bg-panel', outline: 'bg-panel', primary: 'brightness-110', danger: 'bg-danger/10' };
-const ACTIVE: Record<ButtonVariant, string> = { ghost: 'bg-border', outline: 'bg-border', primary: 'brightness-90', danger: 'bg-danger/20' };
+const ACTIVE: Record<ButtonVariant, string> = { ghost: 'bg-border', outline: 'bg-border', primary: 'brightness-90', danger: 'bg-danger/15' };
 const FOCUS = 'outline-2 outline-offset-1 outline-ring';
 
 const MENU: MenuEntry[] = [

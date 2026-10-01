@@ -1,19 +1,51 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+/** The md breakpoint of the layout (Tailwind md): from here up the drawers are static columns. Keep in sync with the md: classes in App. */
+export const MD_QUERY = '(min-width: 768px)';
+
+const FOCUSABLE =
+  'a[href], button, input:not([type=hidden]), select, textarea, summary, [contenteditable]:not([contenteditable=false]), [tabindex]';
+
+/** Tabbable: natively focusable or tabindex >= 0, enabled, and actually rendered (not display:none, hidden or visibility:hidden). */
+function tabbable(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => {
+    if (el.matches(':disabled')) return false;
+    const ti = el.getAttribute('tabindex');
+    if (ti !== null && Number(ti) < 0) return false;
+    if (el.getClientRects().length === 0) return false;
+    return getComputedStyle(el).visibility !== 'hidden';
+  });
+}
+
+/** True below the md breakpoint, where a drawer is a modal overlay. Without matchMedia (very old engines, tests) the overlay case is assumed. */
+function useBelowMd(): boolean {
+  const [below, setBelow] = useState(() => !window.matchMedia?.(MD_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(MD_QUERY);
+    if (!mq) return;
+    const on = () => setBelow(!mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return below;
+}
 
 /**
  * A side panel that is an overlay drawer below the md breakpoint and a static column from md up. While the drawer is open
  * (the state only changes through its toggle button, which is hidden from md up) it:
  *  - closes on Escape (unless the key belongs to a field, menu or dialog) and on a click on the scrim,
  *  - moves focus into the drawer on open and back to the element that opened it on close,
- *  - keeps Tab inside the drawer while it is an overlay (below md). From md up it is a static column and Tab flows on.
+ *  - keeps Tab inside the drawer while it is an overlay (below md), also when focus has strayed outside it. From md up it is a
+ *    static column and Tab flows on.
+ * Below md, while open, the panel is a modal dialog (role=dialog, aria-modal, named by `label`); from md up it is plain content.
  */
 export function Drawer({
   id,
   side,
   open,
   onClose,
+  label,
   className,
   children,
 }: {
@@ -21,9 +53,13 @@ export function Drawer({
   side: 'left' | 'right';
   open: boolean;
   onClose: () => void;
+  /** Accessible name of the panel when it is a dialog (below md). */
+  label: string;
   className: string;
   children: ReactNode;
 }) {
+  const below = useBelowMd();
+  const modal = open && below;
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
@@ -33,7 +69,7 @@ export function Drawer({
   useEffect(() => {
     if (open && !wasOpen.current) {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      (panel.current?.querySelector<HTMLElement>(FOCUSABLE) ?? panel.current)?.focus();
+      ((panel.current && tabbable(panel.current)[0]) ?? panel.current)?.focus();
     } else if (!open && wasOpen.current) {
       const back = opener.current;
       opener.current = null;
@@ -50,36 +86,66 @@ export function Drawer({
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const t = e.target;
       // Escape in a field reverts that field, in a menu closes the menu, in a dialog closes the dialog.
-      if (t instanceof Element && (t.closest('[role=menu],[role=dialog]') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      // The drawer's own panel is a dialog below md, so only another dialog counts.
+      if (t instanceof Element) {
+        const owner = t.closest('[role=menu],[role=dialog]');
+        if ((owner && owner !== panel.current) || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
+      }
       onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const trapTab = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Tab' || !open || window.matchMedia?.('(min-width: 768px)').matches) return;
-    const list = Array.from(panel.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    const first = list[0];
-    const last = list[list.length - 1];
-    if (!first || !last) {
-      e.preventDefault();
-      return;
-    }
-    const a = document.activeElement;
-    if (e.shiftKey && (a === first || a === panel.current)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && a === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
+  // Tab trap while a modal overlay. On the document, so it also catches focus that has strayed outside the panel.
+  useEffect(() => {
+    if (!modal) return;
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.defaultPrevented || !panel.current) return;
+      const t = e.target;
+      // A menu or another dialog (for example the import dialog) has its own Tab handling.
+      if (t instanceof Element) {
+        const owner = t.closest('[role=menu],[role=dialog]');
+        if (owner && owner !== panel.current) return;
+      }
+      const list = tabbable(panel.current);
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (!first || !last) {
+        e.preventDefault();
+        panel.current.focus();
+        return;
+      }
+      const a = document.activeElement;
+      const inside = !!a && panel.current.contains(a);
+      if (!inside) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && (a === first || a === panel.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && a === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onTab);
+    return () => document.removeEventListener('keydown', onTab);
+  }, [modal]);
 
   return (
     <>
-      {open && <div data-testid={`${id}-scrim`} aria-hidden className="absolute inset-0 z-20 bg-black/40 md:hidden" onMouseDown={onClose} />}
-      <div ref={panel} id={id} tabIndex={-1} data-side={side} className={className} onKeyDown={trapTab}>
+      {open && <div data-testid={`${id}-scrim`} aria-hidden className="absolute inset-0 z-20 bg-black/40 md:hidden" onClick={onClose} />}
+      <div
+        ref={panel}
+        id={id}
+        tabIndex={-1}
+        data-side={side}
+        role={modal ? 'dialog' : undefined}
+        aria-modal={modal ? true : undefined}
+        aria-label={modal ? label : undefined}
+        className={className}
+      >
         {children}
       </div>
     </>

@@ -3,9 +3,11 @@ const D={canvas:'#0C1413',panel:'#121C1B',raised:'#18241F',border:'#2A3A37',text
 const lin=c=>{c/=255;return c<=.03928?c/12.92:((c+.055)/1.055)**2.4};
 const lum=h=>{const n=parseInt(h.slice(1),16);return .2126*lin(n>>16)+.7152*lin(n>>8&255)+.0722*lin(n&255)};
 const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const mix=(f,b,a)=>{const x=parseInt(f.slice(1),16),y=parseInt(b.slice(1),16);const ch=sh=>Math.round(a*(x>>sh&255)+(1-a)*(y>>sh&255));return '#'+[16,8,0].map(sh=>ch(sh).toString(16).padStart(2,'0')).join('').toUpperCase()};
 const pairs=(T)=>{const p=[];
 for(const s of ['canvas','panel','raised']){p.push(['text',`text on ${s}`,T.text,T[s],4.5]);p.push(['text',`text-muted on ${s}`,T.muted,T[s],4.5]);p.push(['text',`accent-text on ${s}`,T.accentText,T[s],4.5]);
 for(const k of ['danger','warning','success'])p.push(['text',`${k} on ${s}`,T[k],T[s],4.5]);
+for(const a of [10,15])p.push(['text',`danger on danger/${a} tint over ${s}`,T.danger,mix(T.danger,T[s],a/100),4.5]);
 p.push(['ui',`ring on ${s}`,T.ring,T[s],3]);p.push(['ui',`accent-text as outline/active indicator on ${s}`,T.accentText,T[s],3]);p.push(['ui',`border-strong (input boundary) on ${s}`,T.strong,T[s],3]);}
 p.push(['text','on-accent (white) on accent fill',T.onAccent,T.accent,4.5]);
 p.push(['text','accent-text on accent-soft',T.accentText,T.accentSoft,4.5]);p.push(['text','text on accent-soft',T.text,T.accentSoft,4.5]);

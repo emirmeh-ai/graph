@@ -10,6 +10,7 @@ Date: 2026-10-01. Source of values: `app/src/index.css` (`@theme` for light, `.d
 - Status colors were chosen by this table (not in the mockup): light danger #B91C1C, warning #B45309, success #15803D; dark danger #F87171, warning #FBBF24, success #4ADE80. All pass 4.5 on canvas, panel and raised.
 - Diagram content colors are never themed and are not covered here.
 - `accent-soft` as a fill against its surroundings is 1.13 (light) and 1.43 (dark): the selected state must also be marked by text color or an outline, not by the fill alone.
+- **Danger tints:** `text-danger` over `bg-danger/10`, `/15` and `/20` on canvas, panel and raised was added to the table. `/20` fails 4.5:1 (light on canvas 4.41 and panel 4.21; dark on raised 4.29), so the danger button's active state moved from `/20` to `/15` and `/20` must not be used under danger text. `/10` (hover) and `/15` (pressed, active) pass on all three surfaces in both themes. Tint rows are the alpha composite of danger over the surface.
 
 ## Results
 
@@ -23,6 +24,8 @@ Date: 2026-10-01. Source of values: `app/src/index.css` (`@theme` for light, `.d
 | danger on canvas | #B91C1C | #FAFBFA | 6.24 | 4.5 | PASS |
 | warning on canvas | #B45309 | #FAFBFA | 4.84 | 4.5 | PASS |
 | success on canvas | #15803D | #FAFBFA | 4.84 | 4.5 | PASS |
+| danger on danger/10 tint over canvas | #B91C1C | #F4E5E4 | 5.29 | 4.5 | PASS |
+| danger on danger/15 tint over canvas | #B91C1C | #F0DAD9 | 4.85 | 4.5 | PASS |
 | ring on canvas | #0F766E | #FAFBFA | 5.28 | 3 | PASS |
 | accent-text as outline/active indicator on canvas | #0F766E | #FAFBFA | 5.28 | 3 | PASS |
 | border-strong (input boundary) on canvas | #68807B | #FAFBFA | 4.08 | 3 | PASS |
@@ -32,6 +35,8 @@ Date: 2026-10-01. Source of values: `app/src/index.css` (`@theme` for light, `.d
 | danger on panel | #B91C1C | #F1F5F4 | 5.89 | 4.5 | PASS |
 | warning on panel | #B45309 | #F1F5F4 | 4.57 | 4.5 | PASS |
 | success on panel | #15803D | #F1F5F4 | 4.56 | 4.5 | PASS |
+| danger on danger/10 tint over panel | #B91C1C | #EBDFDE | 4.97 | 4.5 | PASS |
+| danger on danger/15 tint over panel | #B91C1C | #E9D4D4 | 4.57 | 4.5 | PASS |
 | ring on panel | #0F766E | #F1F5F4 | 4.98 | 3 | PASS |
 | accent-text as outline/active indicator on panel | #0F766E | #F1F5F4 | 4.98 | 3 | PASS |
 | border-strong (input boundary) on panel | #68807B | #F1F5F4 | 3.85 | 3 | PASS |
@@ -41,6 +46,8 @@ Date: 2026-10-01. Source of values: `app/src/index.css` (`@theme` for light, `.d
 | danger on raised | #B91C1C | #FFFFFF | 6.47 | 4.5 | PASS |
 | warning on raised | #B45309 | #FFFFFF | 5.02 | 4.5 | PASS |
 | success on raised | #15803D | #FFFFFF | 5.02 | 4.5 | PASS |
+| danger on danger/10 tint over raised | #B91C1C | #F8E8E8 | 5.45 | 4.5 | PASS |
+| danger on danger/15 tint over raised | #B91C1C | #F5DDDD | 5.01 | 4.5 | PASS |
 | ring on raised | #0F766E | #FFFFFF | 5.47 | 3 | PASS |
 | accent-text as outline/active indicator on raised | #0F766E | #FFFFFF | 5.47 | 3 | PASS |
 | border-strong (input boundary) on raised | #68807B | #FFFFFF | 4.23 | 3 | PASS |
@@ -61,6 +68,8 @@ Date: 2026-10-01. Source of values: `app/src/index.css` (`@theme` for light, `.d
 | danger on canvas | #F87171 | #0C1413 | 6.75 | 4.5 | PASS |
 | warning on canvas | #FBBF24 | #0C1413 | 11.18 | 4.5 | PASS |
 | success on canvas | #4ADE80 | #0C1413 | 10.71 | 4.5 | PASS |
+| danger on danger/10 tint over canvas | #F87171 | #241D1C | 5.99 | 4.5 | PASS |
+| danger on danger/15 tint over canvas | #F87171 | #2F2221 | 5.53 | 4.5 | PASS |
 | ring on canvas | #5EEAD4 | #0C1413 | 12.62 | 3 | PASS |
 | accent-text as outline/active indicator on canvas | #5EEAD4 | #0C1413 | 12.62 | 3 | PASS |
 | border-strong (input boundary) on canvas | #6A8480 | #0C1413 | 4.64 | 3 | PASS |
@@ -70,6 +79,8 @@ Date: 2026-10-01. Source of values: `app/src/index.css` (`@theme` for light, `.d
 | danger on panel | #F87171 | #121C1B | 6.29 | 4.5 | PASS |
 | warning on panel | #FBBF24 | #121C1B | 10.42 | 4.5 | PASS |
 | success on panel | #4ADE80 | #121C1B | 9.98 | 4.5 | PASS |
+| danger on danger/10 tint over panel | #F87171 | #292524 | 5.48 | 4.5 | PASS |
+| danger on danger/15 tint over panel | #F87171 | #342928 | 5.08 | 4.5 | PASS |
 | ring on panel | #5EEAD4 | #121C1B | 11.75 | 3 | PASS |
 | accent-text as outline/active indicator on panel | #5EEAD4 | #121C1B | 11.75 | 3 | PASS |
 | border-strong (input boundary) on panel | #6A8480 | #121C1B | 4.33 | 3 | PASS |
@@ -79,6 +90,8 @@ Date: 2026-10-01. Source of values: `app/src/index.css` (`@theme` for light, `.d
 | danger on raised | #F87171 | #18241F | 5.79 | 4.5 | PASS |
 | warning on raised | #FBBF24 | #18241F | 9.60 | 4.5 | PASS |
 | success on raised | #4ADE80 | #18241F | 9.19 | 4.5 | PASS |
+| danger on danger/10 tint over raised | #F87171 | #2E2C27 | 5.04 | 4.5 | PASS |
+| danger on danger/15 tint over raised | #F87171 | #3A302B | 4.64 | 4.5 | PASS |
 | ring on raised | #5EEAD4 | #18241F | 10.83 | 3 | PASS |
 | accent-text as outline/active indicator on raised | #5EEAD4 | #18241F | 10.83 | 3 | PASS |
 | border-strong (input boundary) on raised | #6A8480 | #18241F | 3.99 | 3 | PASS |

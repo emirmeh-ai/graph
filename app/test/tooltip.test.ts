@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { Tooltip, TOOLTIP_DELAY_MS, splitTitle } from '../src/ui/Tooltip';
+import { Tooltip, TOOLTIP_DELAY_MS, TOOLTIP_GRACE_MS, splitTitle } from '../src/ui/Tooltip';
 import { Button, IconButton } from '../src/ui/controls';
 import { MenuButton } from '../src/ui/MenuButton';
 import { Drawer } from '../src/ui/Drawer';
@@ -27,7 +27,13 @@ async function mount(el: ReactElement) {
   return host;
 }
 const fire = (el: Element, ev: Event) => act(async () => void el.dispatchEvent(ev));
-const hover = (el: Element) => fire(el, new MouseEvent('mouseover', { bubbles: true }));
+const ptr = (type: string, pointerType = 'mouse', init: EventInit & { relatedTarget?: EventTarget | null } = {}) => {
+  const e = new MouseEvent(type, { bubbles: true, ...init });
+  Object.defineProperty(e, 'pointerType', { value: pointerType });
+  return e;
+};
+const hover = (el: Element, pointerType = 'mouse') => fire(el, ptr('pointerover', pointerType));
+const unhover = (el: Element, to: Element | null = document.body) => fire(el, ptr('pointerout', 'mouse', { relatedTarget: to }));
 const tip = () => document.querySelector('[role=tooltip]');
 const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 
@@ -64,7 +70,7 @@ describe('Tooltip', () => {
     const btn = host.querySelector('button')!;
     await hover(btn);
     await wait(200);
-    await fire(btn, new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+    await unhover(btn);
     await wait(1000);
     expect(tip()).toBeNull();
   });
@@ -81,10 +87,75 @@ describe('Tooltip', () => {
     expect(btn.getAttribute('aria-describedby')).toBeNull();
   });
 
+  it('is hoverable: the chip takes pointer events and survives a trip onto it within the grace period', async () => {
+    vi.useFakeTimers();
+    const host = await mount(withTip());
+    const btn = host.querySelector('button')!;
+    await hover(btn);
+    await wait(TOOLTIP_DELAY_MS);
+    const t = tip()!;
+    expect(t.className).not.toContain('pointer-events-none');
+    await unhover(btn, null);
+    await wait(TOOLTIP_GRACE_MS - 10);
+    expect(tip()).not.toBeNull();
+    await fire(t, ptr('pointerover', 'mouse')); // pointer arrives on the chip
+    await wait(1000);
+    expect(tip()).not.toBeNull();
+    await unhover(t, document.body);
+    await wait(TOOLTIP_GRACE_MS);
+    expect(tip()).toBeNull();
+  });
+
+  it('hides after the grace period when the pointer just leaves', async () => {
+    vi.useFakeTimers();
+    const host = await mount(withTip());
+    const btn = host.querySelector('button')!;
+    await hover(btn);
+    await wait(TOOLTIP_DELAY_MS);
+    await unhover(btn);
+    await wait(TOOLTIP_GRACE_MS);
+    expect(tip()).toBeNull();
+  });
+
+  it('ignores a touch pointer and the focus a touch tap causes', async () => {
+    vi.useFakeTimers();
+    const host = await mount(withTip());
+    const btn = host.querySelector('button')!;
+    await hover(btn, 'touch');
+    await wait(TOOLTIP_DELAY_MS * 2);
+    expect(tip()).toBeNull();
+    await fire(btn, ptr('pointerdown', 'touch'));
+    await act(async () => btn.focus());
+    expect(tip()).toBeNull();
+  });
+
+  it('keyboard focus after a finished mouse press shows it again', async () => {
+    vi.useFakeTimers();
+    const host = await mount(withTip());
+    const btn = host.querySelector('button')!;
+    await fire(btn, ptr('pointerdown'));
+    await fire(btn, new MouseEvent('mouseup', { bubbles: true }));
+    await act(async () => btn.focus());
+    expect(tip()).not.toBeNull();
+  });
+
+  it('hides on scroll and follows a changed label', async () => {
+    vi.useFakeTimers();
+    const mk = (label: string) => createElement(Tooltip, { label, children: (d: string | undefined) => createElement('button', { 'aria-describedby': d }, 'x') });
+    const host = await mount(mk('One'));
+    const btn = host.querySelector('button')!;
+    await act(async () => btn.focus());
+    const r = root!;
+    await act(async () => r.render(mk('Two')));
+    expect(tip()!.textContent).toBe('Two');
+    await fire(document.body, new window.Event('scroll'));
+    expect(tip()).toBeNull();
+  });
+
   it('Escape dismisses it, and does not also close a Drawer', async () => {
     vi.useFakeTimers();
     const onClose = vi.fn();
-    await mount(createElement(Drawer, { id: 'd', side: 'left', open: true, onClose, className: 'x', children: withTip() }));
+    await mount(createElement(Drawer, { id: 'd', side: 'left', label: 'D', open: true, onClose, className: 'x', children: withTip() }));
     const btn = document.querySelector('button')!;
     await act(async () => btn.focus());
     expect(tip()).not.toBeNull();
@@ -104,6 +175,38 @@ describe('primitives use the tooltip instead of native title', () => {
     await act(async () => btn.focus());
     expect(tip()!.textContent).toContain('Undo');
     expect(tip()!.textContent).toContain('Ctrl+Z');
+  });
+
+  it('toggling the title does not remount the button', async () => {
+    const host = await mount(createElement(Button, {}, 'Go'));
+    const before = host.querySelector('button')!;
+    const r = root!;
+    await act(async () => r.render(createElement(Button, { title: 'Go now' }, 'Go')));
+    expect(host.querySelector('button')).toBe(before);
+    await act(async () => r.render(createElement(Button, {}, 'Go')));
+    expect(host.querySelector('button')).toBe(before);
+  });
+
+  it('skips the description link when the tooltip only repeats the name, keeps it when there is a shortcut', async () => {
+    const host = await mount(createElement(IconButton, { label: 'Undo', icon: 'undo' }));
+    const btn = host.querySelector('button')!;
+    await act(async () => btn.focus());
+    expect(tip()).not.toBeNull();
+    expect(btn.getAttribute('aria-describedby')).toBeNull();
+    await act(async () => btn.blur());
+    const r = root!;
+    await act(async () => r.render(createElement(IconButton, { label: 'Undo', icon: 'undo', shortcut: 'Ctrl+Z' })));
+    const b2 = host.querySelector('button')!;
+    expect(b2.getAttribute('aria-keyshortcuts')).toBe('Control+Z');
+    await act(async () => b2.focus());
+    expect(b2.getAttribute('aria-describedby')).toBe(tip()!.id);
+  });
+
+  it('wrapperClassName lands on the wrapper; disabledReason is read through aria-describedby', async () => {
+    const host = await mount(createElement(Button, { disabled: true, disabledReason: 'Nothing selected.', wrapperClassName: 'w-full' }, 'Go'));
+    const btn = host.querySelector('button')!;
+    expect(btn.parentElement!.className).toContain('w-full');
+    expect(document.getElementById(btn.getAttribute('aria-describedby')!)?.textContent).toBe('Nothing selected.');
   });
 
   it('keeps a caller aria-describedby next to the tooltip id', async () => {
@@ -130,6 +233,54 @@ describe('primitives use the tooltip instead of native title', () => {
     const btn = host.querySelector('button')!;
     expect(btn.getAttribute('aria-label')).toBe('Undo');
     expect(btn.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
+describe('MenuButton tooltip and placement', () => {
+  const menu = () =>
+    createElement(MenuButton, { label: 'Align', onSelect: vi.fn(), title: 'Align shapes', children: 'Align', items: [{ value: 'left', label: 'Left', shortcut: 'Ctrl+L' }, { value: 'right', label: 'Right' }] });
+  const open = (host: Element) => act(async () => void host.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+
+  it('a pick returns focus to the trigger without bringing its tooltip back', async () => {
+    const host = await mount(menu());
+    const btn = host.querySelector('button')!;
+    await open(host);
+    await act(async () => void document.querySelector<HTMLElement>('[role=menuitem]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(document.activeElement).toBe(btn);
+    expect(tip()).toBeNull();
+  });
+
+  it('puts the shortcut on the item as aria-keyshortcuts and hides the kbd from assistive tech', async () => {
+    const host = await mount(menu());
+    await open(host);
+    expect(document.querySelector('[role=menuitem]')!.getAttribute('aria-keyshortcuts')).toBe('Control+L');
+    expect(document.querySelector('kbd')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('closes on resize', async () => {
+    const host = await mount(menu());
+    await open(host);
+    await act(async () => void window.dispatchEvent(new window.Event('resize')));
+    expect(document.querySelector('[role=menu]')).toBeNull();
+  });
+
+  it('flips above the button when there is no room below and clamps to the right edge', async () => {
+    const rect = (l: number, t: number, w: number, h: number) => ({ left: l, top: t, width: w, height: h, right: l + w, bottom: t + h, x: l, y: t, toJSON() {} }) as DOMRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => rect(1000, 740, 60, 24));
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(180);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100);
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1024 });
+    Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 768 });
+    try {
+      const host = await mount(menu());
+      await open(host);
+      const m = document.querySelector<HTMLElement>('[role=menu]')!;
+      expect(m.style.top).toBe('638px'); // 740 - 2 - 100
+      expect(m.style.left).toBe('840px'); // 1024 - 180 - 4
+    } finally {
+      delete (document.documentElement as unknown as Record<string, unknown>).clientWidth;
+      delete (document.documentElement as unknown as Record<string, unknown>).clientHeight;
+    }
   });
 });
 

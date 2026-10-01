@@ -97,6 +97,7 @@ export function App() {
           <Drawer
             id="panel-left"
             side="left"
+            label="Shapes"
             open={leftOpen}
             onClose={() => setLeftOpen(false)}
             className={`${leftOpen ? 'flex' : 'hidden'} absolute inset-y-0 left-0 z-30 w-44 min-h-0 flex-col outline-none overflow-y-auto overflow-x-hidden border-r border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900 md:static md:flex md:shrink-0 md:shadow-none`}
@@ -127,6 +128,7 @@ export function App() {
           <Drawer
             id="panel-right"
             side="right"
+            label="Properties"
             open={rightOpen}
             onClose={() => setRightOpen(false)}
             className={`${rightOpen ? 'flex' : 'hidden'} absolute inset-y-0 right-0 z-30 w-56 min-h-0 flex-col outline-none overflow-y-auto overflow-x-hidden border-l border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900 md:static md:flex md:shrink-0 md:overflow-visible md:shadow-none`}
