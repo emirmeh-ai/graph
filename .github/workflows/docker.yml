@@ -1,0 +1,47 @@
+name: docker
+on:
+  push:
+    paths: ['Dockerfile', 'docker/**', 'docker-compose.yml', '.dockerignore', 'app/**', 'packages/**', 'package*.json', '.github/workflows/docker.yml']
+  pull_request:
+    paths: ['Dockerfile', 'docker/**', 'docker-compose.yml', '.dockerignore', 'app/**', 'packages/**', 'package*.json', '.github/workflows/docker.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image (no push)
+        run: docker build -t graph:ci .
+      - name: Start container
+        run: |
+          docker run -d --name graph -p 8080:8080 graph:ci
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8080/healthz && break; sleep 1; done
+      - name: Smoke test
+        run: |
+          set -eu
+          B=http://127.0.0.1:8080
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          hdr() { curl -sI "$1" | tr -d '\r'; }
+          [ "$(code $B/)" = 200 ]
+          [ "$(code $B/assets/libavoid.wasm)" = 200 ]
+          hdr $B/assets/libavoid.wasm | grep -i '^content-type: application/wasm'
+          hdr $B/manifest.webmanifest | grep -i '^content-type: application/manifest+json'
+          hdr $B/manifest.webmanifest | grep -i '^cache-control: no-cache'
+          hdr $B/sw.js | grep -i '^content-type: .*javascript'
+          hdr $B/sw.js | grep -i '^cache-control: no-cache'
+          hdr $B/ | grep -i '^cache-control: no-cache'
+          hdr $B/ | grep -i "^content-security-policy: .*frame-ancestors 'none'"
+          # SPA fallback returns the index, a missing asset must be a real 404
+          [ "$(code $B/some/deep/route)" = 200 ]
+          curl -s $B/some/deep/route | grep -q '<div id="root"'
+          [ "$(code $B/assets/does-not-exist.js)" = 404 ]
+          JS=$(curl -s $B/ | grep -o '/assets/[^"]*\.js' | head -1)
+          hdr "$B$JS" | grep -i '^cache-control: .*immutable'
+          curl -s -H 'Accept-Encoding: gzip' -I "$B$JS" | grep -i '^content-encoding: gzip'
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs graph

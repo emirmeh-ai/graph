@@ -34,3 +34,11 @@ Tauri desktop build, Docker image (static server; must serve `.wasm` as `applica
 ## Desktop (Tauri v2) - written, NOT compiled (2026-10-01)
 
 `app/src-tauri/` (Cargo.toml, build.rs, lib.rs/main.rs, tauri.conf.json, core-only capability, icons from `tauri icon`), scripts `tauri:dev` / `tauri:build`, `.github/workflows/desktop.yml` (win, macOS universal, ubuntu-22.04; unsigned; artifacts only), `app/test/tauri-config.test.ts` (static no-telemetry checks). No plugins, no network capability. PWA plugin and SW registration are skipped under the Tauri CLI. Rust was not available: nothing was compiled or launched; no Cargo.lock. Open: file save on macOS/Linux webviews, signing, wasm swap is rebuild-only (embedded assets). Details: `docs/decisions/p5-desktop.md`.
+
+## Docker (written 2026-10-01, NOT run in Docker)
+
+Files: `Dockerfile`, `docker/nginx.conf`, `docker/LGPL-NOTICE.txt`, `.dockerignore`, `docker-compose.yml`, `.github/workflows/docker.yml`; doc `docs/decisions/p5-docker.md`.
+
+Verified locally: the build stage commands (`npm ci` + `npm run build` from the repo root, in a copy containing only what the `.dockerignore` lets through) succeed and emit `app/dist` with `index.html`, `sw.js`, `manifest.webmanifest`, `assets/libavoid.wasm`, `libavoid-js/LICENSE` exists for the COPY. Gotcha found: `NODE_ENV=production` in the shell skips devDependencies and breaks the build; the Dockerfile does not set it.
+
+NOT run: `docker build`, `docker compose up`, nginx (not installed, `nginx -t` never executed, config reviewed by hand), the GitHub Actions workflow, the `nginxinc/nginx-unprivileged:1.28-alpine` tag existence, read-only root fs with that image, `LIBAVOID_WASM_FILE` build arg, the bind-mount replacement, browser/PWA behaviour behind nginx. First CI run of `docker.yml` is the real test.

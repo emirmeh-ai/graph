@@ -1,0 +1,8 @@
+This application includes libavoid (adaptagrams), LGPL-2.1-or-later, compiled to WebAssembly and
+distributed through the npm package libavoid-js (https://github.com/Aksem/libavoid-js).
+
+The library is shipped as a separate file, assets/libavoid.wasm, loaded at run time by URL. You may replace it
+with your own build of the library (same embind interface as libavoid-js 0.5.0-beta.5).
+Upstream source: https://github.com/mjwybrow/adaptagrams (libavoid) and https://github.com/Aksem/libavoid-js.
+The libavoid-js license text is in libavoid-js-LICENSE.txt next to this file.
+How to replace the file: docs/decisions/p5-wasm-replace.md and docs/decisions/p5-docker.md in the application repository.
