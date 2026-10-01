@@ -84,7 +84,7 @@ export function ImportTextDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-text/40 p-4"
       onMouseDown={(e) => {
         // A stray click outside must not lose pasted text, so the backdrop only closes an empty dialog.
         if (e.target === e.currentTarget && !text.trim()) onClose();
@@ -95,9 +95,9 @@ export function ImportTextDialog({
         else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void submit();
       }}
     >
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex max-h-full w-full max-w-2xl flex-col gap-2 rounded bg-white p-4 shadow-lg dark:bg-slate-800">
-        <h2 id={titleId} className="text-base font-semibold">{copy.title}</h2>
-        <p className="text-sm text-slate-600 dark:text-slate-300">{copy.hint} The result opens as a new untitled document.</p>
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex max-h-full w-full max-w-2xl flex-col gap-2 rounded-card border border-border bg-raised p-4 text-text shadow-float">
+        <h2 id={titleId} className="text-title font-semibold">{copy.title}</h2>
+        <p className="text-body text-text-muted">{copy.hint} The result opens as a new untitled document.</p>
         <textarea
           ref={area}
           value={text}
@@ -111,18 +111,18 @@ export function ImportTextDialog({
           placeholder={copy.placeholder}
           spellCheck={false}
           aria-label="Text to import"
-          className="h-64 w-full resize-y rounded border border-slate-300 bg-transparent p-2 font-mono text-sm focus-visible:outline-2 dark:border-slate-600"
+          className="h-64 w-full resize-y rounded-field border border-border-strong bg-panel p-2 font-mono text-body text-text placeholder:text-text-muted"
         />
-        <p id={`${titleId}-count`} className={`text-right text-xs tabular-nums ${text.length >= MAX_CHARS * 0.9 ? 'text-red-700 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
+        <p id={`${titleId}-count`} className={`text-right font-mono text-small tabular-nums ${text.length >= MAX_CHARS * 0.9 ? 'text-danger' : 'text-text-muted'}`}>
           {text.length.toLocaleString('en-US')} / {MAX_CHARS.toLocaleString('en-US')} characters
         </p>
         {error && (
-          <p id={`${titleId}-error`} role="alert" className="rounded bg-red-100 px-2 py-1 text-sm text-red-900 dark:bg-red-950 dark:text-red-200">
+          <p id={`${titleId}-error`} role="alert" className="rounded-field border border-danger bg-danger/10 px-2 py-1 text-body text-danger">
             {error}
           </p>
         )}
         {kind === 'neighbors' && (
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-2 text-body text-text">
             This device is called
             <Input
               value={device}
@@ -133,7 +133,7 @@ export function ImportTextDialog({
           </label>
         )}
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={() => void submit()} disabled={!text.trim() || busy} title="Import (Ctrl+Enter)">
             {busy ? 'Importing…' : 'Import'}
           </Button>
