@@ -87,6 +87,8 @@ function isPinned(style: Record<string, unknown> | undefined | null): boolean {
   return String(style?.[PIN_STYLE_KEY]) === '1';
 }
 
+/** Space kept around the diagram by Fit, in px. */
+const FIT_BORDER = 16;
 const GRID = 10;
 const GROUP_PADDING = 10;
 
@@ -1368,7 +1370,24 @@ export class MaxGraphEngine implements DiagramEngine {
   zoomIn = () => void this.graph.zoomIn();
   zoomOut = () => void this.graph.zoomOut();
   zoomReset = () => void this.graph.zoomActual();
-  zoomFit = () => void this.graph.getPlugin<FitPlugin>('fit')?.fit();
+  /**
+   * Fit with a small border so selection handles on the outermost shapes are not clipped by the canvas edge (the canvas is
+   * sized to the free area, not padded). maxGraph's fit scrolls the diagram flush to the top-left, so afterwards the view is
+   * shifted (translate, then scroll) to leave the border on those sides too.
+   */
+  zoomFit = () => {
+    this.graph.getPlugin<FitPlugin>('fit')?.fit({ border: FIT_BORDER });
+    const c = this.container;
+    if (!c) return;
+    const view = this.graph.getView();
+    const bounds = this.graph.getGraphBounds();
+    const dx = Math.max(0, FIT_BORDER - bounds.x);
+    const dy = Math.max(0, FIT_BORDER - bounds.y);
+    if (dx || dy) view.setTranslate(view.translate.x + dx / view.scale, view.translate.y + dy / view.scale);
+    const after = this.graph.getGraphBounds();
+    c.scrollLeft = Math.max(0, after.x - FIT_BORDER);
+    c.scrollTop = Math.max(0, after.y - FIT_BORDER);
+  };
 
   subscribe(listener: (event: EngineEvent) => void): () => void {
     this.listeners.add(listener);
