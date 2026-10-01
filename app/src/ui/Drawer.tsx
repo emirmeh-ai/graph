@@ -47,6 +47,7 @@ export function Drawer({
   onClose,
   label,
   className,
+  zone,
   children,
 }: {
   id: string;
@@ -56,6 +57,8 @@ export function Drawer({
   /** Accessible name of the panel when it is a dialog (below md). */
   label: string;
   className: string;
+  /** Marks the panel as a floating card on that side (data-chrome) so the shell can measure the free canvas area. */
+  zone?: 'top' | 'left' | 'right' | 'bottom';
   children: ReactNode;
 }) {
   const below = useBelowMd();
@@ -141,6 +144,7 @@ export function Drawer({
         id={id}
         tabIndex={-1}
         data-side={side}
+        data-chrome={zone}
         role={modal ? 'dialog' : undefined}
         aria-modal={modal ? true : undefined}
         aria-label={modal ? label : undefined}

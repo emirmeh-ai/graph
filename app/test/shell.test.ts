@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement, createRef, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
+import { EditorController, createEditorStore } from '../src/state/editor';
+import { StatusPill } from '../src/ui/StatusPill';
+import { Toolbar, type PanelToggles } from '../src/ui/Toolbar';
+import { Notices } from '../src/ui/Toast';
+import { InspectorBody } from '../src/ui/Inspector';
+import { fakeFiles, memoryAutosave } from './helpers';
+
+// React's act needs a development build: run with NODE_ENV=test.
+(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | undefined;
+let engine: MaxGraphEngine;
+let controller: EditorController;
+
+beforeEach(() => {
+  engine = new MaxGraphEngine();
+  controller = new EditorController(engine, fakeFiles(), memoryAutosave(), createEditorStore('light'), 1000);
+});
+afterEach(async () => {
+  const r = root;
+  root = undefined;
+  if (r) await act(async () => r.unmount());
+  document.body.innerHTML = '';
+  controller.dispose();
+  engine.destroy();
+  vi.restoreAllMocks();
+});
+
+async function mount(el: ReactElement) {
+  const host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  const r = root;
+  await act(async () => r.render(el));
+  return host;
+}
+const click = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+const byName = (host: ParentNode, name: string) => host.querySelector<HTMLElement>(`[aria-label="${name}"]`)!;
+
+const panels = (over: Partial<PanelToggles> = {}): PanelToggles => ({
+  leftOpen: false,
+  rightOpen: false,
+  onToggleLeft: () => {},
+  onToggleRight: () => {},
+  ...over,
+});
+
+describe('StatusPill', () => {
+  const pill = () => mount(createElement(StatusPill, { engine, controller, canvas: createRef<HTMLElement>() }));
+
+  it('shows the saved state and the selection count as visible text', async () => {
+    const host = await pill();
+    expect(host.textContent).toContain('Saved');
+    expect(host.querySelector('[data-testid=selection-count]')).toBeNull();
+    await act(async () => controller.store.setState({ dirty: true, selectionCount: 2 }));
+    expect(host.textContent).toContain('Unsaved');
+    expect(host.querySelector('[data-testid=selection-count]')!.textContent).toBe('2 selected');
+  });
+
+  it('drives zoom out, zoom in, actual size and fit through the engine', async () => {
+    const calls: string[] = [];
+    engine.zoomOut = () => void calls.push('out');
+    engine.zoomIn = () => void calls.push('in');
+    engine.zoomReset = () => void calls.push('reset');
+    engine.zoomFit = () => void calls.push('fit');
+    const host = await pill();
+    await click(byName(host, 'Zoom out'));
+    await click(byName(host, 'Zoom in'));
+    await click(host.querySelector<HTMLElement>('button[aria-label$="Actual size"]')!);
+    await click(byName(host, 'Fit to window'));
+    expect(calls).toEqual(['out', 'in', 'reset', 'fit']);
+  });
+});
+
+describe('Toolbar', () => {
+  it('has the file menu, undo/redo, the tool radio, insert, edges, arrange and Export in labelled groups', async () => {
+    const host = await mount(createElement(Toolbar, { engine, controller, panels: panels() }));
+    for (const name of ['File', 'Edges', 'Arrange', 'Export', 'Undo', 'Redo', 'Select', 'Connect', 'Add rectangle', 'Add ellipse']) {
+      expect(byName(host, name), name).not.toBeNull();
+    }
+    expect(host.querySelector('[role=radiogroup][aria-label="Pointer tool"]')).not.toBeNull();
+    expect(byName(host, 'Select').getAttribute('aria-checked')).toBe('true');
+    expect(byName(host, 'Undo').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('picks the connect tool and adds a shape', async () => {
+    const host = await mount(createElement(Toolbar, { engine, controller, panels: panels() }));
+    await click(byName(host, 'Connect'));
+    expect(controller.store.getState().tool).toBe('connect');
+    expect(byName(host, 'Connect').getAttribute('aria-checked')).toBe('true');
+    await click(byName(host, 'Add rectangle'));
+    expect(engine.getCells()).toHaveLength(1);
+  });
+
+  it('the Edges menu marks the current edge style as checked and changes it', async () => {
+    const host = await mount(createElement(Toolbar, { engine, controller, panels: panels() }));
+    await click(byName(host, 'Edges'));
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitemcheckbox]'));
+    expect(items.find((i) => i.textContent === 'Orthogonal')!.getAttribute('aria-checked')).toBe('true');
+    await click(items.find((i) => i.textContent === 'Curved')!);
+    expect(controller.store.getState().edgePreset).toBe('curved');
+  });
+
+  it('the inspector, tools panel and animation toggles report their state and call back', async () => {
+    const onToggleInspector = vi.fn();
+    const onToggleRail = vi.fn();
+    const onToggleAnimation = vi.fn();
+    const host = await mount(
+      createElement(Toolbar, { engine, controller, panels: panels({ inspectorOpen: true, railVisible: false, animationOpen: true, onToggleInspector, onToggleRail, onToggleAnimation }) }),
+    );
+    expect(byName(host, 'Properties panel').getAttribute('aria-expanded')).toBe('true');
+    expect(byName(host, 'Tools panel').getAttribute('aria-expanded')).toBe('false');
+    expect(byName(host, 'Animate').getAttribute('aria-pressed')).toBe('true');
+    await click(byName(host, 'Properties panel'));
+    await click(byName(host, 'Tools panel'));
+    await click(byName(host, 'Animate'));
+    expect([onToggleInspector, onToggleRail, onToggleAnimation].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
+  });
+
+  it('the theme button switches the theme', async () => {
+    const host = await mount(createElement(Toolbar, { engine, controller, panels: panels() }));
+    await click(byName(host, 'Switch to dark theme'));
+    expect(controller.store.getState().theme).toBe('dark');
+    expect(byName(host, 'Switch to light theme')).not.toBeNull();
+  });
+
+  it('the Arrange menu disables Align until two shapes are selected and says why', async () => {
+    const host = await mount(createElement(Toolbar, { engine, controller, panels: panels() }));
+    await click(byName(host, 'Arrange'));
+    const align = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find((i) => i.textContent?.startsWith('Align left'))!;
+    expect(align.getAttribute('aria-disabled')).toBe('true');
+    expect(align.textContent).toContain('select two or more shapes');
+  });
+});
+
+describe('Notices (toast)', () => {
+  it('shows the controller notice outside the toolbar and dismisses it', async () => {
+    const host = await mount(createElement(Notices, { controller }));
+    expect(host.querySelector('[role=alert],[role=status]')).toBeNull();
+    await act(async () => controller.store.setState({ notice: { kind: 'error', text: 'Boom.' } }));
+    expect(host.querySelector('[role=alert]')!.textContent).toContain('Boom.');
+    await click(byName(host, 'Dismiss message'));
+    expect(controller.store.getState().notice).toBeNull();
+    expect(host.querySelector('[role=alert]')).toBeNull();
+  });
+});
+
+describe('InspectorBody', () => {
+  it('shows Properties on Design and Layers on Layers, as a tablist with arrow-key movement', async () => {
+    let tab: 'design' | 'layers' = 'design';
+    const render = () => createElement(InspectorBody, { engine, controller, tab, onTab: (t) => { tab = t; void root!.render(render()); } });
+    const host = await mount(render());
+    expect(host.querySelector('[role=tab][aria-selected=true]')!.textContent).toBe('Design');
+    expect(host.querySelector('aside[aria-label=Properties]')).not.toBeNull();
+    expect(host.querySelector('aside[aria-label=Layers]')).toBeNull();
+    const design = host.querySelector<HTMLElement>('#inspector-tab-design')!;
+    await act(async () => void design.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })));
+    expect(tab).toBe('layers');
+    expect(host.querySelector('aside[aria-label=Layers]')).not.toBeNull();
+    expect(host.querySelector('aside[aria-label=Properties]')).toBeNull();
+  });
+});
