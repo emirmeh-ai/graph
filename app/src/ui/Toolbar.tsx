@@ -45,14 +45,14 @@ function ToolRadio({ checked, title, onPick, other, children }: { checked: boole
       aria-pressed={undefined}
       tabIndex={checked ? 0 : -1}
       title={title}
-      className={checked ? 'bg-slate-200 dark:bg-slate-700' : ''}
+      className={checked ? 'bg-accent-soft text-accent-text ring-1 ring-inset ring-accent-text' : ''}
       onClick={onPick}
       onKeyDown={(e) => {
         if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
           e.preventDefault();
           other();
           // The newly checked radio is the sibling; move focus once it has rendered its tabindex.
-          const sibling = (e.currentTarget.parentElement?.querySelector('[role=radio]:not([aria-checked=true])') as HTMLElement | null) ?? null;
+          const sibling = (e.currentTarget.closest('[role=radiogroup]')?.querySelector('[role=radio]:not([aria-checked=true])') as HTMLElement | null) ?? null;
           sibling?.focus();
         }
       }}

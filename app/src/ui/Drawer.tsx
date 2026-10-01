@@ -6,7 +6,8 @@ const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disa
  * A side panel that is an overlay drawer below the md breakpoint and a static column from md up. While the drawer is open
  * (the state only changes through its toggle button, which is hidden from md up) it:
  *  - closes on Escape (unless the key belongs to a field, menu or dialog) and on a click on the scrim,
- *  - moves focus into the drawer on open and back to the element that opened it on close.
+ *  - moves focus into the drawer on open and back to the element that opened it on close,
+ *  - keeps Tab inside the drawer while it is an overlay (below md). From md up it is a static column and Tab flows on.
  */
 export function Drawer({
   id,
@@ -56,10 +57,29 @@ export function Drawer({
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
+  const trapTab = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab' || !open || window.matchMedia?.('(min-width: 768px)').matches) return;
+    const list = Array.from(panel.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+    const first = list[0];
+    const last = list[list.length - 1];
+    if (!first || !last) {
+      e.preventDefault();
+      return;
+    }
+    const a = document.activeElement;
+    if (e.shiftKey && (a === first || a === panel.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && a === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <>
-      {open && <div data-testid={`${id}-scrim`} aria-hidden className="absolute inset-0 z-20 bg-black/30 md:hidden" onMouseDown={onClose} />}
-      <div ref={panel} id={id} tabIndex={-1} data-side={side} className={className}>
+      {open && <div data-testid={`${id}-scrim`} aria-hidden className="absolute inset-0 z-20 bg-black/40 md:hidden" onMouseDown={onClose} />}
+      <div ref={panel} id={id} tabIndex={-1} data-side={side} className={className} onKeyDown={trapTab}>
         {children}
       </div>
     </>
