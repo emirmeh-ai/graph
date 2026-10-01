@@ -11,7 +11,7 @@ Branch `feature/p5-packaging`. Plan: `diagram-app-plan.md` Phase 5.
 - **Stable wasm:** the libavoid wasm is emitted as `assets/libavoid.wasm` (no hash) by `stableWasmPlugin` (needed in both the main and the `worker.plugins` builds, because the router worker is bundled separately). libavoid-js's glue also contains a dead `new URL("libavoid.wasm", import.meta.url)` fallback that Vite would emit as a second hashed copy; the plugin rewrites it. The precache entry carries a content revision (`dontCacheBustURLsMatching` excludes the wasm). `LIBAVOID_WASM=<path>` at build time swaps the source file. See `docs/decisions/p5-wasm-replace.md`.
 - **Test:** `app/test/pwa-config.test.ts` (5 tests, config-level, no full build).
 
-## Evidence (Chrome 1 stable, playwright-core, `vite preview` on 4173, production build)
+## Evidence (installed Chrome, playwright-core, `vite preview` on 4173, production build)
 
 - SW registered and activated, scope `/`, controlling the page on first load. Precache contains `/assets/libavoid.wasm`, the router worker, 3 mermaid chunks, the manifest.
 - `context.setOffline(true)` + reload: editor renders, SW controls the page. In that state a Mermaid text import (lazy chunk) works, and with Edge style "Avoid obstacles" the router worker loaded `/assets/libavoid.wasm` with status 200 `fromServiceWorker=true` and produced routed edge paths. No failed requests, no requests to another origin, no console errors.
