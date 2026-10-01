@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import { TimelineClock } from '../anim/clock';
 import { AnimationOverlay } from '../anim/overlay';
@@ -22,7 +22,7 @@ import { StatusPill } from './StatusPill';
 import { Notices } from './Toast';
 import { Toolbar, type PanelToggles } from './Toolbar';
 import { UpdatePrompt } from './UpdatePrompt';
-import { useFreeArea, type Insets } from './useFreeArea';
+import { inspectorMeetsStack, useFreeArea, type Insets } from './useFreeArea';
 
 interface Session {
   engine: DiagramEngine;
@@ -62,6 +62,41 @@ const CARD_MARGIN = 12;
 /** The rail is this much wider on a coarse pointer (44px buttons); the flyout and the bottom stack move over by the same amount. */
 const COARSE_RAIL_EXTRA = 12;
 
+/**
+ * From md up the bottom cards leave room for the inspector column only when the inspector actually reaches into the stack's
+ * vertical range; a short inspector (Design tab with nothing selected) must not narrow the schedule over its whole width.
+ */
+function useStackReservesRight(stack: RefObject<HTMLElement | null>, deps: ReadonlyArray<unknown>): boolean {
+  const [reserve, setReserve] = useState(false);
+  useLayoutEffect(() => {
+    const el = stack.current;
+    const insp = document.getElementById('panel-right');
+    if (!el || !insp) return;
+    const measure = () => {
+      const i = insp.getBoundingClientRect();
+      // The wide cards only: the status pill is centred and narrow, so it never meets the inspector column.
+      let top = Infinity;
+      for (const card of el.querySelectorAll<HTMLElement>('[data-chrome=bottom]:not([role=group])')) {
+        const r = card.getBoundingClientRect();
+        if (r.height > 0) top = Math.min(top, r.top);
+      }
+      // A hidden inspector (display:none) has no box; below md the stack is in flow and the inspector is a drawer.
+      setReserve(inspectorMeetsStack(i, top, CARD_MARGIN));
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    ro?.observe(el);
+    ro?.observe(insp);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stack, ...deps]);
+  return reserve;
+}
+
 export function App() {
   const canvasRef = useRef<HTMLElement>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -93,6 +128,10 @@ export function App() {
   }, [below, scheduleOpen]);
 
   const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, animationOpen, updateShown]);
+  // The canvas is full-bleed; the engine aims Fit and insert-at-centre at the area the cards leave free.
+  useEffect(() => session?.engine.setViewInsets?.(insets), [session, insets]);
+  const stackRef = useRef<HTMLDivElement>(null);
+  const reserveRight = useStackReservesRight(stackRef, [!!session, inspectorOpen, tab, scheduleOpen, animationOpen, updateShown, rightOpen]);
 
   const panels: PanelToggles = {
     leftOpen,
@@ -124,7 +163,7 @@ export function App() {
   // The bottom cards sit between the left and right cards, never under them (md and up).
   const stackStyle = {
     '--stack-l': `${!railVisible ? CARD_MARGIN : (flyoutShown ? FLYOUT_INSET : RAIL_ONLY_INSET) + (coarse ? COARSE_RAIL_EXTRA : 0)}px`,
-    '--stack-r': `${inspectorOpen ? INSPECTOR_INSET : CARD_MARGIN}px`,
+    '--stack-r': `${inspectorOpen && reserveRight ? INSPECTOR_INSET : CARD_MARGIN}px`,
   } as CSSProperties;
 
   useEffect(() => {
@@ -170,7 +209,8 @@ export function App() {
   }, []);
 
   return (
-    // Canvas fills the window from md up and every card floats over it; the wrapper passes pointer events through, cards take them back.
+    // Canvas fills the window from md up and every card floats over it; the canvas element itself is full-bleed, so clicks, drags,
+    // drops and the wheel work in the bands beside the cards. The wrapper passes pointer events through, cards take them back.
     // Below md nothing floats: toolbar, canvas and status are stacked in normal flow and the panels are drawers.
     <div data-shell className="relative flex h-full flex-col overflow-hidden">
       <a
@@ -183,16 +223,19 @@ export function App() {
       >
         Skip to diagram canvas
       </a>
-      <h1 className="sr-only">Graph diagram editor</h1>
+      {/* A named region, not a <header>: the toolbar is already the page's one banner, and a second banner is an axe violation. */}
+      <section aria-label="Application" className="sr-only">
+        <h1>Graph diagram editor</h1>
+      </section>
       {session ? <Loaded session={session} panels={panels} /> : <div className="h-10 border-b border-border md:hidden" />}
-      <div className="graph-surface relative min-h-40 flex-1 md:absolute md:inset-0">
+      <div className="relative min-h-40 flex-1 md:absolute md:inset-0">
         <main
           ref={canvasRef}
           id="diagram-canvas"
           aria-label="Diagram canvas"
           aria-busy={!session}
-          tabIndex={-1}
-          className="absolute inset-0 min-w-0 overflow-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+          tabIndex={0}
+          className="absolute inset-0 min-w-0 overflow-auto outline-none focus-visible:outline-2"
           data-testid="canvas"
           onDragOver={(e) => {
             if (!session || !e.dataTransfer.types.includes(ICON_DRAG_TYPE)) return;
@@ -252,7 +295,7 @@ export function App() {
               onClose={() => setLeftOpen(false)}
               className={`${leftOpen ? 'flex' : 'hidden'} ${
                 flyoutShown ? 'md:flex' : 'md:hidden'
-              } absolute inset-y-0 left-0 z-30 min-h-0 w-64 max-w-[85%] flex-col overflow-y-auto overflow-x-hidden border-r border-border bg-raised text-text shadow-float outline-none md:pointer-events-auto md:inset-y-auto md:left-[64px] pointer-coarse:md:left-[76px] md:top-[68px] md:max-h-[calc(100%-132px)] md:w-[232px] md:max-w-none md:rounded-card md:border`}
+              } ${leftPanel === 'shapes' ? 'max-md:bottom-auto max-md:max-h-full' : ''} absolute inset-y-0 left-0 z-30 min-h-0 w-64 max-w-[85%] flex-col overflow-y-auto overflow-x-hidden border-r border-border bg-raised text-text shadow-float outline-none md:pointer-events-auto md:inset-y-auto md:left-[64px] pointer-coarse:md:left-[76px] md:top-[68px] md:max-h-[calc(100%-132px)] md:w-[232px] md:max-w-none md:rounded-card md:border`}
             >
               <SegmentedTabs
                 base="left-panel"
@@ -275,6 +318,8 @@ export function App() {
                     aria-labelledby={below ? tabId('left-panel', p) : undefined}
                     hidden={leftPanel !== p}
                     className="flex min-h-0 flex-col"
+                    // On a phone the drawer covers the canvas: close it once a shape is added so the new shape is visible.
+                    onClick={p === 'shapes' && below ? (e) => e.target instanceof Element && e.target.closest('button') && setLeftOpen(false) : undefined}
                   >
                     {p === 'shapes' ? <ShapesPanel controller={session.controller} /> : <IconPalette controller={session.controller} hideHeader />}
                   </div>
@@ -299,6 +344,7 @@ export function App() {
       </div>
       {session && (
         <div
+          ref={stackRef}
           style={stackStyle}
           className="relative z-20 flex shrink-0 flex-col items-center gap-2 md:pointer-events-none md:absolute md:bottom-3 md:left-[var(--stack-l)] md:right-[var(--stack-r)]"
         >
@@ -317,7 +363,7 @@ export function App() {
             <FloatingCard
               id="animation-card"
               zone="bottom"
-              className="max-h-[40vh] w-full max-w-3xl overflow-auto max-md:rounded-none max-md:border-x-0 max-md:shadow-none [&>div]:border-t-0"
+              className="max-h-[40vh] w-full max-w-5xl overflow-auto max-md:rounded-none max-md:border-x-0 max-md:shadow-none [&>div]:border-t-0"
             >
               <AnimationBar engine={session.engine} controller={session.controller} anim={session.anim} />
             </FloatingCard>

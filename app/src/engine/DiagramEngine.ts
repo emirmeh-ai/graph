@@ -251,6 +251,11 @@ export interface DiagramEngine {
   zoomOut(): void;
   zoomReset(): void;
   zoomFit(): void;
+  /**
+   * Tells the engine which part of the (full-bleed) canvas is free of floating UI, as pixel insets from each canvas edge.
+   * Fit and the insert-at-centre point aim at that area; pointer input is unaffected. Optional: a canvas with no chrome never calls it.
+   */
+  setViewInsets?(insets: { top: number; left: number; right: number; bottom: number }): void;
 
   subscribe(listener: (event: EngineEvent) => void): () => void;
   destroy(): void;

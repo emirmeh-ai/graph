@@ -17,7 +17,6 @@ import {
   Point as MxPoint,
   type Cell,
   type CellStyle,
-  type FitPlugin,
 } from '@maxgraph/core';
 import { exportDrawioModel } from '@graph/drawio/export';
 import type {
@@ -1382,23 +1381,45 @@ export class MaxGraphEngine implements DiagramEngine {
   zoomIn = () => void this.graph.zoomIn();
   zoomOut = () => void this.graph.zoomOut();
   zoomReset = () => void this.graph.zoomActual();
+  /** Free area of the canvas (see DiagramEngine.setViewInsets); the canvas element itself stays full-bleed so every pointer path works. */
+  private viewInsets = { top: 0, left: 0, right: 0, bottom: 0 };
+
+  setViewInsets(insets: { top: number; left: number; right: number; bottom: number }): void {
+    this.viewInsets = { ...insets };
+  }
+
   /**
-   * Fit with a small border so selection handles on the outermost shapes are not clipped by the canvas edge (the canvas is
-   * sized to the free area, not padded). maxGraph's fit scrolls the diagram flush to the top-left, so afterwards the view is
-   * shifted (translate, then scroll) to leave the border on those sides too.
+   * Fit into the free area (the canvas minus the floating cards, each side at least FIT_BORDER so selection handles on the
+   * outermost shapes are not clipped), centred there when the diagram is smaller than it. The canvas is full-bleed; only the
+   * target scale and scroll differ from a plain fit.
    */
   zoomFit = () => {
-    this.graph.getPlugin<FitPlugin>('fit')?.fit({ border: FIT_BORDER });
     const c = this.container;
     if (!c) return;
     const view = this.graph.getView();
-    const bounds = this.graph.getGraphBounds();
-    const dx = Math.max(0, FIT_BORDER - bounds.x);
-    const dy = Math.max(0, FIT_BORDER - bounds.y);
+    const b0 = this.graph.getGraphBounds();
+    if (!(b0.width > 0 && b0.height > 0)) return;
+    const i = this.viewInsets;
+    const left = Math.max(i.left, FIT_BORDER);
+    const right = Math.max(i.right, FIT_BORDER);
+    const top = Math.max(i.top, FIT_BORDER);
+    const bottom = Math.max(i.bottom, FIT_BORDER);
+    const freeW = Math.max(1, c.clientWidth - left - right);
+    const freeH = Math.max(1, c.clientHeight - top - bottom);
+    const w = b0.width / view.scale;
+    const h = b0.height / view.scale;
+    const scale = Math.max(0.1, Math.min(8, freeW / w, freeH / h));
+    view.setScale(scale);
+    const b1 = this.graph.getGraphBounds();
+    const targetX = left + Math.max(0, (freeW - b1.width) / 2);
+    const targetY = top + Math.max(0, (freeH - b1.height) / 2);
+    // Translate so the diagram starts at (targetX, targetY) in canvas coordinates when that needs a positive shift, else scroll to it.
+    const dx = Math.max(0, targetX - b1.x);
+    const dy = Math.max(0, targetY - b1.y);
     if (dx || dy) view.setTranslate(view.translate.x + dx / view.scale, view.translate.y + dy / view.scale);
     const after = this.graph.getGraphBounds();
-    c.scrollLeft = Math.max(0, after.x - FIT_BORDER);
-    c.scrollTop = Math.max(0, after.y - FIT_BORDER);
+    c.scrollLeft = Math.max(0, after.x - targetX);
+    c.scrollTop = Math.max(0, after.y - targetY);
   };
 
   subscribe(listener: (event: EngineEvent) => void): () => void {
@@ -1794,9 +1815,10 @@ export class MaxGraphEngine implements DiagramEngine {
     if (!c) return { x: 40 + nudge, y: 40 + nudge };
     const view = this.graph.getView();
     const s = view.scale;
+    const i = this.viewInsets;
     return {
-      x: (c.scrollLeft + c.clientWidth / 2) / s - view.translate.x - width / 2 + nudge,
-      y: (c.scrollTop + c.clientHeight / 2) / s - view.translate.y - height / 2 + nudge,
+      x: (c.scrollLeft + i.left + (c.clientWidth - i.left - i.right) / 2) / s - view.translate.x - width / 2 + nudge,
+      y: (c.scrollTop + i.top + (c.clientHeight - i.top - i.bottom) / 2) / s - view.translate.y - height / 2 + nudge,
     };
   }
 }

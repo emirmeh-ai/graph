@@ -13,40 +13,40 @@ const NONE: Insets = { top: 0, left: 0, right: 0, bottom: 0 };
 const GAP = 12;
 
 /**
+ * True when the inspector column reaches down into the bottom cards' vertical range (so the cards must stop short of it).
+ * `stackTop` is the top of the highest bottom card, Infinity when there is none; a hidden inspector has no box.
+ */
+export function inspectorMeetsStack(inspector: { width: number; height: number; bottom: number }, stackTop: number, margin: number): boolean {
+  return inspector.width > 0 && inspector.height > 0 && inspector.bottom + margin > stackTop;
+}
+
+/**
  * Finds the area of the canvas that no floating card covers. Every card carries data-chrome="top|left|right|bottom"; each side's
- * inset is how far the cards on that side reach into the canvas wrapper (the canvas element's parent). The canvas element itself is
- * then sized to that free area (inline top/left/right/bottom), never padded: maxGraph's mouse mapping (rubber band, connection
- * preview, handles) assumes the container's content box starts at its border box, so padding would offset every pointer
- * interaction. Sizing the container makes Fit, zoom, insert-at-centre and pointer input all aim at the free area natively, and the
- * scrollbars sit beside the cards instead of under them. Below md nothing floats, so the insets are zero and the canvas fills its wrapper.
- *
- * The wrapper paints the same 24px grid as the canvas (.graph-surface), kept in step with the canvas scroll, so the band around
- * the free area does not look bare.
+ * inset is how far the cards on that side reach into the canvas element. The canvas element itself stays full-bleed (it is never
+ * resized or padded): click-to-deselect, rubber band, icon drops and wheel scrolling must work in the bands beside the cards, and
+ * maxGraph's mouse mapping assumes the container's content box starts at its border box. The insets are returned; App hands them
+ * to the engine so it can aim Fit and insert-at-centre at the free area,.
+ * Below md nothing floats, so the insets are zero.
  *
  * `deps` are the layout flags (which cards are open); the insets are re-measured when they change, on resize, and when a card resizes.
  */
 export function useFreeArea(canvas: RefObject<HTMLElement | null>, deps: ReadonlyArray<unknown>): Insets {
   const [insets, setInsets] = useState<Insets>(NONE);
   // A ref, not an effect-local: the effect re-runs when `deps` change and must still know the last applied insets.
-  const last = useRef<Insets>(NONE);
+  const last = useRef<Insets | null>(null);
 
   useLayoutEffect(() => {
     const c = canvas.current;
-    const wrap = c?.parentElement;
-    if (!c || !wrap) return;
+    if (!c) return;
     const root = c.closest<HTMLElement>('[data-shell]') ?? document.body;
     const mq = window.matchMedia?.(MD_QUERY);
-
-    const syncGrid = () => {
-      wrap.style.backgroundPosition = `${c.offsetLeft - c.scrollLeft}px ${c.offsetTop - c.scrollTop}px`;
-    };
 
     const measure = () => {
       const next = { ...NONE };
       if (!mq || mq.matches) {
         // Even with no card on a side, the diagram keeps off the window edge.
         next.top = next.left = next.right = next.bottom = GAP;
-        const box = wrap.getBoundingClientRect();
+        const box = c.getBoundingClientRect();
         for (const el of root.querySelectorAll<HTMLElement>('[data-chrome]')) {
           const r = el.getBoundingClientRect();
           if (r.width === 0 || r.height === 0) continue;
@@ -62,16 +62,10 @@ export function useFreeArea(canvas: RefObject<HTMLElement | null>, deps: Readonl
       next.right = Math.round(next.right);
       next.bottom = Math.round(next.bottom);
       const p = last.current;
-      if (next.top !== p.top || next.left !== p.left || next.right !== p.right || next.bottom !== p.bottom) {
-        const zero = !next.top && !next.left && !next.right && !next.bottom;
-        c.style.top = zero ? '' : `${next.top}px`;
-        c.style.left = zero ? '' : `${next.left}px`;
-        c.style.right = zero ? '' : `${next.right}px`;
-        c.style.bottom = zero ? '' : `${next.bottom}px`;
+      if (!p || next.top !== p.top || next.left !== p.left || next.right !== p.right || next.bottom !== p.bottom) {
         last.current = next;
         setInsets(next);
       }
-      syncGrid();
     };
 
     measure();
@@ -79,14 +73,12 @@ export function useFreeArea(canvas: RefObject<HTMLElement | null>, deps: Readonl
     const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
     if (ro) {
       root.querySelectorAll('[data-chrome]').forEach((el) => ro.observe(el));
-      ro.observe(wrap);
+      ro.observe(c);
     }
-    c.addEventListener('scroll', syncGrid, { passive: true });
     window.addEventListener('resize', measure);
     mq?.addEventListener?.('change', measure);
     return () => {
       ro?.disconnect();
-      c.removeEventListener('scroll', syncGrid);
       window.removeEventListener('resize', measure);
       mq?.removeEventListener?.('change', measure);
     };
