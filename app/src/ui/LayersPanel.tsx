@@ -3,33 +3,9 @@ import { useStore } from 'zustand';
 import type { DiagramEngine, LayerInfo } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { Button, IconButton, Select } from './controls';
+import { Icon } from './Icon';
 import { shouldCommit } from './properties';
 import { composing } from './scheduleKeys';
-
-const svg = { viewBox: '0 0 16 16', width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
-const EyeIcon = () => (
-  <svg {...svg}>
-    <path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" />
-    <circle cx="8" cy="8" r="2" />
-  </svg>
-);
-const EyeOffIcon = () => (
-  <svg {...svg}>
-    <path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" />
-    <path d="M2 14L14 2" />
-  </svg>
-);
-const LockIcon = ({ open }: { open: boolean }) => (
-  <svg {...svg}>
-    <rect x="3" y="7" width="10" height="7" rx="1" />
-    <path d={open ? 'M5 7V5a3 3 0 0 1 6 0' : 'M5 7V5a3 3 0 0 1 6 0v2'} />
-  </svg>
-);
-const TrashIcon = () => (
-  <svg {...svg}>
-    <path d="M2 4h12M6 4V2h4v2M4 4l1 10h6l1-10" />
-  </svg>
-);
 
 /** Commits on blur or Enter, reverts on Escape, like the properties fields: one rename is one undo step. */
 function NameField({ name, onCommit }: { name: string; onCommit: (v: string) => void }) {
@@ -53,7 +29,7 @@ function NameField({ name, onCommit }: { name: string; onCommit: (v: string) => 
           e.currentTarget.blur();
         }
       }}
-      className="min-h-6 min-w-16 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-sm hover:border-slate-300 dark:hover:border-slate-600"
+      className="min-h-6 min-w-16 flex-1 rounded-control border border-transparent bg-transparent px-1 py-0.5 text-body text-text hover:border-border-strong pointer-coarse:min-h-11"
     />
   );
 }
@@ -70,27 +46,31 @@ function LayerRow({
   controller: EditorController;
 }) {
   return (
-    <li className="flex items-center gap-1">
-      <input
-        type="radio"
-        name="active-layer"
-        aria-label={`Draw on ${layer.name}`}
-        title={layer.locked || !layer.visible ? 'Unlock and show the layer to draw on it' : 'New shapes go on this layer'}
-        checked={active}
-        disabled={layer.locked || !layer.visible}
-        onChange={() => controller.setActiveLayer(layer.id)}
-      />
+    // The active layer carries accent-soft plus an accent outline (never a fill alone); the radio keeps the semantics.
+    <li className={`flex items-center gap-0.5 rounded-field px-1 ${active ? 'bg-accent-soft text-accent-text ring-1 ring-inset ring-accent-text' : 'text-text'}`}>
+      <label className="flex min-h-6 min-w-6 shrink-0 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+        <input
+          type="radio"
+          name="active-layer"
+          aria-label={`Draw on ${layer.name}`}
+          title={layer.locked || !layer.visible ? 'Unlock and show the layer to draw on it' : 'New shapes go on this layer'}
+          checked={active}
+          disabled={layer.locked || !layer.visible}
+          onChange={() => controller.setActiveLayer(layer.id)}
+          className="h-4 w-4 accent-accent"
+        />
+      </label>
       {/* The labels name the action, and the icon shows the current state, so there is no aria-pressed to contradict them. */}
       <IconButton
         label={layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`}
         title={layer.visible ? 'Hide layer' : 'Show layer'}
-        icon={layer.visible ? <EyeIcon /> : <EyeOffIcon />}
+        icon={layer.visible ? 'eye' : 'eye-off'}
         onClick={() => engine.setLayerVisible(layer.id, !layer.visible)}
       />
       <IconButton
         label={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}
         title={layer.locked ? 'Unlock layer' : 'Lock layer'}
-        icon={<LockIcon open={!layer.locked} />}
+        icon={layer.locked ? 'lock' : 'unlock'}
         onClick={() => engine.setLayerLocked(layer.id, !layer.locked)}
       />
       <NameField key={`${layer.id}:${layer.name}`} name={layer.name} onCommit={(v) => engine.renameLayer(layer.id, v)} />
@@ -98,7 +78,7 @@ function LayerRow({
         variant="danger"
         label={`Delete ${layer.name}`}
         title="Delete layer (it must be empty)"
-        icon={<TrashIcon />}
+        icon="trash"
         onClick={() => window.confirm(`Delete layer "${layer.name}"? A layer that still holds shapes cannot be deleted.`) && controller.removeLayer(layer.id)}
       />
     </li>
@@ -114,22 +94,20 @@ export function LayersPanel({ engine, controller }: { engine: DiagramEngine; con
   void revision;
 
   return (
-    <aside
-      aria-label="Layers"
-      className="max-h-72 shrink-0 space-y-2 overflow-auto border-l border-t border-slate-300 bg-white p-3 dark:border-slate-600 dark:bg-slate-900"
-    >
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Layers</h2>
-        <Button onClick={() => controller.addLayer()} title="Add a layer">
-          + Add
+    <aside aria-label="Layers" className="min-h-0 w-full space-y-2 overflow-auto bg-raised p-2 text-text">
+      <div className="flex items-center justify-between px-1">
+        <h2 className="text-title font-semibold">Layers</h2>
+        <Button variant="outline" onClick={() => controller.addLayer()} title="Add a layer">
+          <Icon name="plus" size={14} />
+          Add
         </Button>
       </div>
-      <ul className="space-y-1">
+      <ul className="space-y-0.5">
         {[...layers].reverse().map((layer) => (
           <LayerRow key={layer.id} layer={layer} active={layer.id === activeId} engine={engine} controller={controller} />
         ))}
       </ul>
-      <label className="block text-xs text-slate-600 dark:text-slate-300">
+      <label className="block px-1 text-small text-text-muted">
         Move selection to
         <Select
           aria-label="Move selection to layer"
@@ -146,6 +124,7 @@ export function LayersPanel({ engine, controller }: { engine: DiagramEngine; con
           ))}
         </Select>
       </label>
+      {selectionCount === 0 && <p className="px-1 text-small text-text-muted">Select shapes on the canvas to move them to another layer.</p>}
     </aside>
   );
 }
