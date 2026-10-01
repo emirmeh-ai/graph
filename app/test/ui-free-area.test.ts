@@ -43,6 +43,19 @@ async function setup() {
 }
 
 describe('useFreeArea', () => {
+  it('works without ResizeObserver', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.id === 'wrap' ? rect(0, 0, 1000, 700) : rect(0, 0, 0, 0);
+    });
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal('ResizeObserver', undefined);
+    const host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    const r = root;
+    await act(async () => r.render(createElement(Harness, { flag: false })));
+    expect(document.getElementById('canvas')!.style.left).toBe('12px');
+  });
+
   it('sizes the canvas to the free area and never pads it (padding would offset every maxGraph pointer interaction)', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this.id === 'wrap') return rect(0, 0, 1000, 700);

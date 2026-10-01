@@ -232,6 +232,37 @@ describe('ColorField', () => {
   });
 });
 
+describe('field drafts follow the value while not focused', () => {
+  function Holder({ kind, value }: { kind: 'number' | 'color'; value: number | string }) {
+    return kind === 'number'
+      ? createElement(NumberField, { label: 'Width', value: value as number, onCommit: () => {} })
+      : createElement(ColorField, { label: 'Fill', value: value as string, onCommit: () => {} });
+  }
+  const input = (kind: 'number' | 'color') => host.querySelector<HTMLInputElement>(kind === 'number' ? 'input[inputmode]' : 'input:not([type=color])')!;
+
+  it.each([
+    ['number', 100, 150, '150'],
+    ['color', '#ffffff', '#000000', '#000000'],
+  ] as const)('%s: an outside change updates the shown text', (kind, from, to, shown) => {
+    render(createElement(Holder, { kind, value: from }));
+    expect(input(kind).value).toBe(String(from));
+    render(createElement(Holder, { kind, value: to }));
+    expect(input(kind).value).toBe(shown);
+  });
+
+  it.each([
+    ['number', 100, 150],
+    ['color', '#ffffff', '#000000'],
+  ] as const)('%s: an outside change does not overwrite what is being typed', (kind, from, to) => {
+    render(createElement(Holder, { kind, value: from }));
+    const el = input(kind);
+    act(() => el.focus());
+    typeInto(el, kind === 'number' ? '12' : '#12');
+    render(createElement(Holder, { kind, value: to }));
+    expect(input(kind).value).toBe(kind === 'number' ? '12' : '#12');
+  });
+});
+
 describe('NumberField', () => {
   it('parses plain decimals only', () => {
     expect(parseNumber('12')).toBe(12);

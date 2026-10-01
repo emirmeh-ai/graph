@@ -1,4 +1,4 @@
-import { useCallback, useId, useState, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
 /** localStorage can throw (private mode, quota, disabled storage); every access goes through here. */
@@ -30,14 +30,19 @@ function writeFlags(key: string, flags: Record<string, boolean>) {
 export function useSectionState(storageKey: string, fallback: (id: string) => boolean) {
   const [flags, setFlags] = useState(() => readFlags(storageKey));
   const isOpen = useCallback((id: string) => flags[id] ?? fallback(id), [flags, fallback]);
+  // The latest flags, so the toggle can compute the next state outside the setState updater (updaters must be pure:
+  // StrictMode runs them twice) and write storage exactly once, from the event handler.
+  const latest = useRef(flags);
+  latest.current = flags;
   const toggle = useCallback(
-    (id: string) =>
-      setFlags((prev) => {
-        // Same lookup as isOpen, so the first toggle of a default-open section closes it.
-        const next = { ...prev, [id]: !(prev[id] ?? fallback(id)) };
-        writeFlags(storageKey, next);
-        return next;
-      }),
+    (id: string) => {
+      const prev = latest.current;
+      // Same lookup as isOpen, so the first toggle of a default-open section closes it.
+      const next = { ...prev, [id]: !(prev[id] ?? fallback(id)) };
+      latest.current = next;
+      writeFlags(storageKey, next);
+      setFlags(next);
+    },
     [storageKey, fallback],
   );
   return { isOpen, toggle };

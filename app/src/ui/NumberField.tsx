@@ -34,6 +34,13 @@ export function NumberField({
   const id = useId();
   const [draft, setDraft] = useState(String(value));
   const cancelled = useRef(false);
+  // While the field is not being edited, the draft follows the value (undo, a drag on the canvas, another selection).
+  const [focused, setFocused] = useState(false);
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    if (!focused) setDraft(String(value));
+  }
   const parsed = parseNumber(draft);
   const invalid = draft !== String(value) && parsed === null;
   const finish = () => {
@@ -45,6 +52,7 @@ export function NumberField({
       setDraft(String(value));
     }
     cancelled.current = false;
+    setFocused(false);
   };
   return (
     <div className={`text-small text-text-muted ${className}`}>
@@ -58,6 +66,7 @@ export function NumberField({
           value={draft}
           aria-invalid={invalid || undefined}
           onChange={(e) => setDraft(e.target.value)}
+          onFocus={() => setFocused(true)}
           onBlur={finish}
           onKeyDown={(e) => {
             if (composing({ isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return;

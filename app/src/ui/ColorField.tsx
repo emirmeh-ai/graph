@@ -35,6 +35,13 @@ export function ColorField({
   const id = useId();
   const [draft, setDraft] = useState(value);
   const cancelled = useRef(false);
+  // While nothing in the field has focus, the draft follows the value (undo, another selection, a change elsewhere).
+  const [focused, setFocused] = useState(false);
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    if (!focused) setDraft(value);
+  }
   const parsed = normalizeHex(draft);
   const invalid = draft !== value && parsed === null;
   const commit = (hex: string) => {
@@ -42,7 +49,13 @@ export function ColorField({
     if (hex !== value) onCommit(hex);
   };
   return (
-    <div className={`text-small text-text-muted ${className}`}>
+    <div
+      className={`text-small text-text-muted ${className}`}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+      }}
+    >
       <label htmlFor={id} className="block">
         {label}
       </label>

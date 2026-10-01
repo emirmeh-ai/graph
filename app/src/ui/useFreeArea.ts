@@ -75,14 +75,17 @@ export function useFreeArea(canvas: RefObject<HTMLElement | null>, deps: Readonl
     };
 
     measure();
-    const ro = new ResizeObserver(measure);
-    root.querySelectorAll('[data-chrome]').forEach((el) => ro.observe(el));
-    ro.observe(wrap);
+    // Not every engine has ResizeObserver (old WebViews, tests): the window resize listener and the layout flags still re-measure.
+    const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    if (ro) {
+      root.querySelectorAll('[data-chrome]').forEach((el) => ro.observe(el));
+      ro.observe(wrap);
+    }
     c.addEventListener('scroll', syncGrid, { passive: true });
     window.addEventListener('resize', measure);
     mq?.addEventListener?.('change', measure);
     return () => {
-      ro.disconnect();
+      ro?.disconnect();
       c.removeEventListener('scroll', syncGrid);
       window.removeEventListener('resize', measure);
       mq?.removeEventListener?.('change', measure);
