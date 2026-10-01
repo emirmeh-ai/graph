@@ -267,7 +267,7 @@ describe('Toolbar fixes (D3, D5, D11)', () => {
       expect(host.querySelector('[data-testid=toolbar-fade-start]')).toBeNull();
       const scroller = host.querySelector<HTMLElement>('[aria-label="Diagram tools"]')!;
       scroller.scrollLeft = 561;
-      await act(async () => void scroller.dispatchEvent(new Event('scroll', { bubbles: true })));
+      await act(async () => void scroller.dispatchEvent(new UIEvent('scroll')));
       expect(host.querySelector('[data-testid=toolbar-fade-start]')).not.toBeNull();
       expect(host.querySelector('[data-testid=toolbar-fade-end]')).toBeNull();
     } finally {

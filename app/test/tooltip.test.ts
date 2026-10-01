@@ -308,3 +308,48 @@ describe('MenuButton rows', () => {
     expect(document.activeElement).toBe(boxes[1]); // the separator is skipped
   });
 });
+
+describe('Tooltip placement and replacement', () => {
+  it('a new tooltip replaces a stale one immediately, without waiting for the grace timer', async () => {
+    vi.useFakeTimers();
+    const host = await mount(
+      createElement('div', null, createElement(Tooltip, { label: 'First', children: (d: string | undefined) => createElement('button', { id: 'a', 'aria-describedby': d }, 'a') }), createElement(Tooltip, { label: 'Second', children: (d: string | undefined) => createElement('button', { id: 'b', 'aria-describedby': d }, 'b') })),
+    );
+    const a = host.querySelector('#a')!;
+    const b = host.querySelector('#b')!;
+    await hover(a);
+    await wait(TOOLTIP_DELAY_MS);
+    await unhover(a, b); // grace timer running for "First"
+    await hover(b);
+    await wait(TOOLTIP_DELAY_MS);
+    const tips = document.querySelectorAll('[role=tooltip]');
+    expect(tips).toHaveLength(1);
+    expect(tips[0]!.textContent).toBe('Second');
+  });
+
+  it('side="right" places the chip to the right of the control', async () => {
+    vi.useFakeTimers();
+    const host = await mount(createElement(Tooltip, { label: 'Icons', side: 'right', children: (d: string | undefined) => createElement('button', { 'aria-describedby': d }, 'x') }));
+    const span = host.firstElementChild as HTMLElement;
+    span.getBoundingClientRect = () => ({ left: 10, right: 46, top: 100, bottom: 136, width: 36, height: 36, x: 10, y: 100, toJSON() {} }) as DOMRect;
+    await hover(host.querySelector('button')!);
+    await wait(TOOLTIP_DELAY_MS);
+    const t = tip() as HTMLElement;
+    expect(t.style.left).toBe('54px');
+  });
+
+  it('a panel toggle with aria-expanded still shows its tooltip; a menu trigger does not while open', async () => {
+    vi.useFakeTimers();
+    const host = await mount(
+      createElement('div', null, createElement(IconButton, { label: 'Panel', icon: 'panel-left', 'aria-expanded': true, id: 'p' }), createElement(IconButton, { label: 'Menu', icon: 'panel-left', 'aria-expanded': true, 'aria-haspopup': 'menu', id: 'm' })),
+    );
+    await hover(host.querySelector('#p')!);
+    await wait(TOOLTIP_DELAY_MS);
+    expect(tip()?.textContent).toBe('Panel');
+    await unhover(host.querySelector('#p')!);
+    await wait(TOOLTIP_GRACE_MS);
+    await hover(host.querySelector('#m')!);
+    await wait(TOOLTIP_DELAY_MS);
+    expect(tip()).toBeNull();
+  });
+});

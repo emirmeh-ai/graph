@@ -5,6 +5,9 @@ export const TOOLTIP_DELAY_MS = 400;
 /** Grace period between leaving the control and hiding, so the pointer can travel onto the chip (WCAG 1.4.13: hoverable). */
 export const TOOLTIP_GRACE_MS = 100;
 
+/** Hide callback of the tooltip that is showing now, so a new one replaces it at once instead of waiting for the grace timer. */
+let current: (() => void) | null = null;
+
 /**
  * Splits a legacy title such as "Undo (Ctrl+Z)" into label and shortcut so existing call sites keep working.
  * Only a trailing parenthesis that looks like a key chord is taken (a "(V)" or "(Ctrl+Shift+G)", not "(it must be empty)").
@@ -30,6 +33,7 @@ export function Tooltip({
   shortcut,
   disabled,
   className = '',
+  side = 'bottom',
   children,
 }: {
   label: string;
@@ -38,6 +42,8 @@ export function Tooltip({
   disabled?: boolean;
   /** Extra classes for the wrapping span. */
   className?: string;
+  /** Placement: below the control (default), or to its right (for a vertical rail). Flips when there is no room. */
+  side?: 'bottom' | 'right';
   children: (describedBy: string | undefined) => ReactNode;
 }) {
   const [visible, setVisible] = useState(false);
@@ -69,7 +75,22 @@ export function Tooltip({
     else timer.current = setTimeout(() => setVisible(true), ms);
   };
 
-  useEffect(() => clear, []);
+  useEffect(
+    () => () => {
+      clear();
+      if (current === hide) current = null;
+    },
+    [hide],
+  );
+  // Becoming visible dismisses any other visible tooltip (a stale one kept alive by its grace timer).
+  useEffect(() => {
+    if (!visible) {
+      if (current === hide) current = null;
+      return;
+    }
+    if (current && current !== hide) current();
+    current = hide;
+  }, [visible, hide]);
   useEffect(() => {
     if (disabled) hide();
   }, [disabled, hide]);
@@ -97,7 +118,7 @@ export function Tooltip({
     };
   }, [visible, hide]);
 
-  // Place the chip below the control, centred, clamped to the viewport; flip above when there is no room.
+  // Place the chip below the control (or to its right), centred, clamped to the viewport; flip above when there is no room.
   useLayoutEffect(() => {
     if (!visible || !host.current || !chip.current) return;
     const a = host.current.getBoundingClientRect();
@@ -105,11 +126,18 @@ export function Tooltip({
     const h = chip.current.offsetHeight;
     const vw = document.documentElement.clientWidth || window.innerWidth;
     const vh = document.documentElement.clientHeight || window.innerHeight;
+    if (side === 'right') {
+      const rightLeft = a.right + 8;
+      const left = rightLeft + w > vw - 4 && a.left - 8 - w >= 4 ? a.left - 8 - w : rightLeft;
+      const top = Math.min(Math.max(4, a.top + a.height / 2 - h / 2), Math.max(4, vh - h - 4));
+      setPos({ left, top });
+      return;
+    }
     const left = Math.min(Math.max(4, a.left + a.width / 2 - w / 2), Math.max(4, vw - w - 4));
     const below = a.bottom + 6;
     const top = below + h > vh - 4 && a.top - 6 - h >= 4 ? a.top - 6 - h : below;
     setPos({ left, top });
-  }, [visible, label, shortcut]);
+  }, [visible, label, shortcut, side]);
 
   return (
     <span

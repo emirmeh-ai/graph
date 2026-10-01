@@ -3,11 +3,11 @@ import { Icon, isIconName, type IconName } from './Icon';
 import { Tooltip, splitTitle } from './Tooltip';
 
 /**
- * One size scale for every control: at least 24 x 24 CSS px (WCAG 2.5.8), 44 x 44 on touch (coarse pointer).
+ * One size scale for every control: at least 28 high and 24 wide CSS px (WCAG 2.5.8), 44 x 44 on touch (coarse pointer).
  * Colors come only from the semantic tokens in index.css. `accent` is a fill (with accent-fg text); an accent outline or
  * indicator uses accent-text. Input boundaries use border-strong (3:1).
  */
-const TARGET = 'min-h-6 min-w-6 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
+const TARGET = 'min-h-7 min-w-6 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
 const FIELD = `${TARGET} rounded-field border border-border-strong bg-panel px-2 py-0.5 text-body text-text placeholder:text-text-muted disabled:opacity-50 disabled:cursor-not-allowed`;
 
 /**
@@ -51,6 +51,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   disabledReason?: string;
   /** Hold the tooltip back, for example right after a menu pick returned focus to the trigger. */
   suppressTooltip?: boolean;
+  /** Where the tooltip goes relative to the button; the left rail uses 'right' so it does not cover the next button. */
+  tooltipSide?: 'bottom' | 'right';
 }
 
 /** Display chord ("Ctrl+Z", "Del") to the ARIA aria-keyshortcuts vocabulary ("Control+Z", "Delete"). */
@@ -70,6 +72,7 @@ export function Button({
   wrapperClassName = '',
   disabledReason,
   suppressTooltip,
+  tooltipSide,
   title,
   className = '',
   type = 'button',
@@ -111,10 +114,11 @@ export function Button({
     </>
   );
   // Always the same wrapper, so a title that appears or disappears never remounts the button (focus and state survive).
-  // The tooltip is suppressed while the button's popup (a menu) is open so it never covers it.
-  const expanded = rest['aria-expanded'] === true || rest['aria-expanded'] === 'true';
+  // The tooltip is suppressed while the button's popup (a menu) is open so it never covers it. Panel toggles also carry
+  // aria-expanded but open no popup over themselves, so only a button with aria-haspopup counts.
+  const expanded = !!rest['aria-haspopup'] && rest['aria-haspopup'] !== 'false' && (rest['aria-expanded'] === true || rest['aria-expanded'] === 'true');
   return (
-    <Tooltip label={tip?.label ?? ''} shortcut={tipShortcut} disabled={!tip || expanded || !!suppressTooltip} className={wrapperClassName}>
+    <Tooltip label={tip?.label ?? ''} shortcut={tipShortcut} disabled={!tip || expanded || !!suppressTooltip} className={wrapperClassName} side={tooltipSide}>
       {button}
     </Tooltip>
   );

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import type { AlignMode, ArrangeDirection, ConnectorType, DiagramEngine, EdgePreset, ShapeKind } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
@@ -108,6 +108,26 @@ export function Toolbar({
 }) {
   const s = useStore(controller.store);
   const [importText, setImportText] = useState<TextImportKind | null>(null);
+  // Phone: the tool row scrolls sideways; fade the edge that still has hidden controls so the overflow is visible.
+  const scroller = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ start: false, end: false });
+  const measure = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const start = el.scrollLeft > 1;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setMore((m) => (m.start === start && m.end === end ? m : { start, end }));
+  }, []);
+  useEffect(() => {
+    measure();
+    window.addEventListener('resize', measure);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(scroller.current!);
+    return () => {
+      window.removeEventListener('resize', measure);
+      ro?.disconnect();
+    };
+  }, [measure]);
   // Recomputed on every render; `revision` in the store state re-renders us after each edit.
   const cells = engine.getCells();
   const connectorType = toolbarConnectorType(cells, s.selectedIds, s.connectorType);
@@ -190,16 +210,18 @@ export function Toolbar({
     <>
     <header className="relative z-40 border-b border-border bg-raised md:pointer-events-none md:absolute md:inset-x-3 md:top-3 md:border-0 md:bg-transparent">
       <div
+        ref={scroller}
+        onScroll={measure}
         role="group"
         aria-label="Diagram tools"
         className="flex items-center gap-1 overflow-x-auto px-2 py-1 md:grid md:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] md:gap-2 xl:gap-3 md:overflow-visible md:p-0"
       >
         {panels && (
           <div className="flex shrink-0 items-center gap-1 md:hidden">
-            <Button aria-expanded={panels.leftOpen} aria-controls="panel-left" aria-label="Shapes and icons" onClick={panels.onToggleLeft}>
+            <Button aria-expanded={panels.leftOpen} aria-pressed={undefined} active={panels.leftOpen} aria-controls="panel-left" aria-label="Shapes and icons" onClick={panels.onToggleLeft}>
               Shapes
             </Button>
-            <Button aria-expanded={panels.rightOpen} aria-controls="panel-right" onClick={panels.onToggleRight}>
+            <Button aria-expanded={panels.rightOpen} aria-pressed={undefined} active={panels.rightOpen} aria-controls="panel-right" onClick={panels.onToggleRight}>
               Properties
             </Button>
             <Button active={s.scheduleOpen} onClick={() => controller.toggleSchedule()} title="Cable schedule">
@@ -285,7 +307,7 @@ export function Toolbar({
           {panels?.onToggleAnimation && (
             <Button
               active={panels.animationOpen}
-              aria-controls="animation-card"
+              aria-controls={panels.animationOpen ? 'animation-card' : undefined}
               aria-label="Animate"
               title="Animate: show the animation controls"
               onClick={panels.onToggleAnimation}
@@ -325,6 +347,8 @@ export function Toolbar({
           </MenuButton>
         </FloatingCard>
       </div>
+      {more.start && <span aria-hidden data-testid="toolbar-fade-start" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-raised to-transparent md:hidden" />}
+      {more.end && <span aria-hidden data-testid="toolbar-fade-end" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-raised to-transparent md:hidden" />}
     </header>
       {importText && (
         <ImportTextDialog

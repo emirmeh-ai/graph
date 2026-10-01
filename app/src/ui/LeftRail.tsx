@@ -36,27 +36,28 @@ export function LeftRail({
   onSchedule: () => void;
 }) {
   return (
+    // The nav is a zero-size landmark wrapper (hidden below md with the rail); the absolute card positions itself against the same ancestor as before.
+    <nav aria-label="Panels" className="hidden md:block">
     <FloatingCard
       zone="left"
       id="tool-rail"
-      role="group"
-      aria-label="Panels"
       // 44px wide with 36px buttons; on a coarse pointer the buttons are 44px, so the rail grows to 56px (App moves the flyout over by the same 12px).
       className="absolute left-3 top-[68px] hidden w-11 flex-col items-center gap-1 p-1 pointer-coarse:w-14 md:flex"
     >
-      <Button className={RAIL_BUTTON} aria-label="Shapes" title="Shapes" active={flyout === 'shapes'} aria-controls="panel-left" aria-pressed={undefined} aria-expanded={flyout === 'shapes'} onClick={() => onFlyout('shapes')}>
+      <Button tooltipSide="right" className={RAIL_BUTTON} aria-label="Shapes" title="Shapes" active={flyout === 'shapes'} aria-controls="panel-left" aria-pressed={undefined} aria-expanded={flyout === 'shapes'} onClick={() => onFlyout('shapes')}>
         <Icon name="shapes" size={18} />
       </Button>
-      <Button className={RAIL_BUTTON} aria-label="Icons" title="Icons" active={flyout === 'icons'} aria-controls="panel-left" aria-pressed={undefined} aria-expanded={flyout === 'icons'} onClick={() => onFlyout('icons')}>
+      <Button tooltipSide="right" className={RAIL_BUTTON} aria-label="Icons" title="Icons" active={flyout === 'icons'} aria-controls="panel-left" aria-pressed={undefined} aria-expanded={flyout === 'icons'} onClick={() => onFlyout('icons')}>
         <Icon name="icons" size={18} />
       </Button>
-      <Button className={RAIL_BUTTON} aria-label="Layers" title="Layers" active={layersOpen} aria-controls="panel-right" aria-pressed={undefined} aria-expanded={layersOpen} onClick={onLayers}>
+      <Button tooltipSide="right" className={RAIL_BUTTON} aria-label="Layers" title="Layers" active={layersOpen} aria-controls="panel-right" aria-pressed={undefined} aria-expanded={layersOpen} onClick={onLayers}>
         <Icon name="layers" size={18} />
       </Button>
-      <Button className={RAIL_BUTTON} aria-label="Schedule" title="Cable schedule" active={scheduleOpen} onClick={onSchedule}>
+      <Button tooltipSide="right" className={RAIL_BUTTON} aria-label="Schedule" title="Cable schedule" active={scheduleOpen} onClick={onSchedule}>
         <Icon name="schedule" size={18} />
       </Button>
     </FloatingCard>
+    </nav>
   );
 }
 
