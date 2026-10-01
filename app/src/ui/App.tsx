@@ -14,7 +14,7 @@ import { ICON_DRAG_TYPE, IconPalette } from './IconPalette';
 import { LayersPanel } from './LayersPanel';
 import { PropertiesPanel } from './PropertiesPanel';
 import { SchedulePanel } from './SchedulePanel';
-import { Toolbar } from './Toolbar';
+import { Toolbar, type PanelToggles } from './Toolbar';
 import { UpdatePrompt } from './UpdatePrompt';
 
 interface Session {
@@ -29,6 +29,21 @@ const isTextTarget = (t: EventTarget | null) =>
 export function App() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [session, setSession] = useState<Session | null>(null);
+  // Below the md breakpoint the side panels are overlay drawers; from md up they are always shown.
+  const [leftOpen, setLeftOpen] = useState(false);
+  const [rightOpen, setRightOpen] = useState(false);
+  const panels: PanelToggles = {
+    leftOpen,
+    rightOpen,
+    onToggleLeft: () => {
+      setLeftOpen((o) => !o);
+      setRightOpen(false);
+    },
+    onToggleRight: () => {
+      setRightOpen((o) => !o);
+      setLeftOpen(false);
+    },
+  };
 
   useEffect(() => {
     const theme = initialTheme();
@@ -63,10 +78,13 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col">
-      {session ? <Loaded session={session} /> : <div className="h-10 border-b border-slate-200 dark:border-slate-700" />}
-      <div className="flex min-h-40 flex-1">
+      {session ? <Loaded session={session} panels={panels} /> : <div className="h-10 border-b border-slate-200 dark:border-slate-700" />}
+      <div className="relative flex min-h-40 flex-1">
         {session && (
-          <div className="flex min-h-0 w-44 shrink-0 flex-col overflow-y-auto border-r border-slate-200 dark:border-slate-700">
+          <div
+            id="panel-left"
+            className={`${leftOpen ? 'flex' : 'hidden'} absolute inset-y-0 left-0 z-30 w-44 min-h-0 flex-col overflow-y-auto border-r border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900 md:static md:flex md:shrink-0 md:shadow-none`}
+          >
             <IconPalette controller={session.controller} />
           </div>
         )}
@@ -87,7 +105,10 @@ export function App() {
           }}
         />
         {session && (
-          <div className="flex min-h-0 w-56 shrink-0 flex-col">
+          <div
+            id="panel-right"
+            className={`${rightOpen ? 'flex' : 'hidden'} absolute inset-y-0 right-0 z-30 w-56 min-h-0 flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900 md:static md:flex md:shrink-0 md:overflow-visible md:border-l-0 md:shadow-none`}
+          >
             <PropertiesPanel engine={session.engine} controller={session.controller} />
             <LayersPanel engine={session.engine} controller={session.controller} />
           </div>
@@ -105,12 +126,14 @@ function ScheduleSlot({ session: { engine, controller } }: { session: Session })
   return open ? <SchedulePanel engine={engine} controller={controller} /> : null;
 }
 
-function Loaded({ session: { engine, controller } }: { session: Session }) {
+function Loaded({ session: { engine, controller }, panels }: { session: Session; panels: PanelToggles }) {
   const theme = useStore(controller.store, (s) => s.theme);
   useEffect(() => applyTheme(theme), [theme]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A modal dialog owns the keyboard: no diagram shortcuts while it is open.
+      if (e.target instanceof Element && e.target.closest('[role=dialog]')) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && key === 's') {
@@ -140,5 +163,5 @@ function Loaded({ session: { engine, controller } }: { session: Session }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [engine, controller]);
 
-  return <Toolbar engine={engine} controller={controller} />;
+  return <Toolbar engine={engine} controller={controller} panels={panels} />;
 }

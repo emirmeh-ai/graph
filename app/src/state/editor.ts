@@ -483,6 +483,11 @@ export class EditorController {
     }
   }
 
+  /** Hides the current notice banner. */
+  dismissNotice() {
+    if (this.store.getState().notice) this.set({ notice: null });
+  }
+
   private set(patch: Partial<EditorState>) {
     this.store.setState(patch);
   }

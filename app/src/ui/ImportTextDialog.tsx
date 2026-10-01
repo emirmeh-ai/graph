@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ImportKind } from '../interop/registry';
 
 /** Longest text the box takes; the importers apply their own, stricter, caps. */
@@ -32,9 +32,34 @@ export function ImportTextDialog({
   const [text, setText] = useState('');
   const [device, setDevice] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const copy = COPY[kind];
 
-  useEffect(() => area.current?.focus(), []);
+  // Focus the textarea on open and hand focus back to whatever opened the dialog (the Import select) on close.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    area.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
+
+  /** Keeps Tab and Shift+Tab cycling inside the dialog. */
+  const trapTab = (e: React.KeyboardEvent) => {
+    const nodes = panel.current?.querySelectorAll<HTMLElement>('textarea, input, button:not(:disabled)');
+    if (!nodes || nodes.length === 0) return;
+    const first = nodes[0]!;
+    const last = nodes[nodes.length - 1]!;
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !panel.current?.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !panel.current?.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   const submit = () => {
     if (!text.trim()) return;
@@ -44,13 +69,17 @@ export function ImportTextDialog({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') onClose();
+        else if (e.key === 'Tab') trapTab(e);
         else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-label={copy.title} className="flex max-h-full w-full max-w-2xl flex-col gap-2 rounded bg-white p-4 shadow-lg dark:bg-slate-800">
-        <h2 className="text-base font-semibold">{copy.title}</h2>
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex max-h-full w-full max-w-2xl flex-col gap-2 rounded bg-white p-4 shadow-lg dark:bg-slate-800">
+        <h2 id={titleId} className="text-base font-semibold">{copy.title}</h2>
         <p className="text-sm text-slate-600 dark:text-slate-300">{copy.hint} The result opens as a new untitled document.</p>
         <textarea
           ref={area}

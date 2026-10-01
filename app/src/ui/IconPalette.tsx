@@ -98,25 +98,25 @@ function PackSection({
           type="button"
           aria-label={`Remove pack ${meta.name}`}
           title="Remove this pack from the palette"
-          className="rounded px-1 text-[10px] uppercase tracking-wide text-slate-500 hover:bg-slate-100 hover:text-red-600 dark:hover:bg-slate-800"
+          className="rounded px-1 text-[10px] uppercase tracking-wide text-slate-600 dark:text-slate-300 hover:bg-slate-100 hover:text-red-700 dark:hover:text-red-400 dark:hover:bg-slate-800"
           onClick={() => void packs.remove(meta.id).then(onRemoved, onRemoved)}
         >
           Remove
         </button>
       </div>
-      <p className="text-[10px] text-slate-500">
+      <p className="text-[10px] text-slate-600 dark:text-slate-300">
         {meta.count} icon{meta.count === 1 ? '' : 's'}
         {meta.kitDate ? ` · kit ${meta.kitDate}` : ''} · from {meta.origin}
       </p>
       {open && (
         <div className="mt-1">
-          <p className="text-[10px] leading-snug text-slate-500">{ADAPTER_NOTES[meta.adapter]}</p>
-          {failed && <p role="status" className="text-red-600">Could not load this pack.</p>}
-          {!icons && !failed && <p role="status" className="text-slate-500">Loading...</p>}
-          {icons && groups.length === 0 && <p className="text-slate-500">No icons match.</p>}
+          <p className="text-[10px] leading-snug text-slate-600 dark:text-slate-300">{ADAPTER_NOTES[meta.adapter]}</p>
+          {failed && <p role="status" className="text-red-700 dark:text-red-400">Could not load this pack.</p>}
+          {!icons && !failed && <p role="status" className="text-slate-600 dark:text-slate-300">Loading...</p>}
+          {icons && groups.length === 0 && <p className="text-slate-600 dark:text-slate-300">No icons match.</p>}
           {groups.map(({ category, icons: group }) => (
             <div key={category} className="mt-1">
-              <h4 className="text-[10px] uppercase tracking-wide text-slate-500">{category}</h4>
+              <h4 className="text-[10px] uppercase tracking-wide text-slate-600 dark:text-slate-300">{category}</h4>
               <div className="grid grid-cols-3 gap-1">
                 {group.map((icon) => (
                   <IconTile key={icon.id} icon={icon} onClick={() => controller.addIcon(icon)} />
@@ -219,12 +219,12 @@ export function IconPalette({ controller, packs: packsProp }: { controller: Edit
             onChange={(e) => setQuery(e.target.value)}
             className="w-full rounded border border-slate-300 bg-transparent px-1 py-0.5 dark:border-slate-600"
           />
-          {failed && <p role="status" className="text-red-600">Could not load the icons.</p>}
-          {!library && !failed && <p role="status" className="text-slate-500">Loading...</p>}
-          {library && groups.length === 0 && <p className="text-slate-500">No icons match.</p>}
+          {failed && <p role="status" className="text-red-700 dark:text-red-400">Could not load the icons.</p>}
+          {!library && !failed && <p role="status" className="text-slate-600 dark:text-slate-300">Loading...</p>}
+          {library && groups.length === 0 && <p className="text-slate-600 dark:text-slate-300">No icons match.</p>}
           {groups.map(({ category, icons }) => (
             <div key={category}>
-              <h3 className="mt-1 text-[10px] uppercase tracking-wide text-slate-500">{category}</h3>
+              <h3 className="mt-1 text-[10px] uppercase tracking-wide text-slate-600 dark:text-slate-300">{category}</h3>
               <div className="grid grid-cols-3 gap-1">
                 {icons.map((icon) => (
                   <IconTile key={icon.id} icon={icon} draggable onClick={() => controller.addIcon(icon)} />
@@ -234,7 +234,7 @@ export function IconPalette({ controller, packs: packsProp }: { controller: Edit
           ))}
 
           <div className="mt-2 flex items-center justify-between gap-1 border-t border-slate-200 pt-1 dark:border-slate-700">
-            <span className="text-[10px] uppercase tracking-wide text-slate-500">Icon packs</span>
+            <span className="text-[10px] uppercase tracking-wide text-slate-600 dark:text-slate-300">Icon packs</span>
             <span className="flex gap-1">
               <label className="cursor-pointer rounded border border-slate-300 px-1 py-0.5 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800">
                 {busy ? 'Importing…' : 'Import pack (.zip)'}
@@ -280,14 +280,14 @@ export function IconPalette({ controller, packs: packsProp }: { controller: Edit
             </span>
           </div>
           {notice && (
-            <p role="status" className={notice.kind === 'error' ? 'text-red-600' : 'text-slate-500'}>
+            <p role="status" className={notice.kind === 'error' ? 'text-red-700 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}>
               {notice.text}
             </p>
           )}
           {packMetas?.map((meta) => (
-            <PackSection key={`${meta.id}:${meta.importedAt}`}meta={meta} packs={packs} controller={controller} query={query} onRemoved={refreshPacks} />
+            <PackSection key={`${meta.id}:${meta.importedAt}`} meta={meta} packs={packs} controller={controller} query={query} onRemoved={refreshPacks} />
           ))}
-          <p className="mt-1 text-[10px] leading-snug text-slate-500">
+          <p className="mt-1 text-[10px] leading-snug text-slate-600 dark:text-slate-300">
             Imported packs stay in this browser and their artwork is never modified.
           </p>
         </div>
