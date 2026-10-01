@@ -38,8 +38,8 @@ const cspPlugin = {
 
 export default defineConfig({
   // The router runs in a module worker, which is bundled by a separate build that needs its own plugin instance.
-  worker: { plugins: () => [stableWasmPlugin(libavoidWasmPath, readFileSync)] },
-  plugins: [stableWasmPlugin(libavoidWasmPath, readFileSync), react(), tailwindcss(), cspPlugin, VitePWA(pwaOptions)],
+  worker: { plugins: () => [stableWasmPlugin(process.env.LIBAVOID_WASM ?? libavoidWasmPath, readFileSync)] },
+  plugins: [stableWasmPlugin(process.env.LIBAVOID_WASM ?? libavoidWasmPath, readFileSync), react(), tailwindcss(), cspPlugin, VitePWA(pwaOptions)],
   resolve: {
     alias: [
       // Node tests would otherwise pick svg2pdf's UMD build, which expects a global jsPDF.

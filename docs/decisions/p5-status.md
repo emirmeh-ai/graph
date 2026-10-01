@@ -1,0 +1,32 @@
+# Phase 5 status: PWA, packaging
+
+Branch `feature/p5-packaging`. Plan: `diagram-app-plan.md` Phase 5.
+
+## PWA (done, browser-verified 2026-10-01)
+
+- **Plugin:** `vite-plugin-pwa@1.3.0` (peer range includes Vite 8) with `workbox-build` and `workbox-window` 7.4 as dev dependencies. `registerType: 'prompt'`, `injectRegister: false`. Config lives in `app/pwa.config.ts`, wired in `app/vite.config.ts`. The build-only CSP meta is unchanged and still valid: the worker, manifest and wasm are same-origin, `connect-src 'self'`.
+- **Manifest and icons:** `manifest.webmanifest` generated from the config (standalone, 192, 512, maskable 512, SVG). PNGs are rasterised from `public/favicon.svg` / `public/icon-maskable.svg` by `app/scripts/gen-icons.mjs` (our own art, no vendor art).
+- **Precache:** full build output, 126 unique URLs, about 8.7 MiB: app chunks, lazy chunks (mermaid, elk, diagrams), the router worker, css, icons, wasm. `maximumFileSizeToCacheInBytes` 20 MiB (elk chunk is 1.4 MB). No runtime caching rules, no cross-origin requests. `clientsClaim: true` so the first session is already offline-capable; `skipWaiting` stays off so an updated worker waits for the user.
+- **Update prompt:** `app/src/ui/UpdatePrompt.tsx` (bottom-right toast, "New version available", Reload / Later). It dynamic-imports `virtual:pwa-register` only when `import.meta.env.PROD`, so it is inert in dev and in vitest.
+- **Stable wasm:** the libavoid wasm is emitted as `assets/libavoid.wasm` (no hash) by `stableWasmPlugin` (needed in both the main and the `worker.plugins` builds, because the router worker is bundled separately). libavoid-js's glue also contains a dead `new URL("libavoid.wasm", import.meta.url)` fallback that Vite would emit as a second hashed copy; the plugin rewrites it. The precache entry carries a content revision (`dontCacheBustURLsMatching` excludes the wasm). `LIBAVOID_WASM=<path>` at build time swaps the source file. See `docs/decisions/p5-wasm-replace.md`.
+- **Test:** `app/test/pwa-config.test.ts` (5 tests, config-level, no full build).
+
+## Evidence (Chrome 1 stable, playwright-core, `vite preview` on 4173, production build)
+
+- SW registered and activated, scope `/`, controlling the page on first load. Precache contains `/assets/libavoid.wasm`, the router worker, 3 mermaid chunks, the manifest.
+- `context.setOffline(true)` + reload: editor renders, SW controls the page. In that state a Mermaid text import (lazy chunk) works, and with Edge style "Avoid obstacles" the router worker loaded `/assets/libavoid.wasm` with status 200 `fromServiceWorker=true` and produced routed edge paths. No failed requests, no requests to another origin, no console errors.
+- Update flow: with the old SW installed, `sw.js` was changed on disk, page revisited: toast "New version available" appeared; clicking Reload activated the new worker and reloaded the page, toast gone.
+- `LIBAVOID_WASM` override: build with a 1-byte-larger wasm emitted it at `dist/assets/libavoid.wasm` (492030 bytes) and changed the precache revision.
+- `tsc -p .` clean; `vitest run test/pwa-config.test.ts` 5 of 5.
+
+## Not checked
+
+- Edge (same engine; only Chrome tested), install prompt / installed standalone window, Lighthouse PWA audit, Safari/Firefox (not required).
+- Full app test suite (left to the lead).
+- Overwriting `assets/libavoid.wasm` inside an already-installed PWA: documented as needing a rebuild or cleared site data, not exercised.
+- Replacing with a really rebuilt LGPL wasm (only a byte-padded copy was used to prove the plumbing).
+- The unused workbox copy `dist/workbox-*.js` is precache-excluded by design (SW imports it).
+
+## Remaining Phase 5
+
+Tauri desktop build, Docker image (static server; must serve `.wasm` as `application/wasm` and `manifest.webmanifest` correctly).

@@ -48,7 +48,6 @@ export const pwaOptions: Partial<VitePWAOptions> = {
   registerType: 'prompt',
   // Registration is done by src/ui/UpdatePrompt.tsx through virtual:pwa-register (no auto-injected script).
   injectRegister: false,
-  includeAssets: ['favicon.svg'],
   manifest: {
     name: 'Graph',
     short_name: 'Graph',
@@ -71,6 +70,9 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
     navigateFallback: 'index.html',
     cleanupOutdatedCaches: true,
+    // Take control on first activation so the very first session is already offline-capable. skipWaiting stays off (prompt mode):
+    // an updated worker waits until the user clicks Reload.
+    clientsClaim: true,
     dontCacheBustURLsMatching: NO_REVISION_PATTERN,
     // No runtime caching rules on purpose: the app makes no cross-origin requests.
   },
