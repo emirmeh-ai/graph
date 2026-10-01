@@ -1,0 +1,21 @@
+# `docker compose up -d` then open http://localhost:8080 (change the host port with GRAPH_PORT=9000 docker compose up -d).
+# No configuration, no environment, no external network access needed.
+services:
+  graph:
+    build: .
+    image: graph:local
+    ports:
+      - "${GRAPH_PORT:-8080}:8080"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Optional: replace the LGPL-2.1 libavoid wasm with your own build (see docs/decisions/p5-docker.md).
+    # Uncomment, put your file next to this compose file (must be world-readable: the container runs as uid 101).
+    # Caveat: browsers that already installed the PWA keep the old wasm from the service-worker precache until the
+    # service worker changes; rebuild with --build-arg LIBAVOID_WASM_FILE=libavoid.wasm, or clear site data.
+    # volumes:
+    #   - ./libavoid.wasm:/usr/share/nginx/html/assets/libavoid.wasm:ro
