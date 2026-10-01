@@ -15,6 +15,7 @@ import { LayersPanel } from './LayersPanel';
 import { PropertiesPanel } from './PropertiesPanel';
 import { SchedulePanel } from './SchedulePanel';
 import { Toolbar } from './Toolbar';
+import { UpdatePrompt } from './UpdatePrompt';
 
 interface Session {
   engine: DiagramEngine;
@@ -94,6 +95,7 @@ export function App() {
       </div>
       {session && <AnimationBar engine={session.engine} controller={session.controller} anim={session.anim} />}
       {session && <ScheduleSlot session={session} />}
+      <UpdatePrompt />
     </div>
   );
 }

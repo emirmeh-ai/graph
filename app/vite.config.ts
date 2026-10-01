@@ -3,6 +3,9 @@ import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
+import { pwaOptions, stableWasmPlugin } from './pwa.config.ts';
 
 const require = createRequire(import.meta.url);
 // libavoid-js's package.json "exports" only maps ".", so the bare deep import
@@ -34,7 +37,9 @@ const cspPlugin = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), cspPlugin],
+  // The router runs in a module worker, which is bundled by a separate build that needs its own plugin instance.
+  worker: { plugins: () => [stableWasmPlugin(libavoidWasmPath, readFileSync)] },
+  plugins: [stableWasmPlugin(libavoidWasmPath, readFileSync), react(), tailwindcss(), cspPlugin, VitePWA(pwaOptions)],
   resolve: {
     alias: [
       // Node tests would otherwise pick svg2pdf's UMD build, which expects a global jsPDF.
