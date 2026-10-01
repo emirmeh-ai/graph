@@ -196,8 +196,8 @@ export function Toolbar({
       >
         {panels && (
           <div className="flex shrink-0 items-center gap-1 md:hidden">
-            <Button aria-expanded={panels.leftOpen} aria-controls="panel-left" onClick={panels.onToggleLeft}>
-              Icons
+            <Button aria-expanded={panels.leftOpen} aria-controls="panel-left" aria-label="Shapes and icons" onClick={panels.onToggleLeft}>
+              Shapes
             </Button>
             <Button aria-expanded={panels.rightOpen} aria-controls="panel-right" onClick={panels.onToggleRight}>
               Properties
@@ -210,7 +210,7 @@ export function Toolbar({
         )}
 
         {/* Top-left card: app mark, file name, File menu, history */}
-        <FloatingCard flatBelowMd zone="top" className="flex shrink-0 items-center gap-1 md:h-11 md:min-w-0 md:justify-self-start md:px-2">
+        <FloatingCard flatBelowMd zone="top" role="group" aria-label="File and history" className="flex shrink-0 items-center gap-1 md:h-11 md:min-w-0 md:justify-self-start md:px-2">
           <span aria-hidden className="hidden h-7 w-7 shrink-0 place-items-center rounded-control bg-accent text-accent-fg xl:grid">
             <Icon name="connect" size={16} />
           </span>
@@ -244,17 +244,17 @@ export function Toolbar({
             <IconButton label="Redo" icon="redo" onClick={() => engine.redo()} disabled={!s.canRedo} title="Redo (Ctrl+Y)" />
             {/* Below lg the same action is in the Arrange menu, to keep the row on one line. */}
             <div className="hidden xl:flex">
-              <IconButton label="Delete selection" icon="trash" variant="danger" onClick={() => engine.deleteSelection()} disabled={!hasSelection} title="Delete selection (Del)" />
+              <IconButton label="Delete selection" icon="trash" variant="danger" onClick={() => engine.deleteSelection()} disabled={!hasSelection} title="Delete selection (Delete when the canvas has focus)" />
             </div>
           </Group>
         </FloatingCard>
 
         {/* Top-centre pill: tool radio, insert, edge routing */}
-        <FloatingCard flatBelowMd pill zone="top" className="flex shrink-0 items-center gap-1 md:h-11 md:px-2">
+        <FloatingCard flatBelowMd pill zone="top" role="group" aria-label="Drawing tools" className="flex shrink-0 items-center gap-1 md:h-11 md:px-2">
           <Group label="Tools">
             <div role="radiogroup" aria-label="Pointer tool" className="flex items-center gap-1">
-              <ToolRadio checked={s.tool === 'select'} label="Select" icon="select" title="Select and move shapes (V)" onPick={() => controller.setTool('select')} other={() => controller.setTool('connect')} />
-              <ToolRadio checked={s.tool === 'connect'} label="Connect" icon="connect" title="Connect: drag from one shape to another (C)" onPick={() => controller.setTool('connect')} other={() => controller.setTool('select')} />
+              <ToolRadio checked={s.tool === 'select'} label="Select" icon="select" title="Select and move shapes (V when the canvas has focus)" onPick={() => controller.setTool('select')} other={() => controller.setTool('connect')} />
+              <ToolRadio checked={s.tool === 'connect'} label="Connect" icon="connect" title="Connect: drag from one shape to another (C when the canvas has focus)" onPick={() => controller.setTool('connect')} other={() => controller.setTool('select')} />
             </div>
           </Group>
           <Sep />
@@ -278,7 +278,7 @@ export function Toolbar({
         </FloatingCard>
 
         {/* Top-right card: arrange, animate, theme, inspector, export */}
-        <FloatingCard flatBelowMd zone="top" className="flex shrink-0 items-center gap-1 md:h-11 md:justify-self-end md:px-2">
+        <FloatingCard flatBelowMd zone="top" role="group" aria-label="View and export" className="flex shrink-0 items-center gap-1 md:h-11 md:justify-self-end md:px-2">
           <MenuButton label="Arrange" icon="arrange" variant="ghost" title="Group, align, space and auto-arrange shapes" items={arrangeItems} onSelect={onArrange}>
             <span className="max-xl:hidden">Arrange</span>
           </MenuButton>

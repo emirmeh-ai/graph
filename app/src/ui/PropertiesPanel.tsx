@@ -128,7 +128,7 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
   );
 
   return (
-    <aside aria-label="Properties" className="min-h-0 w-full flex-1 overflow-auto bg-raised p-2 text-text">
+    <div data-panel="Properties" className="min-h-0 w-full flex-1 overflow-auto bg-transparent p-2 text-text">
       {model.kind === 'none' && empty('Select a shape or connector to edit it.')}
       {model.kind === 'multi' && empty(`${model.count} items selected. Select one to edit it.`)}
       {model.kind === 'vertex' && (
@@ -180,6 +180,6 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
       {(model.kind === 'vertex' || model.kind === 'edge') && (
         <p className="px-1 pt-1 text-small text-text-muted">Text fields apply when you press Enter or leave the field. Esc cancels.</p>
       )}
-    </aside>
+    </div>
   );
 }

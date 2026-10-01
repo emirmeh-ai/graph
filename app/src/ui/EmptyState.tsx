@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useId, type CSSProperties } from 'react';
 import { Button } from './controls';
 
 export interface EmptyStateProps {
@@ -17,13 +17,14 @@ export interface EmptyStateProps {
  * only the card itself is interactive. One line of guidance, three starting actions.
  */
 export function EmptyState({ onAddShape, onImport, onOpenIcons, style }: EmptyStateProps) {
+  const headingId = useId();
   return (
     <div data-testid="empty-hint" style={style} className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
       <section
-        aria-label="Get started"
+        aria-labelledby={headingId}
         className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-card border border-border bg-raised p-5 text-center shadow-float"
       >
-        <h2 className="text-title font-semibold text-text">Start your diagram</h2>
+        <h2 id={headingId} className="text-title font-semibold text-text">Start your diagram</h2>
         <p className="text-body text-text-muted">Add a shape, drag an icon onto the canvas, or import a diagram.</p>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Button variant="primary" onClick={onAddShape}>

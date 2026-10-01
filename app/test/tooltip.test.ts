@@ -156,7 +156,7 @@ describe('Tooltip', () => {
     vi.useFakeTimers();
     const onClose = vi.fn();
     await mount(createElement(Drawer, { id: 'd', side: 'left', label: 'D', open: true, onClose, className: 'x', children: withTip() }));
-    const btn = document.querySelector('button')!;
+    const btn = document.querySelector<HTMLElement>('button:not([data-drawer-close])')!; // the drawer's own Close button comes first
     await act(async () => btn.focus());
     expect(tip()).not.toBeNull();
     await fire(btn, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));

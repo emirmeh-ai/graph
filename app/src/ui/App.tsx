@@ -10,12 +10,13 @@ import { EditorController, createEditorStore } from '../state/editor';
 import { applyTheme, initialTheme } from '../theme';
 import { AnimationBar, type AnimationSession } from './AnimationBar';
 import { confirmDiscard } from './confirm';
-import { Drawer } from './Drawer';
+import { Drawer, MD_QUERY, useBelowMd } from './Drawer';
 import { FloatingCard } from './FloatingCard';
 import { ICON_DRAG_TYPE, IconPalette } from './IconPalette';
 import { InspectorBody, type InspectorTab } from './Inspector';
 import { LeftRail, ShapesPanel, type FlyoutPanel } from './LeftRail';
 import { SchedulePanel } from './SchedulePanel';
+import { SegmentedTabs, tabId, tabPanelId } from './SegmentedTabs';
 import { EmptyState } from './EmptyState';
 import { StatusPill } from './StatusPill';
 import { Notices } from './Toast';
@@ -32,14 +33,37 @@ interface Session {
 const isTextTarget = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
 
+/**
+ * Single-character shortcuts (V, C, Delete, Backspace) fire only while focus is on the canvas or on the page body, never on a
+ * button, tab, menu or field (WCAG 2.1.4): a stray keypress there must not delete the selection or switch tools.
+ */
+export const onCanvasOrBody = (t: EventTarget | null): boolean =>
+  t === document.body || t === document.documentElement || (t instanceof Element && !!t.closest('#diagram-canvas'));
+
+/** Tracks a media query (for example the pointer type); false where matchMedia does not exist. */
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => !!window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const on = () => setMatches(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, [query]);
+  return matches;
+}
+
 /** Layout of the floating chrome (md and up), in px: card margin, the toolbar row below which the side cards start, and the stack offsets. */
 const RAIL_ONLY_INSET = 68;
 const FLYOUT_INSET = 308;
 const INSPECTOR_INSET = 288;
 const CARD_MARGIN = 12;
+/** The rail is this much wider on a coarse pointer (44px buttons); the flyout and the bottom stack move over by the same amount. */
+const COARSE_RAIL_EXTRA = 12;
 
 export function App() {
-  const canvasRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLElement>(null);
   const [session, setSession] = useState<Session | null>(null);
   // Below the md breakpoint the side panels are overlay drawers; from md up they are floating cards that can collapse.
   const [leftOpen, setLeftOpen] = useState(false);
@@ -50,6 +74,11 @@ export function App() {
   const [tab, setTab] = useState<InspectorTab>('design');
   const [animationOpen, setAnimationOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [updateShown, setUpdateShown] = useState(false);
+  const below = useBelowMd();
+  const coarse = useMedia('(pointer: coarse)');
+  // The icon palette is mounted on first visit and then kept (hidden when the other tab shows), so its search and scroll survive tab switches.
+  const [iconsSeen, setIconsSeen] = useState(false);
 
   useEffect(() => {
     if (!session) return;
@@ -58,7 +87,12 @@ export function App() {
     return store.subscribe((s) => setScheduleOpen(s.scheduleOpen));
   }, [session]);
 
-  const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, animationOpen]);
+  // Opening the schedule on a phone replaces the animation card (the toolbar's Animate button does the reverse).
+  useEffect(() => {
+    if (below && scheduleOpen) setAnimationOpen(false);
+  }, [below, scheduleOpen]);
+
+  const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, animationOpen, updateShown]);
 
   const panels: PanelToggles = {
     leftOpen,
@@ -76,13 +110,20 @@ export function App() {
     inspectorOpen,
     onToggleInspector: () => setInspectorOpen((v) => !v),
     animationOpen,
-    onToggleAnimation: () => setAnimationOpen((v) => !v),
+    onToggleAnimation: () => {
+      // Below md the bottom cards are in flow and share a short screen: one at a time.
+      if (!animationOpen && below) session?.controller.toggleSchedule(false);
+      setAnimationOpen(!animationOpen);
+    },
   };
   const flyoutShown = railVisible && flyout !== null;
   const leftPanel: FlyoutPanel = flyout ?? 'shapes';
+  useEffect(() => {
+    if (leftPanel === 'icons') setIconsSeen(true);
+  }, [leftPanel]);
   // The bottom cards sit between the left and right cards, never under them (md and up).
   const stackStyle = {
-    '--stack-l': `${!railVisible ? CARD_MARGIN : flyoutShown ? FLYOUT_INSET : RAIL_ONLY_INSET}px`,
+    '--stack-l': `${!railVisible ? CARD_MARGIN : (flyoutShown ? FLYOUT_INSET : RAIL_ONLY_INSET) + (coarse ? COARSE_RAIL_EXTRA : 0)}px`,
     '--stack-r': `${inspectorOpen ? INSPECTOR_INSET : CARD_MARGIN}px`,
   } as CSSProperties;
 
@@ -132,11 +173,26 @@ export function App() {
     // Canvas fills the window from md up and every card floats over it; the wrapper passes pointer events through, cards take them back.
     // Below md nothing floats: toolbar, canvas and status are stacked in normal flow and the panels are drawers.
     <div data-shell className="relative flex h-full flex-col overflow-hidden">
+      <a
+        href="#diagram-canvas"
+        className="sr-only z-50 rounded-control bg-raised px-3 py-2 text-body font-medium text-accent-text focus:not-sr-only focus:absolute focus:left-3 focus:top-3"
+        onClick={(e) => {
+          e.preventDefault();
+          canvasRef.current?.focus();
+        }}
+      >
+        Skip to diagram canvas
+      </a>
+      <h1 className="sr-only">Graph diagram editor</h1>
       {session ? <Loaded session={session} panels={panels} /> : <div className="h-10 border-b border-border md:hidden" />}
       <div className="graph-surface relative min-h-40 flex-1 md:absolute md:inset-0">
-        <div
+        <main
           ref={canvasRef}
-          className="absolute inset-0 min-w-0 overflow-auto"
+          id="diagram-canvas"
+          aria-label="Diagram canvas"
+          aria-busy={!session}
+          tabIndex={-1}
+          className="absolute inset-0 min-w-0 overflow-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
           data-testid="canvas"
           onDragOver={(e) => {
             if (!session || !e.dataTransfer.types.includes(ICON_DRAG_TYPE)) return;
@@ -150,14 +206,20 @@ export function App() {
             void session.controller.dropIcon(id, { x: e.clientX, y: e.clientY });
           }}
         />
+        {/* Persistent live region: it exists before the restore finishes, so the change of its text is announced. */}
+        <div role="status" className="sr-only">
+          {session ? 'Diagram ready.' : 'Restoring your diagram…'}
+        </div>
         {session ? (
           <EmptyHint
             engine={session.engine}
             controller={session.controller}
             insets={insets}
             onOpenIcons={() => {
+              setRailVisible(true); // the flyout hangs off the rail; with the rail hidden there would be nothing to show
               setFlyout('icons');
-              setLeftOpen(true);
+              // Below md the panel is a drawer; from md up it is the flyout and leftOpen would only leave a stale drawer state.
+              if (!window.matchMedia?.(MD_QUERY).matches) setLeftOpen(true);
             }}
           />
         ) : (
@@ -190,24 +252,34 @@ export function App() {
               onClose={() => setLeftOpen(false)}
               className={`${leftOpen ? 'flex' : 'hidden'} ${
                 flyoutShown ? 'md:flex' : 'md:hidden'
-              } absolute inset-y-0 left-0 z-30 min-h-0 w-64 max-w-[85%] flex-col overflow-y-auto overflow-x-hidden border-r border-border bg-raised text-text shadow-float outline-none md:pointer-events-auto md:inset-y-auto md:left-[64px] md:top-[68px] md:max-h-[calc(100%-132px)] md:w-[232px] md:max-w-none md:rounded-card md:border`}
+              } absolute inset-y-0 left-0 z-30 min-h-0 w-64 max-w-[85%] flex-col overflow-y-auto overflow-x-hidden border-r border-border bg-raised text-text shadow-float outline-none md:pointer-events-auto md:inset-y-auto md:left-[64px] pointer-coarse:md:left-[76px] md:top-[68px] md:max-h-[calc(100%-132px)] md:w-[232px] md:max-w-none md:rounded-card md:border`}
             >
-              <div role="tablist" aria-label="Left panel" className="m-2 mb-0 flex shrink-0 gap-0.5 rounded-field bg-panel p-0.5 md:hidden">
-                {(['shapes', 'icons'] as const).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    role="tab"
-                    aria-selected={leftPanel === p}
-                    onClick={() => setFlyout(p)}
-                    className={`min-h-11 flex-1 rounded-control px-2 text-body font-medium ${leftPanel === p ? 'bg-raised text-text ring-1 ring-inset ring-border' : 'text-text-muted'}`}
-                  >
-                    {p === 'shapes' ? 'Shapes' : 'Icons'}
-                  </button>
-                ))}
-              </div>
+              <SegmentedTabs
+                base="left-panel"
+                label="Left panel"
+                value={leftPanel}
+                onChange={(v) => setFlyout(v as FlyoutPanel)}
+                tabs={[
+                  { id: 'shapes', label: 'Shapes' },
+                  { id: 'icons', label: 'Icons' },
+                ]}
+                className="m-2 mb-0 shrink-0 md:hidden"
+              />
               <h2 className="hidden px-3 pt-2.5 text-title font-semibold md:block">{leftPanel === 'shapes' ? 'Shapes' : 'Icons'}</h2>
-              {leftPanel === 'shapes' ? <ShapesPanel controller={session.controller} /> : <IconPalette controller={session.controller} hideHeader />}
+              {(['shapes', 'icons'] as const).map((p) =>
+                p === 'icons' && !iconsSeen && leftPanel !== 'icons' ? null : (
+                  <div
+                    key={p}
+                    id={tabPanelId('left-panel', p)}
+                    role={below ? 'tabpanel' : undefined}
+                    aria-labelledby={below ? tabId('left-panel', p) : undefined}
+                    hidden={leftPanel !== p}
+                    className="flex min-h-0 flex-col"
+                  >
+                    {p === 'shapes' ? <ShapesPanel controller={session.controller} /> : <IconPalette controller={session.controller} hideHeader />}
+                  </div>
+                ),
+              )}
             </Drawer>
             <Drawer
               id="panel-right"
@@ -231,7 +303,7 @@ export function App() {
           className="relative z-20 flex shrink-0 flex-col items-center gap-2 md:pointer-events-none md:absolute md:bottom-3 md:left-[var(--stack-l)] md:right-[var(--stack-r)]"
         >
           <div className="pointer-events-auto empty:hidden max-md:w-full">
-            <UpdatePrompt />
+            <UpdatePrompt onShownChange={setUpdateShown} />
           </div>
           {scheduleOpen && (
             <FloatingCard
@@ -272,6 +344,8 @@ function LoadingHint() {
   );
 }
 
+const focusCanvas = () => document.getElementById('diagram-canvas')?.focus({ preventScroll: true });
+
 /** Shown over an empty canvas, centred in the free area between the cards; it never takes pointer events, so drawing and dropping still reach the canvas. */
 function EmptyHint({
   engine,
@@ -293,8 +367,13 @@ function EmptyHint({
   return (
     <EmptyState
       style={{ paddingTop: insets.top, paddingRight: insets.right, paddingBottom: insets.bottom, paddingLeft: insets.left }}
-      onAddShape={() => controller.addShape('rectangle')}
+      // The card unmounts as soon as the canvas has content, taking focus with it: park focus on the canvas first.
+      onAddShape={() => {
+        focusCanvas();
+        controller.addShape('rectangle');
+      }}
       onImport={() => {
+        focusCanvas();
         void controller.open();
       }}
       onOpenIcons={onOpenIcons}
@@ -331,9 +410,10 @@ function Loaded({ session: { engine, controller }, panels }: { session: Session;
         e.preventDefault();
         engine.redo();
       } else if (!mod && !e.altKey && !e.shiftKey && (key === 'v' || key === 'c')) {
-        if (e.target instanceof Element && e.target.closest('[role=menu]')) return; // typing in a menu searches it
+        if (!onCanvasOrBody(e.target)) return; // WCAG 2.1.4: a bare letter must not act while focus is on a control or in a menu
         controller.setTool(key === 'v' ? 'select' : 'connect');
       } else if (key === 'delete' || key === 'backspace') {
+        if (!onCanvasOrBody(e.target)) return; // on a button or tab, Backspace/Delete keep their own meaning
         e.preventDefault();
         engine.deleteSelection();
       }

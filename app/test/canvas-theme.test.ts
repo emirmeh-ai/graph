@@ -198,4 +198,16 @@ describe('EmptyState', () => {
     expect(calls).toEqual(['shape', 'icons', 'import']);
     await act(async () => root.unmount());
   });
+
+  it('is a region named by its heading (aria-labelledby), not by a duplicate label', async () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(EmptyState, { onAddShape: () => {}, onImport: () => {}, onOpenIcons: () => {} })));
+    const region = host.querySelector('section')!;
+    expect(region.hasAttribute('aria-label')).toBe(false);
+    const heading = document.getElementById(region.getAttribute('aria-labelledby')!);
+    expect(heading?.tagName).toBe('H2');
+    expect(heading?.textContent).toBe('Start your diagram');
+    await act(async () => root.unmount());
+  });
 });

@@ -3,7 +3,7 @@ import { act, createElement, createRef, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
 import { EditorController, createEditorStore } from '../src/state/editor';
-import { StatusPill } from '../src/ui/StatusPill';
+import { StatusPill, STATUS_DEBOUNCE_MS } from '../src/ui/StatusPill';
 import { Toolbar, type PanelToggles } from '../src/ui/Toolbar';
 import { Notices } from '../src/ui/Toast';
 import { InspectorBody } from '../src/ui/Inspector';
@@ -50,6 +50,23 @@ const panels = (over: Partial<PanelToggles> = {}): PanelToggles => ({
 
 describe('StatusPill', () => {
   const pill = () => mount(createElement(StatusPill, { engine, controller, canvas: createRef<HTMLElement>() }));
+
+  it('keeps a persistent status region that announces saved state and selection after the values settle, not zoom', async () => {
+    vi.useFakeTimers();
+    try {
+      const host = await pill();
+      const status = () => host.querySelector<HTMLElement>('[role=status]')!;
+      expect(status().textContent).toBe('Saved');
+      await act(async () => controller.store.setState({ dirty: true, selectionCount: 1 }));
+      await act(async () => controller.store.setState({ selectionCount: 3 }));
+      expect(status().textContent).toBe('Saved'); // still settling: a burst is not read out
+      await act(async () => void (await vi.advanceTimersByTimeAsync(STATUS_DEBOUNCE_MS + 50)));
+      expect(status().textContent).toBe('Unsaved changes, 3 selected');
+      expect(host.querySelectorAll('[aria-live],[role=status],[role=alert]').length).toBe(1); // the zoom value is not live
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('shows the saved state and the selection count as visible text', async () => {
     const host = await pill();
@@ -137,14 +154,46 @@ describe('Toolbar', () => {
 });
 
 describe('Notices (toast)', () => {
-  it('shows the controller notice outside the toolbar and dismisses it', async () => {
+  const live = (host: ParentNode, role: 'alert' | 'status') => host.querySelector<HTMLElement>(`[role=${role}]`)!;
+  const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('mounts empty polite and assertive live regions up front, with no toast', async () => {
     const host = await mount(createElement(Notices, { controller }));
-    expect(host.querySelector('[role=alert],[role=status]')).toBeNull();
+    expect(live(host, 'status').textContent).toBe('');
+    expect(live(host, 'alert').textContent).toBe('');
+    expect(host.querySelector('[data-kind]')).toBeNull();
+  });
+
+  it('announces an error assertively, an info notice politely, shows the toast and dismisses it', async () => {
+    const host = await mount(createElement(Notices, { controller }));
     await act(async () => controller.store.setState({ notice: { kind: 'error', text: 'Boom.' } }));
-    expect(host.querySelector('[role=alert]')!.textContent).toContain('Boom.');
+    await settle();
+    expect(live(host, 'alert').textContent).toBe('Boom.');
+    expect(live(host, 'status').textContent).toBe('');
+    expect(host.querySelector('[data-kind=error]')!.textContent).toContain('Boom.');
+    // The toast is not a live region itself: the message would be read twice.
+    expect(host.querySelector('[data-kind=error]')!.hasAttribute('role')).toBe(false);
+    await act(async () => controller.store.setState({ notice: { kind: 'info', text: 'Done.' } }));
+    await settle();
+    expect(live(host, 'status').textContent).toBe('Done.');
+    expect(live(host, 'alert').textContent).toBe('');
     await click(byName(host, 'Dismiss message'));
     expect(controller.store.getState().notice).toBeNull();
-    expect(host.querySelector('[role=alert]')).toBeNull();
+    expect(host.querySelector('[data-kind]')).toBeNull();
+    expect(live(host, 'status').textContent).toBe('');
+  });
+
+  it('empties and refills the region for a repeat of the same text, so it is announced again', async () => {
+    const host = await mount(createElement(Notices, { controller }));
+    await act(async () => controller.store.setState({ notice: { kind: 'info', text: 'Same.' } }));
+    await settle();
+    expect(live(host, 'status').textContent).toBe('Same.');
+    await act(async () => controller.store.setState({ notice: { kind: 'info', text: 'Same.' } }));
+    expect(live(host, 'status').textContent).toBe(''); // cleared first
+    await settle();
+    expect(live(host, 'status').textContent).toBe('Same.');
   });
 });
 
@@ -154,12 +203,28 @@ describe('InspectorBody', () => {
     const render = () => createElement(InspectorBody, { engine, controller, tab, onTab: (t) => { tab = t; void root!.render(render()); } });
     const host = await mount(render());
     expect(host.querySelector('[role=tab][aria-selected=true]')!.textContent).toBe('Design');
-    expect(host.querySelector('aside[aria-label=Properties]')).not.toBeNull();
-    expect(host.querySelector('aside[aria-label=Layers]')).toBeNull();
+    expect(host.querySelector('[data-panel=Properties]')).not.toBeNull();
+    expect(host.querySelector('[data-panel=Layers]')).toBeNull();
     const design = host.querySelector<HTMLElement>('#inspector-tab-design')!;
     await act(async () => void design.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })));
     expect(tab).toBe('layers');
-    expect(host.querySelector('aside[aria-label=Layers]')).not.toBeNull();
-    expect(host.querySelector('aside[aria-label=Properties]')).toBeNull();
+    expect(host.querySelector('[data-panel=Layers]')).not.toBeNull();
+    expect(host.querySelector('[data-panel=Properties]')).toBeNull();
+  });
+
+  it('uses the shared segmented tabs: accent outline when selected, one labelled tabpanel, no nested landmarks', async () => {
+    const host = await mount(createElement(InspectorBody, { engine, controller, tab: 'design', onTab: () => {} }));
+    const selected = host.querySelector<HTMLElement>('[role=tab][aria-selected=true]')!;
+    expect(selected.className).toContain('text-accent-text');
+    expect(selected.className).toContain('ring-accent-text');
+    const panel = host.querySelector<HTMLElement>('[role=tabpanel]')!;
+    expect(panel.id).toBe(selected.getAttribute('aria-controls'));
+    expect(panel.getAttribute('aria-labelledby')).toBe(selected.id);
+    // The unselected tab does not point at a panel that is not rendered.
+    expect(host.querySelector('[role=tab][aria-selected=false]')!.hasAttribute('aria-controls')).toBe(false);
+    expect(host.querySelector('aside, [role=complementary], [role=region]')).toBeNull();
+    await act(async () => root!.render(createElement(InspectorBody, { engine, controller, tab: 'layers', onTab: () => {} })));
+    expect(host.querySelector('aside')).toBeNull();
+    expect(host.querySelectorAll('h2').length).toBeGreaterThan(0);
   });
 });

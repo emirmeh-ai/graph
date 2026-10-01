@@ -41,7 +41,8 @@ export function LeftRail({
       id="tool-rail"
       role="group"
       aria-label="Panels"
-      className="absolute left-3 top-[68px] hidden w-11 flex-col items-center gap-1 p-1 md:flex"
+      // 44px wide with 36px buttons; on a coarse pointer the buttons are 44px, so the rail grows to 56px (App moves the flyout over by the same 12px).
+      className="absolute left-3 top-[68px] hidden w-11 flex-col items-center gap-1 p-1 pointer-coarse:w-14 md:flex"
     >
       <Button className={RAIL_BUTTON} aria-label="Shapes" title="Shapes" active={flyout === 'shapes'} aria-controls="panel-left" aria-pressed={undefined} aria-expanded={flyout === 'shapes'} onClick={() => onFlyout('shapes')}>
         <Icon name="shapes" size={18} />

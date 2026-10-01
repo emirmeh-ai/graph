@@ -18,7 +18,7 @@ function tabbable(root: HTMLElement): HTMLElement[] {
 }
 
 /** True below the md breakpoint, where a drawer is a modal overlay. Without matchMedia (very old engines, tests) the overlay case is assumed. */
-function useBelowMd(): boolean {
+export function useBelowMd(): boolean {
   const [below, setBelow] = useState(() => !window.matchMedia?.(MD_QUERY).matches);
   useEffect(() => {
     const mq = window.matchMedia?.(MD_QUERY);
@@ -38,7 +38,8 @@ function useBelowMd(): boolean {
  *  - moves focus into the drawer on open and back to the element that opened it on close,
  *  - keeps Tab inside the drawer while it is an overlay (below md), also when focus has strayed outside it. From md up it is a
  *    static column and Tab flows on.
- * Below md, while open, the panel is a modal dialog (role=dialog, aria-modal, named by `label`); from md up it is plain content.
+ * Below md, while open, the panel is a modal dialog (role=dialog, aria-modal, named by `label`) with a visible 44px Close button;
+ * from md up it is a complementary landmark with the same name.
  */
 export function Drawer({
   id,
@@ -72,7 +73,8 @@ export function Drawer({
   useEffect(() => {
     if (open && !wasOpen.current) {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      ((panel.current && tabbable(panel.current)[0]) ?? panel.current)?.focus();
+      // Into the content, not onto the Close button (which stays first in the Tab order for Shift+Tab).
+      ((panel.current && tabbable(panel.current).find((el) => !el.hasAttribute('data-drawer-close'))) ?? panel.current)?.focus();
     } else if (!open && wasOpen.current) {
       const back = opener.current;
       opener.current = null;
@@ -145,11 +147,22 @@ export function Drawer({
         tabIndex={-1}
         data-side={side}
         data-chrome={zone}
-        role={modal ? 'dialog' : undefined}
+        role={modal ? 'dialog' : 'complementary'}
         aria-modal={modal ? true : undefined}
-        aria-label={modal ? label : undefined}
+        aria-label={label}
         className={className}
       >
+        {modal && (
+          <button
+            type="button"
+            data-drawer-close=""
+            onClick={onClose}
+            className="flex min-h-11 shrink-0 items-center justify-center gap-1 self-end rounded-control px-4 text-body font-medium text-text hover:bg-panel"
+          >
+            Close
+            <span className="sr-only"> {label}</span>
+          </button>
+        )}
         {children}
       </div>
     </>

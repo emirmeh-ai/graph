@@ -29,7 +29,7 @@ function NameField({ name, onCommit }: { name: string; onCommit: (v: string) => 
           e.currentTarget.blur();
         }
       }}
-      className="min-h-6 min-w-16 flex-1 rounded-control border border-transparent bg-transparent px-1 py-0.5 text-body text-text hover:border-border-strong pointer-coarse:min-h-11"
+      className="min-h-6 min-w-16 flex-1 rounded-control border border-border-strong bg-transparent px-1 py-0.5 text-body text-text pointer-coarse:min-h-11"
     />
   );
 }
@@ -94,9 +94,9 @@ export function LayersPanel({ engine, controller }: { engine: DiagramEngine; con
   void revision;
 
   return (
-    <aside aria-label="Layers" className="min-h-0 w-full space-y-2 overflow-auto bg-raised p-2 text-text">
-      <div className="flex items-center justify-between px-1">
-        <h2 className="text-title font-semibold">Layers</h2>
+    <div data-panel="Layers" className="min-h-0 w-full space-y-2 overflow-auto bg-transparent p-2 text-text">
+      <div className="flex items-center justify-end px-1">
+        <h2 className="sr-only">Layers</h2>
         <Button variant="outline" onClick={() => controller.addLayer()} title="Add a layer">
           <Icon name="plus" size={14} />
           Add
@@ -125,6 +125,6 @@ export function LayersPanel({ engine, controller }: { engine: DiagramEngine; con
         </Select>
       </label>
       {selectionCount === 0 && <p className="px-1 text-small text-text-muted">Select shapes on the canvas to move them to another layer.</p>}
-    </aside>
+    </div>
   );
 }

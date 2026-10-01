@@ -64,7 +64,8 @@ export function MenuButton({
   // True right after a pick or Tab returned focus to the trigger: that focus must not pop the tooltip. Cleared on blur or a key.
   const [quiet, setQuiet] = useState(false);
 
-  const entries = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role^=menuitem]:not([aria-disabled=true])') ?? []);
+  // Disabled items stay in the roving set: focusable (so a screen reader user can find them and read why they are off), never activated.
+  const entries = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role^=menuitem]') ?? []);
 
   const show = (at: 'first' | 'last') => {
     const r = button.current?.getBoundingClientRect();
@@ -102,7 +103,10 @@ export function MenuButton({
   useEffect(() => {
     if (!open) return;
     const list = entries();
-    (pendingFocus.current === 'last' ? list[list.length - 1] : list[0])?.focus();
+    // Opening lands on the first (or last) item that can be used; when everything is disabled, on the first item.
+    const usable = list.filter((el) => el.getAttribute('aria-disabled') !== 'true');
+    const pool = usable.length ? usable : list;
+    (pendingFocus.current === 'last' ? pool[pool.length - 1] : pool[0])?.focus();
   }, [open]);
 
   // Click outside closes without stealing focus from where the user clicked.
@@ -225,7 +229,7 @@ export function MenuList({
       aria-label={label}
       style={style}
       onKeyDown={onKeyDown}
-      className={`${className} flex min-w-44 flex-col rounded-field border border-border bg-raised p-1 text-body text-text shadow-float`}
+      className={`${className} flex min-w-44 max-w-[calc(100vw-8px)] flex-col rounded-field border border-border bg-raised p-1 text-body text-text shadow-float`}
     >
       {items.map((it, n) =>
         'separator' in it ? (
@@ -242,15 +246,16 @@ export function MenuList({
             aria-disabled={it.disabled || undefined}
             aria-keyshortcuts={it.shortcut ? ariaChord(it.shortcut) : undefined}
             onClick={() => !it.disabled && onPick(it.value)}
-            className="flex h-7 w-full items-center gap-2 whitespace-nowrap rounded-control px-2 text-left not-aria-disabled:hover:bg-accent-soft not-aria-disabled:hover:text-accent-text focus:bg-accent-soft focus:text-accent-text aria-disabled:cursor-not-allowed aria-disabled:opacity-40 pointer-coarse:h-11"
+            // Only the content of a disabled item is dimmed (group-aria-disabled), never the row: the focus ring and fill stay at full strength.
+            className="group flex min-h-7 w-full items-center gap-2 rounded-control px-2 py-0.5 text-left not-aria-disabled:hover:bg-accent-soft not-aria-disabled:hover:text-accent-text focus:bg-accent-soft focus:text-accent-text aria-disabled:cursor-not-allowed pointer-coarse:min-h-11"
           >
             {anyChecks && (
-              <span aria-hidden className="inline-flex w-3.5 justify-center">
+              <span aria-hidden className="inline-flex w-3.5 shrink-0 justify-center group-aria-disabled:opacity-40">
                 {it.checked && <Icon name="check" size={14} />}
               </span>
             )}
-            <span className="flex-1">{it.label}</span>
-            {it.shortcut && <kbd aria-hidden className="ml-6 font-mono text-micro text-text-muted">{it.shortcut}</kbd>}
+            <span className="min-w-0 flex-1 group-aria-disabled:opacity-40">{it.label}</span>
+            {it.shortcut && <kbd aria-hidden className="ml-6 shrink-0 font-mono text-micro text-text-muted group-aria-disabled:opacity-40">{it.shortcut}</kbd>}
           </button>
         ),
       )}

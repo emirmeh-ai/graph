@@ -132,6 +132,59 @@ describe('MenuButton', () => {
     expect(document.activeElement).toBe(document.getElementById('other'));
   });
 
+  describe('disabled items', () => {
+    const withDisabled = (onSelect = vi.fn()) =>
+      menu(onSelect, {
+        items: [
+          { value: 'a', label: 'Alpha', disabled: true },
+          { value: 'b', label: 'Beta' },
+          { value: 'c', label: 'Gamma', disabled: true },
+          { value: 'd', label: 'Delta' },
+          { value: 'e', label: 'Epsilon', disabled: true },
+        ],
+      });
+
+    it('opening lands on the first enabled item, ArrowUp from the button on the last enabled one', async () => {
+      const host = await mount(withDisabled());
+      const btn = host.querySelector('button')!;
+      btn.focus();
+      await click(btn);
+      expect(document.activeElement).toBe(items()[1]); // Beta, not the disabled Alpha
+      await key(document.activeElement!, 'Escape');
+      await key(btn, 'ArrowUp');
+      expect(document.activeElement).toBe(items()[3]); // Delta, not the disabled Epsilon
+    });
+
+    it('arrow keys stop on disabled items (they stay in the roving set) and Enter on one does nothing', async () => {
+      const onSelect = vi.fn();
+      const host = await mount(withDisabled(onSelect));
+      await click(host.querySelector('button')!);
+      await key(document.activeElement!, 'ArrowDown');
+      expect(document.activeElement).toBe(items()[2]); // Gamma, disabled but focusable
+      expect(items()[2].getAttribute('aria-disabled')).toBe('true');
+      await click(items()[2]); // what Enter/Space do on a button
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(document.querySelector('[role=menu]')).not.toBeNull(); // still open
+      await key(document.activeElement!, 'Home');
+      expect(document.activeElement).toBe(items()[0]); // Alpha, disabled
+    });
+
+    it('dims only the content of a disabled item, so the focus ring keeps full strength', async () => {
+      const host = await mount(withDisabled());
+      await click(host.querySelector('button')!);
+      const row = items()[0];
+      expect(row.className).not.toMatch(/(^|\s)(aria-disabled:)?opacity-/);
+      expect(row.className).toContain('focus:bg-accent-soft');
+      for (const part of Array.from(row.children)) expect(part.className).toContain('group-aria-disabled:opacity-40');
+    });
+
+    it('never grows wider than the viewport', async () => {
+      await mount(menu());
+      await click(document.querySelector('button')!);
+      expect(document.querySelector('[role=menu]')!.className).toContain('max-w-[calc(100vw-8px)]');
+    });
+  });
+
   it('a disabled menu button explains why to assistive tech', async () => {
     const host = await mount(menu(vi.fn(), { disabled: true, disabledReason: 'Select two or more shapes.' }));
     const btn = host.querySelector('button')!;
@@ -184,10 +237,12 @@ describe('Drawer', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('is a labelled modal dialog while open below md, plain content when closed, and still closes on Escape', async () => {
+  it('is a labelled modal dialog while open below md, a labelled complementary region when closed, and still closes on Escape', async () => {
     const onClose = vi.fn();
     await mount(drawer(false, onClose));
-    expect(document.getElementById('panel-left')!.getAttribute('role')).toBeNull();
+    expect(document.getElementById('panel-left')!.getAttribute('role')).toBe('complementary'); // a landmark, not a dialog, while closed
+    expect(document.getElementById('panel-left')!.getAttribute('aria-modal')).toBeNull();
+    expect(document.getElementById('panel-left')!.querySelector('[data-drawer-close]')).toBeNull();
     const r = root!;
     await act(async () => r.render(drawer(true, onClose)));
     const panel = document.getElementById('panel-left')!;
@@ -198,11 +253,25 @@ describe('Drawer', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('is not a dialog from md up', async () => {
+  it('has a visible Close button (44px) while it is a modal, and Close calls onClose', async () => {
+    const onClose = vi.fn();
+    await mount(drawer(true, onClose));
+    const close = document.querySelector<HTMLElement>('#panel-left [data-drawer-close]')!;
+    expect(close.textContent).toContain('Close');
+    expect(close.className).toContain('min-h-11');
+    expect(close.getAttribute('aria-label')).toBeNull(); // the visible word is the name; the panel name is appended as hidden text
+    expect(close.textContent).toBe('Close Shapes');
+    await click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not a dialog from md up (a complementary landmark, no Close button)', async () => {
     Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
     try {
       await mount(drawer(true));
-      expect(document.getElementById('panel-left')!.getAttribute('role')).toBeNull();
+      expect(document.getElementById('panel-left')!.getAttribute('role')).toBe('complementary');
+      expect(document.getElementById('panel-left')!.getAttribute('aria-label')).toBe('Shapes');
+      expect(document.querySelector('#panel-left [data-drawer-close]')).toBeNull();
     } finally {
       delete (window as unknown as Record<string, unknown>).matchMedia;
     }
@@ -238,19 +307,19 @@ describe('Drawer', () => {
 
     it('wraps over hidden, tabindex -1 and hidden-input elements', async () => {
       await mount(multi());
-      expect(document.activeElement!.id).toBe('a');
+      expect(document.activeElement!.id).toBe('a'); // initial focus goes into the content, not onto Close
       document.getElementById('z')!.focus();
       expect((await tab()).defaultPrevented).toBe(true);
-      expect(document.activeElement!.id).toBe('a');
+      expect(document.activeElement!.hasAttribute('data-drawer-close')).toBe(true); // Close is first in the Tab order
       expect((await tab(true)).defaultPrevented).toBe(true);
-      expect(document.activeElement!.id).toBe('z');
+      expect(document.activeElement!.id).toBe('z'); // hidden, tabindex -1 and hidden-input elements are skipped
     });
 
     it('pulls focus back in when it has strayed outside the panel', async () => {
       await mount(multi());
       document.getElementById('outside')!.focus();
       expect((await tab()).defaultPrevented).toBe(true);
-      expect(document.activeElement!.id).toBe('a');
+      expect(document.activeElement!.hasAttribute('data-drawer-close')).toBe(true);
       document.getElementById('outside')!.focus();
       await tab(true);
       expect(document.activeElement!.id).toBe('z');

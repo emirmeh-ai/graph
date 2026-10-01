@@ -14,8 +14,8 @@ export const tabPanelId = (base: string, id: string) => `${base}-panel-${id}`;
 /**
  * Segmented control with the ARIA tabs pattern: role=tablist, one tab in the Tab order (roving tabindex), Left/Right/Home/End
  * move and select. The selected segment is a raised chip with accent-text and an inset accent outline, so selection is never
- * a fill difference alone. The caller renders the panel with id=tabPanelId(base, value) role=tabpanel
- * aria-labelledby=tabId(base, value).
+ * a fill difference alone. The caller renders the one panel that exists with id=tabPanelId(base, value) role=tabpanel
+ * aria-labelledby=tabId(base, value); only the selected tab points at it (aria-controls must name an element that exists).
  */
 export function SegmentedTabs({
   tabs,
@@ -59,7 +59,7 @@ export function SegmentedTabs({
             role="tab"
             id={tabId(base, t.id)}
             aria-selected={selected}
-            aria-controls={tabPanelId(base, t.id)}
+            aria-controls={selected ? tabPanelId(base, t.id) : undefined}
             aria-label={t.ariaLabel}
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(t.id)}

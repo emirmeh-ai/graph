@@ -7,7 +7,8 @@ import { IconButton } from './controls';
 const INFO_NOTICE_MS = 8000;
 
 /**
- * The notice toast. It floats above the status pill, so a message never shifts the canvas. Errors stay until dismissed; info
+ * The notice toast (visual only: Notices announces the text through its persistent live regions, so the toast itself is not
+ * one, or the message would be read twice). It floats above the status pill, so a message never shifts the canvas. Errors stay until dismissed; info
  * notices dismiss themselves after a while, but the timer is paused while the pointer is over the toast or focus is inside it
  * (WCAG 2.2.1), and restarts in full when that ends.
  */
@@ -24,7 +25,7 @@ export function NoticeToast({ notice, onDismiss, durationMs = INFO_NOTICE_MS }: 
   }, [notice, paused, durationMs]);
   return (
     <div
-      role={notice.kind === 'error' ? 'alert' : 'status'}
+      data-kind={notice.kind}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       onFocus={() => setFocus(true)}
@@ -40,8 +41,39 @@ export function NoticeToast({ notice, onDismiss, durationMs = INFO_NOTICE_MS }: 
   );
 }
 
-/** Renders the controller's current notice as a toast. Keyed by text so a new message restarts the timer. */
+/** Delay between emptying a live region and filling it, so a repeat of the same text is announced again. */
+const REANNOUNCE_MS = 50;
+
+/**
+ * A live region that is always mounted (a region inserted together with its text is often not announced). Its text follows the
+ * notice: emptied and then refilled for every new notice object, so the same sentence twice in a row is read twice.
+ */
+function LiveRegion({ role, notice }: { role: 'status' | 'alert'; notice: { text: string } | null }) {
+  const [text, setText] = useState('');
+  useEffect(() => {
+    setText('');
+    if (!notice) return;
+    const t = setTimeout(() => setText(notice.text), REANNOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [notice]);
+  return (
+    <div role={role} className="sr-only">
+      {text}
+    </div>
+  );
+}
+
+/**
+ * Renders the controller's current notice as a toast, and announces it: info notices politely (role=status), errors
+ * assertively (role=alert). The toast is keyed by text so a new message restarts the timer.
+ */
 export function Notices({ controller }: { controller: EditorController }) {
   const notice = useStore(controller.store, (s) => s.notice);
-  return notice ? <NoticeToast key={notice.text} notice={notice} onDismiss={() => controller.dismissNotice()} /> : null;
+  return (
+    <>
+      <LiveRegion role="status" notice={notice?.kind === 'info' ? notice : null} />
+      <LiveRegion role="alert" notice={notice?.kind === 'error' ? notice : null} />
+      {notice && <NoticeToast key={notice.text} notice={notice} onDismiss={() => controller.dismissNotice()} />}
+    </>
+  );
 }
