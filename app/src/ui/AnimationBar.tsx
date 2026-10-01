@@ -11,6 +11,11 @@ import { Button, Input, Select } from './controls';
 /** Length of the scrub bar in seconds; the clock itself is not limited. */
 const SCRUB_SECONDS = 60;
 
+/** Range slider skin from semantic tokens only: a quiet border-coloured track and an accent thumb, in both themes. */
+const SLIDER_TRACK =
+  '[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-pill [&::-webkit-slider-runnable-track]:bg-border [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-pill [&::-moz-range-track]:bg-border';
+const SLIDER_THUMB =
+  '[&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-raised [&::-webkit-slider-thumb]:bg-accent [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-raised [&::-moz-range-thumb]:bg-accent';
 
 export interface AnimationSession {
   clock: TimelineClock;
@@ -63,7 +68,7 @@ function Transport({ anim }: { anim: AnimationSession }) {
         value={Math.min(time, SCRUB_SECONDS)}
         onChange={(e) => seek(Number(e.target.value))}
         aria-valuetext={`${time.toFixed(1)} seconds`}
-        className="min-h-6 min-w-24 max-w-md flex-1 accent-accent pointer-coarse:min-h-11"
+        className={`min-h-6 min-w-24 max-w-md flex-1 appearance-none bg-transparent accent-accent pointer-coarse:min-h-11 ${SLIDER_TRACK} ${SLIDER_THUMB}`}
       />
       <span className="w-14 font-mono text-small tabular-nums text-text-muted">{time.toFixed(1)} s</span>
     </div>

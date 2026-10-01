@@ -82,7 +82,7 @@ export function StatusPill({ engine, controller, canvas }: { engine: DiagramEngi
       <span role="status" className="sr-only" data-testid="status-live">
         {status}
       </span>
-      <span className="flex items-center gap-1.5 px-1" data-testid="save-state">
+      <span className="flex min-w-[4.75rem] items-center gap-1.5 px-1 sm:min-w-[7.5rem]" data-testid="save-state">
         <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${dirty ? 'bg-warning' : 'bg-success'}`} />
         <span>
           {dirty ? (
@@ -94,14 +94,17 @@ export function StatusPill({ engine, controller, canvas }: { engine: DiagramEngi
           )}
         </span>
       </span>
-      {count > 0 && (
-        <>
-          <Divider />
-          <span className="px-1" data-testid="selection-count">
-            {count} selected
-          </span>
-        </>
-      )}
+      {/* The slot keeps its width when empty so the zoom and Fit buttons do not move as a selection appears. */}
+      <span className="flex min-w-[5.5rem] items-center" data-testid="selection-slot">
+        {count > 0 && (
+          <>
+            <Divider />
+            <span className="px-1" data-testid="selection-count">
+              {count} selected
+            </span>
+          </>
+        )}
+      </span>
       <Divider />
       <IconButton label="Zoom out" icon="minus" onClick={() => engine.zoomOut()} className="rounded-pill" />
       <Button onClick={() => engine.zoomReset()} title="Actual size (100%)" aria-label={percent === null ? 'Actual size' : `Zoom ${percent}%. Actual size`} className="min-w-12 px-1 font-mono text-small font-medium">

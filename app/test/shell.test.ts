@@ -77,6 +77,17 @@ describe('StatusPill', () => {
     expect(host.querySelector('[data-testid=selection-count]')!.textContent).toBe('2 selected');
   });
 
+  it('reserves width for the status and selection segments so the zoom buttons keep their place', async () => {
+    const host = await pill();
+    const reserved = () => [...host.querySelectorAll('[data-testid=save-state],[data-testid=selection-slot]')].map((e) => e.className);
+    const before = reserved();
+    expect(before).toHaveLength(2);
+    expect(before.every((c) => /min-w-\[/.test(c))).toBe(true);
+    await act(async () => controller.store.setState({ dirty: true, selectionCount: 1 }));
+    expect(reserved()).toEqual(before);
+    expect(host.querySelector('[data-testid=selection-slot] [data-testid=selection-count]')).not.toBeNull();
+  });
+
   it('drives zoom out, zoom in, actual size and fit through the engine', async () => {
     const calls: string[] = [];
     engine.zoomOut = () => void calls.push('out');
@@ -226,5 +237,42 @@ describe('InspectorBody', () => {
     await act(async () => root!.render(createElement(InspectorBody, { engine, controller, tab: 'layers', onTab: () => {} })));
     expect(host.querySelector('aside')).toBeNull();
     expect(host.querySelectorAll('h2').length).toBeGreaterThan(0);
+  });
+});
+
+describe('Toolbar fixes (D3, D5, D11)', () => {
+  it('Animate points aria-controls at the card only while the card exists', async () => {
+    const host = await mount(createElement(Toolbar, { engine, controller, panels: panels({ onToggleAnimation: () => {}, animationOpen: false }) }));
+    expect(byName(host, 'Animate').hasAttribute('aria-controls')).toBe(false);
+    await act(async () => root!.render(createElement(Toolbar, { engine, controller, panels: panels({ onToggleAnimation: () => {}, animationOpen: true }) })));
+    expect(byName(host, 'Animate').getAttribute('aria-controls')).toBe('animation-card');
+  });
+
+  it('the phone Properties and Shapes buttons show active state while their drawer is open', async () => {
+    const host = await mount(createElement(Toolbar, { engine, controller, panels: panels({ rightOpen: true }) }));
+    const props = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Properties')!;
+    const shapes = byName(host, 'Shapes and icons');
+    expect(props.getAttribute('aria-expanded')).toBe('true');
+    expect(props.className).toContain('bg-accent-soft');
+    expect(shapes.className).not.toContain('bg-accent-soft');
+  });
+
+  it('shows an end fade when the tool row overflows and a start fade after scrolling', async () => {
+    const proto = HTMLElement.prototype;
+    const dims: Record<string, number> = { clientWidth: 375, scrollWidth: 936 };
+    for (const k of Object.keys(dims)) Object.defineProperty(proto, k, { configurable: true, get: () => dims[k] });
+    try {
+      const host = await mount(createElement(Toolbar, { engine, controller, panels: panels() }));
+      expect(host.querySelector('[data-testid=toolbar-fade-end]')).not.toBeNull();
+      expect(host.querySelector('[data-testid=toolbar-fade-start]')).toBeNull();
+      const scroller = host.querySelector<HTMLElement>('[aria-label="Diagram tools"]')!;
+      scroller.scrollLeft = 561;
+      await act(async () => void scroller.dispatchEvent(new Event('scroll', { bubbles: true })));
+      expect(host.querySelector('[data-testid=toolbar-fade-start]')).not.toBeNull();
+      expect(host.querySelector('[data-testid=toolbar-fade-end]')).toBeNull();
+    } finally {
+      delete (proto as unknown as Record<string, unknown>).clientWidth;
+      delete (proto as unknown as Record<string, unknown>).scrollWidth;
+    }
   });
 });
