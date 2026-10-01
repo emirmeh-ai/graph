@@ -1,0 +1,85 @@
+import type { EditorController } from '../state/editor';
+import type { ShapeKind } from '../engine/DiagramEngine';
+import { Button } from './controls';
+import { FloatingCard } from './FloatingCard';
+import { Icon, type IconName } from './Icon';
+
+/** What the left flyout shows. Layers lives in the inspector and Schedule is the bottom card, so neither has flyout content. */
+export type FlyoutPanel = 'shapes' | 'icons';
+
+const BASIC_SHAPES: { kind: ShapeKind; label: string; icon: IconName }[] = [
+  { kind: 'rectangle', label: 'Rectangle', icon: 'rectangle' },
+  { kind: 'rounded', label: 'Rounded', icon: 'rounded' },
+  { kind: 'ellipse', label: 'Ellipse', icon: 'ellipse' },
+  { kind: 'diamond', label: 'Diamond', icon: 'diamond' },
+];
+
+const RAIL_BUTTON = 'h-9 w-9 rounded-field px-0 pointer-coarse:h-11 pointer-coarse:w-11';
+
+/**
+ * The floating 44px rail (md and up): Shapes and Icons open the flyout beside it, Layers opens the inspector on its Layers tab,
+ * Schedule toggles the cable schedule card. Below md the rail is not shown; the left drawer has its own tab row.
+ */
+export function LeftRail({
+  flyout,
+  layersOpen,
+  scheduleOpen,
+  onFlyout,
+  onLayers,
+  onSchedule,
+}: {
+  flyout: FlyoutPanel | null;
+  layersOpen: boolean;
+  scheduleOpen: boolean;
+  onFlyout: (panel: FlyoutPanel) => void;
+  onLayers: () => void;
+  onSchedule: () => void;
+}) {
+  return (
+    <FloatingCard
+      zone="left"
+      id="tool-rail"
+      role="group"
+      aria-label="Panels"
+      className="absolute left-3 top-[68px] hidden w-11 flex-col items-center gap-1 p-1 md:flex"
+    >
+      <Button className={RAIL_BUTTON} aria-label="Shapes" title="Shapes" active={flyout === 'shapes'} aria-controls="panel-left" aria-pressed={undefined} aria-expanded={flyout === 'shapes'} onClick={() => onFlyout('shapes')}>
+        <Icon name="shapes" size={18} />
+      </Button>
+      <Button className={RAIL_BUTTON} aria-label="Icons" title="Icons" active={flyout === 'icons'} aria-controls="panel-left" aria-pressed={undefined} aria-expanded={flyout === 'icons'} onClick={() => onFlyout('icons')}>
+        <Icon name="icons" size={18} />
+      </Button>
+      <Button className={RAIL_BUTTON} aria-label="Layers" title="Layers" active={layersOpen} aria-controls="panel-right" aria-pressed={undefined} aria-expanded={layersOpen} onClick={onLayers}>
+        <Icon name="layers" size={18} />
+      </Button>
+      <Button className={RAIL_BUTTON} aria-label="Schedule" title="Cable schedule" active={scheduleOpen} onClick={onSchedule}>
+        <Icon name="schedule" size={18} />
+      </Button>
+    </FloatingCard>
+  );
+}
+
+/** The "Shapes" flyout content: basic shapes as icon + caption tiles. */
+export function ShapesPanel({ controller }: { controller: EditorController }) {
+  return (
+    <section aria-label="Shapes" className="p-2">
+      <h3 className="px-1 pb-1.5 text-micro font-semibold uppercase tracking-[0.04em] text-text-muted">Basic</h3>
+      <div className="grid grid-cols-3 gap-1.5">
+        {BASIC_SHAPES.map(({ kind, label, icon }) => (
+          <Button
+            key={kind}
+            variant="ghost"
+            wrapperClassName="w-full"
+            className="h-16 w-full flex-col gap-1 rounded-field border border-border px-1 text-small"
+            title={`Add ${label.toLowerCase()}`}
+            aria-label={`Add ${label.toLowerCase()}`}
+            onClick={() => controller.addShape(kind)}
+          >
+            <Icon name={icon} size={22} />
+            {label}
+          </Button>
+        ))}
+      </div>
+    </section>
+  );
+}

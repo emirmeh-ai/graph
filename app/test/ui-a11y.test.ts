@@ -3,7 +3,7 @@ import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MenuButton } from '../src/ui/MenuButton';
 import { Drawer } from '../src/ui/Drawer';
-import { NoticeBanner } from '../src/ui/Toolbar';
+import { NoticeToast } from '../src/ui/Toast';
 import { ImportTextDialog } from '../src/ui/ImportTextDialog';
 
 (globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -269,13 +269,13 @@ describe('Drawer', () => {
   });
 });
 
-describe('NoticeBanner auto-dismiss', () => {
+describe('NoticeToast auto-dismiss', () => {
   const info = { kind: 'info' as const, text: 'Aligned left.' };
 
   it('dismisses an info notice after the delay', async () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();
-    await mount(createElement(NoticeBanner, { notice: info, onDismiss, durationMs: 1000 }));
+    await mount(createElement(NoticeToast, { notice: info, onDismiss, durationMs: 1000 }));
     await act(async () => void vi.advanceTimersByTime(1001));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
@@ -283,7 +283,7 @@ describe('NoticeBanner auto-dismiss', () => {
   it('pauses while hovered and restarts in full afterwards', async () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();
-    const host = await mount(createElement(NoticeBanner, { notice: info, onDismiss, durationMs: 1000 }));
+    const host = await mount(createElement(NoticeToast, { notice: info, onDismiss, durationMs: 1000 }));
     const banner = host.firstElementChild!;
     await act(async () => void banner.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
     await act(async () => void vi.advanceTimersByTime(5000));
@@ -298,7 +298,7 @@ describe('NoticeBanner auto-dismiss', () => {
   it('pauses while focus is inside', async () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();
-    const host = await mount(createElement(NoticeBanner, { notice: info, onDismiss, durationMs: 1000 }));
+    const host = await mount(createElement(NoticeToast, { notice: info, onDismiss, durationMs: 1000 }));
     const close = host.querySelector('button')!;
     await act(async () => close.focus());
     await act(async () => void vi.advanceTimersByTime(5000));
@@ -308,7 +308,7 @@ describe('NoticeBanner auto-dismiss', () => {
   it('never auto-dismisses an error', async () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();
-    await mount(createElement(NoticeBanner, { notice: { kind: 'error', text: 'x' }, onDismiss, durationMs: 1000 }));
+    await mount(createElement(NoticeToast, { notice: { kind: 'error', text: 'x' }, onDismiss, durationMs: 1000 }));
     await act(async () => void vi.advanceTimersByTime(10000));
     expect(onDismiss).not.toHaveBeenCalled();
   });

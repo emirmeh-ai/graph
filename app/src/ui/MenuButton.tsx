@@ -1,6 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
-import { Button, ariaChord } from './controls';
-import { Icon } from './Icon';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { Button, ariaChord, type ButtonVariant } from './controls';
+import { Icon, type IconName } from './Icon';
 
 export interface MenuItem {
   value: string;
@@ -35,11 +35,19 @@ export function MenuButton({
   disabled,
   disabledReason,
   title,
+  variant = 'outline',
+  icon,
+  className,
 }: {
   /** Accessible name of the button. */
   label: string;
-  /** Visible text of the button. */
-  children: string;
+  /** Visible content of the button (text, or text in a span that hides at some widths). */
+  children?: ReactNode;
+  /** Button look; the shell uses primary for Export and ghost inside floating cards. */
+  variant?: ButtonVariant;
+  /** Leading icon. */
+  icon?: IconName;
+  className?: string;
   items: ReadonlyArray<MenuEntry>;
   onSelect: (value: string) => void;
   disabled?: boolean;
@@ -165,7 +173,8 @@ export function MenuButton({
         onBlur={() => setQuiet(false)}
         title={disabled && disabledReason ? disabledReason : title}
         disabled={disabled}
-        variant="outline"
+        variant={variant}
+        className={className}
         onClick={() => (open ? close(false) : show('first'))}
         onKeyDown={(e) => {
           setQuiet(false);
@@ -178,6 +187,7 @@ export function MenuButton({
           }
         }}
       >
+        {icon && <Icon name={icon} />}
         {children}
         <Icon name="chevron-down" size={12} />
       </Button>

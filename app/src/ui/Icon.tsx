@@ -87,6 +87,16 @@ const PATHS = {
   ),
   trash: <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />,
   loader: <path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8" />,
+  // App shell (work package C)
+  route: <path d="M6 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 5h4.5a3.5 3.5 0 0 1 0 7h-9a3.5 3.5 0 0 0 0 7H18M18 5h.01" />,
+  rounded: <rect x="3" y="5" width="18" height="14" rx="7" />,
+  diamond: <path d="m12 3 9 9-9 9-9-9z" />,
+  'panel-left': (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;
