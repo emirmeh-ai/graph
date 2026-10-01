@@ -73,7 +73,8 @@ export function detectFormat(text: string, vendor?: Vendor): { format: FormatId;
   return undefined;
 }
 
-export function parseFormat(format: FormatId, text: string): RawNeighbor[] {
+export function parseFormat(format: FormatId, rawText: string): RawNeighbor[] {
+  const text = rawText.replace(/\r\n?/g, '\n');
   switch (format) {
     case 'cdp-detail':
       return parseCdpDetail(text);
