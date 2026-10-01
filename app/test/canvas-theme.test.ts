@@ -111,6 +111,50 @@ describe('engine theme -> canvas style mapping', () => {
   });
 });
 
+describe('live selection and round handles', () => {
+  const xml = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="a" vertex="1" parent="1"><mxGeometry x="10" y="10" width="80" height="40" as="geometry"/></mxCell></root></mxGraphModel>`;
+  type Handler = { selectionBorder?: { stroke: string | null }; sizers?: { stroke: string | null; strokeWidth: number }[] };
+  const handlerOf = (e: MaxGraphEngine) => {
+    const g = (e as unknown as { graph: { getSelectionCell(): unknown; getPlugin(n: string): { getHandler(c: unknown): Handler } } }).graph;
+    return g.getPlugin('SelectionCellsHandler').getHandler(g.getSelectionCell());
+  };
+
+  it('recolors the selection that is already showing when the theme changes', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    engine = new MaxGraphEngine({ container });
+    engine.setTheme('light');
+    engine.load(xml);
+    engine.select(['a']);
+    expect(handlerOf(engine).selectionBorder?.stroke).toBe(TOKEN_FALLBACK.light.accentText);
+    engine.setTheme('dark');
+    const h = handlerOf(engine);
+    expect(h.selectionBorder?.stroke).toBe(TOKEN_FALLBACK.dark.accentText);
+    expect(h.sizers?.[0].stroke).toBe(TOKEN_FALLBACK.dark.accentText);
+    expect(engine.selectionIds()).toEqual(['a']);
+  });
+
+  it('recolors the selection when the document theme class lands after setTheme (no graph refresh follows)', async () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    engine = new MaxGraphEngine({ container });
+    engine.load(xml);
+    engine.select(['a']);
+    engine.setTheme('dark');
+    document.documentElement.classList.add('dark');
+    document.documentElement.style.setProperty('--color-accent-text', '#abcdef');
+    await vi.waitFor(() => expect(handlerOf(engine!).selectionBorder?.stroke).toBe('#abcdef'));
+    expect(handlerOf(engine!).sizers?.[0].stroke).toBe('#abcdef');
+  });
+
+  it('keeps the stroke width maxGraph gave the handle', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    engine = new MaxGraphEngine({ container });
+    engine.load(xml);
+    engine.select(['a']);
+    for (const s of handlerOf(engine).sizers!) expect(s.strokeWidth).toBeGreaterThan(0);
+  });
+});
+
 describe('diagram colors are content, not theme', () => {
   const xml = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
 <mxCell id="a" value="A" style="fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#112233;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell>

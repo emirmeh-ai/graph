@@ -1,0 +1,746 @@
+npm notice run npx
+npm notice run vitest run
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.2 [39m[90mC:/Temp/Projects/GRAPH/app[39m
+
+stderr | test/schedule-networks.test.ts > Phase 1b exit criterion: schedule vs file metadata > spikes/fixtures/real/network-dogfood.drawio: every row, every column equals the file
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/schedule-networks.test.ts > Phase 1b exit criterion: schedule vs file metadata > spikes/fixtures/real/network-dogfood.drawio: draw.io's re-saved copy gives the same schedule
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/schedule-networks.test.ts > Phase 1b exit criterion: schedule vs file metadata > spikes/fixtures/real/network-dogfood.drawio: draw.io's re-saved copy gives the same schedule
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/schedule-networks.test.ts > Phase 1b exit criterion: schedule vs file metadata > spikes/fixtures/real/network-dogfood-scheduled.drawio: every row, every column equals the file
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2marista_eos_show_lldp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > arista_eos_show_lldp_neighbors.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-vsdx-samples.test.ts[2m > [22m[2mVisio-authored samples are usable topologies[2m > [22m[2m60489.vsdx
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2marista_eos_show_lldp_neighbors2.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/schedule-networks.test.ts > Phase 1b exit criterion: schedule vs file metadata > spikes/fixtures/real/network-dogfood-scheduled.drawio: draw.io's re-saved copy gives the same schedule
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2marista_eos_show_lldp_neighbors2.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > arista_eos_show_lldp_neighbors2.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/schedule-networks.test.ts > Phase 1b exit criterion: schedule vs file metadata > spikes/fixtures/real/network-dogfood-scheduled.drawio: draw.io's re-saved copy gives the same schedule
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2marista_eos_show_lldp_neighbors_detail.txt
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/live-preview-local.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 3974[2mms[22m[39m
+   [32mÔ£ô[39m live preview on a large diagram [2m(4)[22m
+     [33m[2mÔ£ô[22m[39m sends only the neighbourhood of the dragged shape, marked local, with the shape shifted[33m 1865[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m does not re-send an unchanged frame, and the drop still routes the whole diagram at full quality[33m 1705[2mms[22m[39m
+[90mstdout[2m | test/interop-terraform-fixtures.test.ts[2m > [22m[2mterraform fixtures are usable topologies[2m > [22m[2maws-pricing-all-resources-plan.json
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2marista_eos_show_lldp_neighbors_detail.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mpasses on a laid-out nested IR and reports what it checked
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > arista_eos_show_lldp_neighbors_detail.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-terraform-fixtures.test.ts[2m > [22m[2mterraform fixtures are usable topologies[2m > [22m[2maws-vpc-modules-plan.json
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_cdp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/schedule-networks.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 4932[2mms[22m[39m
+   [32mÔ£ô[39m Phase 1b exit criterion: schedule vs file metadata [2m(10)[22m
+     [33m[2mÔ£ô[22m[39m spikes/fixtures/real/network-dogfood.drawio: every row, every column equals the file[33m 1272[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m spikes/fixtures/real/network-dogfood.drawio: draw.io's re-saved copy gives the same schedule[33m 1132[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m spikes/fixtures/real/network-dogfood-scheduled.drawio: every row, every column equals the file[33m 445[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m spikes/fixtures/real/network-dogfood-scheduled.drawio: draw.io's re-saved copy gives the same schedule[33m 755[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m fixtures/network-datacenter.drawio: every row, every column equals the file[33m 328[2mms[22m[39m
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_cdp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mpasses on an existing dogfood fixture with avoid edges
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_ios_show_cdp_neighbors.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_cdp_neighbors_2.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_cdp_neighbors_2.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mpasses on an existing dogfood fixture with avoid edges
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_ios_show_cdp_neighbors_2.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/roundtrip.test.ts [2m([22m[2m19 tests[22m[2m)[22m[33m 4705[2mms[22m[39m
+   [32mÔ£ô[39m round trip through the real app code (open -> engine -> save) [2m(19)[22m
+     [33m[2mÔ£ô[22m[39m animated-flow.drawio is semantically preserved[33m 795[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cloud-aws.drawio survives a second open/save (output is stable)[33m 346[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m network-campus.drawio survives a second open/save (output is stable)[33m 410[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m network-datacenter.drawio is semantically preserved[33m 352[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m network-datacenter.drawio survives a second open/save (output is stable)[33m 598[2mms[22m[39m
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_cdp_neighbors_detail.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_cdp_neighbors_detail.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_ios_show_cdp_neighbors_detail.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mpasses on a diagram with no avoid edges (nothing to route)
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_cdp_neighbors_detail2.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_cdp_neighbors_detail2.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-vsdx-samples.test.ts[2m > [22m[2mVisio-authored samples are usable topologies[2m > [22m[2m60973.vsdx
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_ios_show_cdp_neighbors_detail2.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mfails on a count mismatch
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mfails on a count mismatch
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mfails on overlapping siblings, unless allowed
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mfails on overlapping siblings, unless allowed
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mfails on an edge with a missing end
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mre-routes when a vertex moves (routes flow from the real router in both steps)
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_lldp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2massertUsableTopology[2m > [22m[2mre-routes when a vertex moves (routes flow from the real router in both steps)
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2mroute quality checks[2m > [22m[2maccepts a real route around the wall
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2mroute quality checks[2m > [22m[2mrejects a missing, single-point or zero-length route
+[22m[39mAvoid library is already initialized
+Avoid library is already initialized
+Avoid library is already initialized
+Avoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2mroute quality checks[2m > [22m[2mrejects a route through another shape
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_lldp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2mroute quality checks[2m > [22m[2ma self-loop gets a degenerate route: rejected, unless it is a recorded known finding
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2mroute quality checks[2m > [22m[2ma self-loop gets a degenerate route: rejected, unless it is a recorded known finding
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_ios_show_lldp_neighbors.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2mroute quality checks[2m > [22m[2ma self-loop gets a degenerate route: rejected, unless it is a recorded known finding
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2mroute quality checks[2m > [22m[2ma self-loop gets a degenerate route: rejected, unless it is a recorded known finding
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2mroute quality checks[2m > [22m[2mruns the move check on several edges with different sources
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-vsdx-samples.test.ts[2m > [22m[2mVisio-authored samples are usable topologies[2m > [22m[2m60973.vsdx
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2mroute quality checks[2m > [22m[2mruns the move check on several edges with different sources
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-terraform-fixtures.test.ts[2m > [22m[2mterraform fixtures are usable topologies[2m > [22m[2maws-vpc-modules-state.json
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-quality.test.ts[2m > [22m[2mroute quality checks[2m > [22m[2ma route through a shape is a recorded finding only when listed, and the list cannot rot
+[22m[39mAvoid library is already initialized
+Avoid library is already initialized
+
+ [32mÔ£ô[39m test/interop-quality.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 4707[2mms[22m[39m
+   [32mÔ£ô[39m assertUsableTopology [2m(7)[22m
+     [33m[2mÔ£ô[22m[39m passes on a laid-out nested IR and reports what it checked[33m 2480[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m passes on an existing dogfood fixture with avoid edges[33m 1413[2mms[22m[39m
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_lldp_neighbors_detail1.txt
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/offline.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 5249[2mms[22m[39m
+   [32mÔ£ô[39m offline invariant: runtime [2m(2)[22m
+     [33m[2mÔ£ô[22m[39m open, edit, connect, undo, save, autosave, restore, theme, zoom and the cable schedule make no requests[33m 4666[2mms[22m[39m
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_lldp_neighbors_detail1.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_ios_show_lldp_neighbors_detail1.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_lldp_neighbors_detail2.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_lldp_neighbors_detail2.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_ios_show_lldp_neighbors_detail2.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-vsdx-samples.test.ts[2m > [22m[2mVisio-authored samples are usable topologies[2m > [22m[2m60973.vsdx
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_lldp_neighbors_detail_chassis-colon.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_ios_show_lldp_neighbors_detail_chassis-colon.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_ios_show_lldp_neighbors_detail_chassis-colon.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_cdp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_cdp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_nxos_show_cdp_neighbors.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_cdp_neighbors_detail.txt
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/schedule-fixtures.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 7691[2mms[22m[39m
+   [32mÔ£ô[39m cable schedule matches the metadata in the file [2m(10)[22m
+     [33m[2mÔ£ô[22m[39m animated-flow.drawio: every row equals the file's own attributes[33m 803[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cloud-aws.drawio: every row equals the file's own attributes[33m 324[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m network-datacenter.drawio: every row equals the file's own attributes[33m 627[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m the schedule of a saved and re-opened file is the same[33m 2301[2mms[22m[39m
+   [32mÔ£ô[39m editing the schedule edits the diagram [2m(5)[22m
+     [33m[2mÔ£ô[22m[39m a table edit changes only that attribute in the saved file, and it survives a reopen[33m 399[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m every editable column: one undo step, only that attribute changes, and it survives save and reopen[33m 1587[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m a role edit writes the device, updates every row of that device, is one undo step and round-trips[33m 341[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m a label edit sets the edge label only, is one undo step and round-trips[33m 313[2mms[22m[39m
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_cdp_neighbors_detail.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-vsdx-samples.test.ts[2m > [22m[2mVisio-authored samples are usable topologies[2m > [22m[2m60973.vsdx
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_nxos_show_cdp_neighbors_detail.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_cdp_neighbors_detail1.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_cdp_neighbors_detail1.txt
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/interop-mermaid-contract.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 9283[2mms[22m[39m
+   [32mÔ£ô[39m mermaid contract (pinned version) [2m(2)[22m
+     [33m[2mÔ£ô[22m[39m getDiagramFromText exposes the flowchart db with the shape the extractor reads[33m 9271[2mms[22m[39m
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_nxos_show_cdp_neighbors_detail1.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_cdp_neighbors_detail2.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_cdp_neighbors_detail2.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_nxos_show_cdp_neighbors_detail2.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_lldp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-vsdx-samples.test.ts[2m > [22m[2mVisio-authored samples are usable topologies[2m > [22m[2m60973.vsdx
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_lldp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_nxos_show_lldp_neighbors.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_lldp_neighbors_detail.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_lldp_neighbors_detail.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_nxos_show_lldp_neighbors_detail.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-vsdx-samples.test.ts[2m > [22m[2mVisio-authored samples are usable topologies[2m > [22m[2m60973.vsdx
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_lldp_neighbors_detail2.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_lldp_neighbors_detail2.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_nxos_show_lldp_neighbors_detail2.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-vsdx-samples.test.ts[2m > [22m[2mVisio-authored samples are usable topologies[2m > [22m[2mtest.vsdx
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_lldp_neighbors_multiline.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-vsdx-samples.test.ts[2m > [22m[2mVisio-authored samples are usable topologies[2m > [22m[2mtest_text_extraction.vsdx
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/interop-vsdx-samples.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 8651[2mms[22m[39m
+   [32mÔ£ô[39m Visio-authored samples are usable topologies [2m(5)[22m
+     [33m[2mÔ£ô[22m[39m 60489.vsdx[33m 2662[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m 60973.vsdx[33m 5620[2mms[22m[39m
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mampersand-matrix.mmd
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mcisco_nxos_show_lldp_neighbors_multiline.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > cisco_nxos_show_lldp_neighbors_multiline.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mchained.mmd
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mjuniper_junos_show_lldp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mjuniper_junos_show_lldp_neighbors.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > juniper_junos_show_lldp_neighbors.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mchained.mmd
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mjuniper_junos_show_lldp_neighbors_ae7.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mjuniper_junos_show_lldp_neighbors_ae7.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > juniper_junos_show_lldp_neighbors_ae7.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mjunos-lldp-detail-synthetic.txt
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mclick-actions.mmd
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2mjunos-lldp-detail-synthetic.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > junos-lldp-detail-synthetic.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mclick-actions.mmd
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/interop-mermaid.test.ts [2m([22m[2m20 tests[22m[2m)[22m[33m 10166[2mms[22m[39m
+   [32mÔ£ô[39m mermaid import: structure [2m(11)[22m
+     [33m[2mÔ£ô[22m[39m maps directions, shapes and labelled edges[33m 7329[2mms[22m[39m
+   [32mÔ£ô[39m mermaid import: warnings and security [2m(3)[22m
+     [33m[2mÔ£ô[22m[39m writes hostile labels into the model escaped, as text[33m 914[2mms[22m[39m
+   [32mÔ£ô[39m mermaid import: refusals [2m(5)[22m
+     [33m[2mÔ£ô[22m[39m refuses other diagram types with a clear message[33m 710[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m refuses too many elements[33m 867[2mms[22m[39m
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2msynthetic-campus.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-model.test.ts > toModel > loads into the engine with labels and attributes intact
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/interop-model.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 1524[2mms[22m[39m
+   [32mÔ£ô[39m elkLayoutCompound [2m(3)[22m
+     [33m[2mÔ£ô[22m[39m sizes two nested levels around their children, positions relative to the parent[33m 717[2mms[22m[39m
+   [32mÔ£ô[39m toModel [2m(5)[22m
+     [33m[2mÔ£ô[22m[39m loads into the engine with labels and attributes intact[33m 509[2mms[22m[39m
+[90mstdout[2m | test/interop-neighbors-fixtures.test.ts[2m > [22m[2mneighbour fixtures are usable topologies with ports in the cable schedule[2m > [22m[2msynthetic-campus.txt
+[22m[39mAvoid library is already initialized
+
+stderr | test/interop-neighbors-fixtures.test.ts > neighbour fixtures are usable topologies with ports in the cable schedule > synthetic-campus.txt
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/interop-neighbors-fixtures.test.ts [2m([22m[2m25 tests[22m[2m)[22m[33m 9907[2mms[22m[39m
+   [32mÔ£ô[39m neighbour fixtures are usable topologies with ports in the cable schedule [2m(25)[22m
+     [33m[2mÔ£ô[22m[39m arista_eos_show_lldp_neighbors.txt[33m 2530[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m arista_eos_show_lldp_neighbors2.txt[33m 503[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m arista_eos_show_lldp_neighbors_detail.txt[33m 1240[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cisco_ios_show_cdp_neighbors.txt[33m 360[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cisco_ios_show_cdp_neighbors_2.txt[33m 524[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cisco_ios_show_lldp_neighbors.txt[33m 351[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cisco_ios_show_lldp_neighbors_detail1.txt[33m 417[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cisco_nxos_show_cdp_neighbors.txt[33m 337[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cisco_nxos_show_cdp_neighbors_detail.txt[33m 304[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cisco_nxos_show_lldp_neighbors_detail.txt[33m 389[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cisco_nxos_show_lldp_neighbors_multiline.txt[33m 398[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m synthetic-campus.txt[33m 401[2mms[22m[39m
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mclient-services-lr.mmd
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mclient-services-lr.mmd
+[22m[39mAvoid library is already initialized
+
+stderr | test/real-fixtures.test.ts > real fixtures > cloud-dogfood.drawio: our open/save preserves the original
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/import-controller.test.ts > EditorController import > lands in a new untitled, unsaved document: routed edges, dirty, no file handle, autosaved, warnings shown
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/import-controller.test.ts > EditorController import > shortens a long warning list
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/click-select.test.ts > click selection (draw.io behaviour) > a first click on a group member selects the group, a second click selects the member
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/real-fixtures.test.ts > real fixtures > cloud-dogfood.drawio: our open/save preserves draw.io's copy
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/import-controller.test.ts > EditorController import > importFile: picks the importer by content, decodes text, passes bytes for a zip, ignores cancel
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/click-select.test.ts > click selection (draw.io behaviour) > nested groups: each click goes one level deeper, starting from the outermost group
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/click-select.test.ts > click selection (draw.io behaviour) > shift-click adds a shape to the selection and removes it again, like ctrl-click
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/click-select.test.ts > click selection (draw.io behaviour) > shift-click on a group member adds the whole group
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/import-controller.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 1872[2mms[22m[39m
+   [32mÔ£ô[39m EditorController import [2m(8)[22m
+     [33m[2mÔ£ô[22m[39m a failing importer leaves the open diagram, its file name and its dirty flag untouched, and says why[33m 358[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m lands in a new untitled, unsaved document: routed edges, dirty, no file handle, autosaved, warnings shown[33m 840[2mms[22m[39m
+stderr | test/click-select.test.ts > click selection (draw.io behaviour) > shift-click on a shape while an avoid edge is selected extends the selection and leaves the edge alone
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mmesh-50plus.mmd
+[22m[39mAvoid library is already initialized
+
+stderr | test/click-select.test.ts > click selection (draw.io behaviour) > dragging a member of an unselected group moves the whole group; after a drill-down only the member moves
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/click-select.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 1523[2mms[22m[39m
+   [32mÔ£ô[39m click selection (draw.io behaviour) [2m(6)[22m
+     [33m[2mÔ£ô[22m[39m a first click on a group member selects the group, a second click selects the member[33m 742[2mms[22m[39m
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mmesh-50plus.mmd
+[22m[39mAvoid library is already initialized
+
+stderr | test/real-fixtures.test.ts > real fixtures > network-dogfood-scheduled.drawio: our open/save preserves the original
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/real-fixtures.test.ts > real fixtures > network-dogfood-scheduled.drawio: our open/save preserves draw.io's copy
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/real-fixtures.test.ts > real fixtures > network-dogfood.drawio: our open/save preserves the original
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/interop-neighbors.test.ts [2m([22m[2m57 tests[22m[2m)[22m[33m 1304[2mms[22m[39m
+   [32mÔ£ô[39m hostile input [2m(8)[22m
+     [33m[2mÔ£ô[22m[39m script, markup and entity names stay plain text in the model[33m 711[2mms[22m[39m
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mmultiline-labels.mmd
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mmultiline-labels.mmd
+[22m[39mAvoid library is already initialized
+
+stderr | test/real-fixtures.test.ts > real fixtures > network-dogfood.drawio: our open/save preserves draw.io's copy
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/real-fixtures.test.ts [2m([22m[2m19 tests[22m[2m)[22m[33m 4624[2mms[22m[39m
+   [32mÔ£ô[39m real fixtures [2m(19)[22m
+     [33m[2mÔ£ô[22m[39m cloud-dogfood.drawio: our open/save preserves the original[33m 1200[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cloud-dogfood.drawio: our open/save preserves draw.io's copy[33m 416[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m hand-multipage-mixed.drawio: our open/save preserves the original[33m 322[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m network-dogfood-scheduled.drawio: our open/save preserves the original[33m 346[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m network-dogfood-scheduled.drawio: our open/save preserves draw.io's copy[33m 416[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m network-dogfood.drawio: our open/save preserves the original[33m 347[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m network-dogfood.drawio: our open/save preserves draw.io's copy[33m 693[2mms[22m[39m
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mnested-subgraphs-direction.mmd
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mnested-subgraphs-direction.mmd
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mreadme-basic.mmd
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2mreadme-basic.mmd
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/layers.test.ts [2m([22m[2m19 tests[22m[2m)[22m[33m 925[2mms[22m[39m
+   [32mÔ£ô[39m layers [2m(19)[22m
+     [33m[2mÔ£ô[22m[39m lists the layers of a loaded file, with a fallback name for unnamed ones[33m 367[2mms[22m[39m
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2msubgraph-links.mmd
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-terraform.test.ts[2m > [22m[2mregistry wiring and quality[2m > [22m[2ma small state passes assertUsableTopology
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/interop-mermaid-fixtures.test.ts[2m > [22m[2mmermaid fixtures are usable topologies[2m > [22m[2msubgraph-links.mmd
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/interop-mermaid-fixtures.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 14353[2mms[22m[39m
+   [32mÔ£ô[39m mermaid fixtures are usable topologies [2m(10)[22m
+     [33m[2mÔ£ô[22m[39m ampersand-matrix.mmd[33m 8113[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m chained.mmd[33m 327[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m click-actions.mmd[33m 448[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m client-services-lr.mmd[33m 481[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m mesh-50plus.mmd[33m 3171[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m multiline-labels.mmd[33m 402[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m nested-subgraphs-direction.mmd[33m 458[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m readme-basic.mmd[33m 421[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m subgraph-links.mmd[33m 521[2mms[22m[39m
+ [32mÔ£ô[39m test/controller.test.ts [2m([22m[2m25 tests[22m[2m)[22m[33m 2277[2mms[22m[39m
+   [32mÔ£ô[39m EditorController [2m(21)[22m
+     [33m[2mÔ£ô[22m[39m the toolbar connector type is a default for new edges and does not retype the selected edge[33m 571[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m opens a file: loads it, names it, is clean, keeps the handle for later saves[33m 560[2mms[22m[39m
+ [32mÔ£ô[39m test/interop-terraform.test.ts [2m([22m[2m27 tests[22m[2m)[22m[33m 2985[2mms[22m[39m
+   [32mÔ£ô[39m secrets and hostile input [2m(4)[22m
+     [33m[2mÔ£ô[22m[39m never puts a seeded secret in the output XML[33m 902[2mms[22m[39m
+   [32mÔ£ô[39m registry wiring and quality [2m(2)[22m
+     [33m[2mÔ£ô[22m[39m a small state passes assertUsableTopology[33m 1229[2mms[22m[39m
+   [32mÔ£ô[39m hostile plans (M4) and sensitive tags (L4) [2m(2)[22m
+     [33m[2mÔ£ô[22m[39m 17,500 instances of one resource with 2,000 references to it finish in seconds and are capped[33m 547[2mms[22m[39m
+stderr | test/arrange.test.ts > arrange (ELK) > unpins and clears waypoints of edges whose ends moved apart, keeps those of unmoved ends
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/arrange.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 2322[2mms[22m[39m
+   [32mÔ£ô[39m arrange (ELK) [2m(8)[22m
+     [33m[2mÔ£ô[22m[39m lays a graph out in layers without overlaps, top-left anchored[33m 1504[2mms[22m[39m
+ [32mÔ£ô[39m test/live-preview.test.ts [2m([22m[2m19 tests[22m[2m)[22m[33m 1045[2mms[22m[39m
+   [32mÔ£ô[39m live preview routing [2m(19)[22m
+     [33m[2mÔ£ô[22m[39m enables maxGraph live preview[33m 372[2mms[22m[39m
+stderr | test/engine.test.ts > MaxGraphEngine (headless) > avoid preset > never constructs a worker without avoid edges, and survives having no Worker at all
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/engine.test.ts [2m([22m[2m33 tests[22m[2m)[22m[33m 1157[2mms[22m[39m
+   [32mÔ£ô[39m MaxGraphEngine (headless) [2m(29)[22m
+     [33m[2mÔ£ô[22m[39m adds each shape kind with its size and a draw.io style[33m 326[2mms[22m[39m
+stderr | test/label-newline.test.ts > multi-line labels survive the engine round trip > vertex and edge labels
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/label-newline.test.ts > multi-line labels survive the engine round trip > vertex and edge labels
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/label-newline.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1337[2mms[22m[39m
+   [32mÔ£ô[39m multi-line labels survive the engine round trip [2m(1)[22m
+     [33m[2mÔ£ô[22m[39m vertex and edge labels[33m 1301[2mms[22m[39m
+ [32mÔ£ô[39m test/connector-types.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 964[2mms[22m[39m
+   [32mÔ£ô[39m connector types [2m(9)[22m
+     [33m[2mÔ£ô[22m[39m writes visual style keys and the connector_type attribute on the selected edges only[33m 400[2mms[22m[39m
+ [32mÔ£ô[39m test/export-svg.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 692[2mms[22m[39m
+   [32mÔ£ô[39m exportSvg (headless) [2m(2)[22m
+     [33m[2mÔ£ô[22m[39m is null for an empty diagram[33m 325[2mms[22m[39m
+ [32mÔ£ô[39m test/icon-packs-palette-fixes.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 995[2mms[22m[39m
+   [32mÔ£ô[39m re-imported pack refreshes [2m(1)[22m
+     [33m[2mÔ£ô[22m[39m shows the new artwork after a pack with the same id is imported again[33m 325[2mms[22m[39m
+[90mstdout[2m | test/interop-vsdx.test.ts[2m > [22m[2mvsdx importer in the registry[2m > [22m[2mimports our own export as two pages that are usable topologies
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/cell-data.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 865[2mms[22m[39m
+   [32mÔ£ô[39m MaxGraphEngine cell data [2m(8)[22m
+     [33m[2mÔ£ô[22m[39m getCells lists vertices and edges with labels, ends and attributes[33m 517[2mms[22m[39m
+ [32mÔ£ô[39m test/interop-vsdx.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 1456[2mms[22m[39m
+   [32mÔ£ô[39m vsdx importer in the registry [2m(4)[22m
+     [33m[2mÔ£ô[22m[39m imports our own export as two pages that are usable topologies[33m 1271[2mms[22m[39m
+ [32mÔ£ô[39m test/icon-packs-import.test.ts [2m([22m[2m26 tests[22m[2m)[22m[33m 20148[2mms[22m[39m
+   [32mÔ£ô[39m importPack per adapter [2m(12)[22m
+     [33m[2mÔ£ô[22m[39m aws: one icon per service at the largest size, category from folder, junk ignored[33m 404[2mms[22m[39m
+   [32mÔ£ô[39m caps [2m(7)[22m
+     [33m[2mÔ£ô[22m[39m skips an svg whose inflated size exceeds the per-file cap (zip bomb) without inflating it[33m 1499[2mms[22m[39m
+   [32mÔ£ô[39m round trip through .drawio [2m(2)[22m
+     [33m[2mÔ£ô[22m[39m an imported pack icon survives save and load as the same image cell[33m 660[2mms[22m[39m
+   [32mÔ£ô[39m importPack hardening (L1, L3, id collisions) [2m(4)[22m
+     [33m[2mÔ£ô[22m[39m yields to the event loop while it sanitises a big pack[33m 529[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m a zip whose header claims a tiny SVG but inflates to hundreds of MB is stopped early[33m 15783[2mms[22m[39m
+ [32mÔ£ô[39m test/model-geometry.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 1458[2mms[22m[39m
+   [32mÔ£ô[39m modelGeometry [2m(4)[22m
+     [33m[2mÔ£ô[22m[39m network-datacenter: every cell is covered and every connected edge runs boundary to boundary[33m 992[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m cloud-aws: nested icons resolve through three container levels[33m 365[2mms[22m[39m
+ [32mÔ£ô[39m test/groups.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 1390[2mms[22m[39m
+   [32mÔ£ô[39m groupSelection / ungroupSelection [2m(13)[22m
+     [33m[2mÔ£ô[22m[39m a new group is visible: dashed border, translucent fill, label top-left, still a draw.io group[33m 751[2mms[22m[39m
+ [32mÔ£ô[39m test/label-security.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 683[2mms[22m[39m
+   [32mÔ£ô[39m labels on the canvas [2m(3)[22m
+     [33m[2mÔ£ô[22m[39m a malicious HTML label from an imported file renders without handlers or scripts[33m 330[2mms[22m[39m
+stderr | test/pdf.test.ts > buildPdf > schedule only: one page for a short schedule, every value present
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | test/pdf.test.ts > buildPdf > schedule only: one page for a short schedule, every value present
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | test/pdf.test.ts > buildPdf > a long schedule spans pages, keeps the header on each, and loses no row
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | test/pdf.test.ts > buildPdf > a long schedule spans pages, keeps the header on each, and loses no row
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | test/pdf.test.ts > buildPdf > names the scope in the schedule heading when it is not the whole diagram
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | test/pdf.test.ts > buildPdf > names the scope in the schedule heading when it is not the whole diagram
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ [32mÔ£ô[39m test/icon-packs-palette.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 1100[2mms[22m[39m
+stderr | test/pdf.test.ts > buildPdf > wraps a very long note instead of cutting it off
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | test/pdf.test.ts > buildPdf > wraps a very long note instead of cutting it off
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | test/pdf.test.ts > buildPdf > keeps a line hop (jumpStyle=arc) as a curve on the diagram page
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | test/pdf.test.ts > buildPdf > keeps a line hop (jumpStyle=arc) as a curve on the diagram page
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | test/pdf.test.ts > buildPdf > keeps a line hop (jumpStyle=arc) as a curve on the diagram page
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | test/pdf.test.ts > buildPdf > keeps a line hop (jumpStyle=arc) as a curve on the diagram page
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ [32mÔ£ô[39m test/pdf.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 1565[2mms[22m[39m
+   [32mÔ£ô[39m buildPdf [2m(5)[22m
+     [33m[2mÔ£ô[22m[39m schedule only: one page for a short schedule, every value present[33m 456[2mms[22m[39m
+     [33m[2mÔ£ô[22m[39m keeps a line hop (jumpStyle=arc) as a curve on the diagram page[33m 893[2mms[22m[39m
+ [32mÔ£ô[39m test/icons.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 995[2mms[22m[39m
+   [32mÔ£ô[39m addIcon [2m(6)[22m
+     [33m[2mÔ£ô[22m[39m creates a 60x60 image vertex with draw.io style and a prefilled role[33m 462[2mms[22m[39m
+ [32mÔ£ô[39m test/align.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 632[2mms[22m[39m
+   [32mÔ£ô[39m alignSelection / distributeSelection [2m(5)[22m
+     [33m[2mÔ£ô[22m[39m aligns left in one undo step[33m 489[2mms[22m[39m
+ [32mÔ£ô[39m test/icon-packs-sanitize.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 241[2mms[22m[39m
+stderr | test/avoid-edge-handler.test.ts > AvoidEdgeHandler > addPointAt writes the point and the pin as one undo step
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/avoid-edge-handler.test.ts > AvoidEdgeHandler > changePoints pins, also the clone of a ctrl-drag
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/avoid-edge-handler.test.ts > AvoidEdgeHandler > removePoint drops the waypoint and pins, in one undo step; a no-op does not pin
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/avoid-edge-handler.test.ts > AvoidEdgeHandler > shift-click on the edge adds a waypoint, shift-click on a waypoint removes it
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/avoid-edge-handler.test.ts > AvoidEdgeHandler > shift on a terminal or label handle falls through to the default behaviour
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/avoid-edge-handler.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 703[2mms[22m[39m
+   [32mÔ£ô[39m AvoidEdgeHandler [2m(6)[22m
+     [33m[2mÔ£ô[22m[39m is only used for avoid edges[33m 472[2mms[22m[39m
+ [32mÔ£ô[39m test/icon-drop.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 501[2mms[22m[39m
+   [32mÔ£ô[39m clientToGraph [2m(3)[22m
+     [33m[2mÔ£ô[22m[39m maps a viewport point to diagram coordinates through the canvas offset, scroll, scale and translate[33m 342[2mms[22m[39m
+stderr | test/arrange-edges.test.ts > arrange edge handling > clears and unpins an edge with one moved end, and leaves an edge with no moved end alone
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/arrange-edges.test.ts > arrange edge handling > nested group with a non-zero origin: children keep relative geometry, an edge inside is untouched, one leaving it is released
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+stderr | test/arrange-edges.test.ts > arrange edge handling > an edge parented in a moved group but reaching outside it is released, not skipped
+Web Workers are unavailable; avoid-preset edges will not be auto-routed.
+
+ [32mÔ£ô[39m test/arrange-edges.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 719[2mms[22m[39m
+   [32mÔ£ô[39m arrange races and serialisation [2m(3)[22m
+     [33m[2mÔ£ô[22m[39m drops the result when the diagram is edited while the layout runs[33m 363[2mms[22m[39m
+ [32mÔ£ô[39m test/escape-drag.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 448[2mms[22m[39m
+   [32mÔ£ô[39m Escape during a drag [2m(3)[22m
+     [33m[2mÔ£ô[22m[39m cancels the drag: handler state reset, model untouched, no undo entry[33m 410[2mms[22m[39m
+[90mstdout[2m | test/avoid-core.test.ts[2m > [22m[2mAvoidCore shape sync[2m > [22m[2mmoving a shape does not throw and does not require re-adding it
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/avoid-core.test.ts[2m > [22m[2mAvoidCore shape sync[2m > [22m[2mremoving a shape does not throw
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/avoid-core.test.ts[2m > [22m[2mAvoidCore edge sync and routing[2m > [22m[2mroutes a straight line between two shapes with no obstacle between them
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/avoid-core.test.ts[2m > [22m[2mAvoidCore edge sync and routing[2m > [22m[2mdrops a route when its edge is removed
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/avoid-core.test.ts[2m > [22m[2mAvoidCore edge sync and routing[2m > [22m[2mroutes around an obstacle placed directly between two shapes
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/avoid-core.test.ts[2m > [22m[2mAvoidCore edge sync and routing[2m > [22m[2mkeeps clear of shape boundaries instead of grazing them (shapeBufferDistance)
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/avoid-core.test.ts[2m > [22m[2mAvoidCore edge sync and routing[2m > [22m[2mcheap tier still produces a route (just lower quality)
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/avoid-core.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 124[2mms[22m[39m
+ [32mÔ£ô[39m test/interop-neighbors-redos.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 741[2mms[22m[39m
+[90mstdout[2m | test/avoid-tier.test.ts[2m > [22m[2mroute handler scopes[2m > [22m[2mroutes local previews on a second router, leaving the whole-diagram router untouched
+[22m[39mAvoid library is already initialized
+
+[90mstdout[2m | test/avoid-tier.test.ts[2m > [22m[2mroute handler scopes[2m > [22m[2mroutes local previews on a second router, leaving the whole-diagram router untouched
+[22m[39mAvoid library is already initialized
+
+ [32mÔ£ô[39m test/avoid-tier.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 108[2mms[22m[39m
+ [32mÔ£ô[39m test/import-atomic.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 614[2mms[22m[39m
+   [32mÔ£ô[39m a failing model load during import [2m(3)[22m
+     [33m[2mÔ£ô[22m[39m leaves the open diagram, file state and dirty flag untouched (not xml)[33m 501[2mms[22m[39m
+ [32mÔ£ô[39m test/export-vsdx-page.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 376[2mms[22m[39m
+   [32mÔ£ô[39m vsdx export passes the shown page to the exporter [2m(1)[22m
+     [33m[2mÔ£ô[22m[39m sends the open document's active page index[33m 372[2mms[22m[39m
+ [32mÔ£ô[39m test/lazy-chunks.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 59[2mms[22m[39m
+ [32mÔ£ô[39m test/schedule.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+ [32mÔ£ô[39m test/anim-overlay.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 66[2mms[22m[39m
+ [32mÔ£ô[39m test/html-text.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+ [32mÔ£ô[39m test/icon-packs-store.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+ [32mÔ£ô[39m test/avoid-router.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+ [32mÔ£ô[39m test/files-import-size.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32mÔ£ô[39m test/anim-flows.test.ts [2m([22m[2m34 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32mÔ£ô[39m test/properties.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32mÔ£ô[39m test/jumps.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32mÔ£ô[39m test/avoid-neighbourhood.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32mÔ£ô[39m test/schedule-keys.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32mÔ£ô[39m test/table-layout.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32mÔ£ô[39m test/jump-shape.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32mÔ£ô[39m test/avoid-worker-protocol.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+[90mstdout[2m | test/interop-terraform-fixtures.test.ts[2m > [22m[2mterraform fixtures are usable topologies[2m > [22m[2maws-vpc-modules-state.json
+[22m[39mAvoid library is already initialized
+

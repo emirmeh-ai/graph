@@ -7,6 +7,7 @@ import {
   VertexHandler,
   VertexHandlerConfig,
   RubberBandHandler,
+  SelectionCellsHandler,
   SelectionHandler,
   type CellState,
   type Graph,
@@ -76,9 +77,15 @@ export function applyHandlerTheme(t: CanvasTokens): void {
 export class RoundVertexHandler extends VertexHandler {
   override createSizerShape(bounds: Parameters<VertexHandler['createSizerShape']>[0], index: number, fillColor?: string): Shape {
     const shape = super.createSizerShape(bounds, index, fillColor);
-    // Keep an image handle (handleImage) as it is.
-    if (this.handleImage) return shape;
-    return new EllipseShape(shape.bounds!, shape.fill, shape.stroke);
+    // Keep an image handle (handleImage) as it is, and anything without bounds to copy.
+    if (this.handleImage || !shape.bounds) return shape;
+    const round = new EllipseShape(shape.bounds, shape.fill, shape.stroke, shape.strokeWidth);
+    // Carry over the rest of what maxGraph set on the square it would have drawn.
+    round.isDashed = shape.isDashed;
+    round.opacity = shape.opacity;
+    round.fillOpacity = shape.fillOpacity;
+    round.strokeOpacity = shape.strokeOpacity;
+    return round;
   }
 }
 
@@ -133,6 +140,19 @@ export class CanvasChrome {
     }
     // Re-draw what is showing so a theme switch does not leave old colors until the next hover.
     if (this.hovered) this.hover(this.hovered, true);
+    this.rebuildSelectionHandlers();
+  }
+
+  /**
+   * Selection outline and handles read the global handler config when they are created, and maxGraph's refresh() keeps the
+   * existing ones. After a theme switch they are destroyed and made again so the live selection changes color at once.
+   */
+  private rebuildSelectionHandlers(): void {
+    const selection = this.graph.getPlugin<SelectionCellsHandler>('SelectionCellsHandler');
+    if (!selection || selection.handlers.size === 0) return;
+    for (const handler of selection.handlers.values()) handler.onDestroy();
+    selection.handlers.clear();
+    selection.refresh();
   }
 
   private hover(state: CellState | null, force = false): void {
