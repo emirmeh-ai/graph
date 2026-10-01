@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { Button } from './controls';
 
 export interface EmptyStateProps {
@@ -7,15 +8,17 @@ export interface EmptyStateProps {
   onImport: () => void;
   /** Open the icon palette. */
   onOpenIcons: () => void;
+  /** Padding that keeps the card centred in the free area between floating cards. */
+  style?: CSSProperties;
 }
 
 /**
  * Shown over an empty canvas. The wrapper lets pointer events through (drawing and dropping still reach the canvas);
  * only the card itself is interactive. One line of guidance, three starting actions.
  */
-export function EmptyState({ onAddShape, onImport, onOpenIcons }: EmptyStateProps) {
+export function EmptyState({ onAddShape, onImport, onOpenIcons, style }: EmptyStateProps) {
   return (
-    <div data-testid="empty-hint" className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
+    <div data-testid="empty-hint" style={style} className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
       <section
         aria-label="Get started"
         className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-card border border-border bg-raised p-5 text-center shadow-float"

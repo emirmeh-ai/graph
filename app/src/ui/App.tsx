@@ -16,6 +16,7 @@ import { ICON_DRAG_TYPE, IconPalette } from './IconPalette';
 import { InspectorBody, type InspectorTab } from './Inspector';
 import { LeftRail, ShapesPanel, type FlyoutPanel } from './LeftRail';
 import { SchedulePanel } from './SchedulePanel';
+import { EmptyState } from './EmptyState';
 import { StatusPill } from './StatusPill';
 import { Notices } from './Toast';
 import { Toolbar, type PanelToggles } from './Toolbar';
@@ -150,7 +151,19 @@ export function App() {
             void session.controller.dropIcon(id, { x: e.clientX - insets.left, y: e.clientY - insets.top });
           }}
         />
-        {session ? <EmptyHint engine={session.engine} controller={session.controller} insets={insets} /> : <LoadingHint />}
+        {session ? (
+          <EmptyHint
+            engine={session.engine}
+            controller={session.controller}
+            insets={insets}
+            onOpenIcons={() => {
+              setFlyout('icons');
+              setLeftOpen(true);
+            }}
+          />
+        ) : (
+          <LoadingHint />
+        )}
         {session && (
           <>
             {railVisible && (
@@ -195,7 +208,7 @@ export function App() {
                 ))}
               </div>
               <h2 className="hidden px-3 pt-2.5 text-title font-semibold md:block">{leftPanel === 'shapes' ? 'Shapes' : 'Icons'}</h2>
-              {leftPanel === 'shapes' ? <ShapesPanel controller={session.controller} /> : <IconPalette controller={session.controller} />}
+              {leftPanel === 'shapes' ? <ShapesPanel controller={session.controller} /> : <IconPalette controller={session.controller} hideHeader />}
             </Drawer>
             <Drawer
               id="panel-right"
@@ -261,7 +274,17 @@ function LoadingHint() {
 }
 
 /** Shown over an empty canvas, centred in the free area between the cards; it never takes pointer events, so drawing and dropping still reach the canvas. */
-function EmptyHint({ engine, controller, insets }: { engine: DiagramEngine; controller: EditorController; insets: Insets }) {
+function EmptyHint({
+  engine,
+  controller,
+  insets,
+  onOpenIcons,
+}: {
+  engine: DiagramEngine;
+  controller: EditorController;
+  insets: Insets;
+  onOpenIcons: () => void;
+}) {
   const revision = useStore(controller.store, (s) => s.revision);
   const empty = useMemo(() => {
     void revision;
@@ -269,13 +292,14 @@ function EmptyHint({ engine, controller, insets }: { engine: DiagramEngine; cont
   }, [engine, revision]);
   if (!empty) return null;
   return (
-    <p
-      data-testid="empty-hint"
+    <EmptyState
       style={{ paddingTop: insets.top, paddingRight: insets.right, paddingBottom: insets.bottom, paddingLeft: insets.left }}
-      className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-body text-text-muted"
-    >
-      <span>Add a shape, drag an icon onto the canvas, or import a diagram.</span>
-    </p>
+      onAddShape={() => controller.addShape('rectangle')}
+      onImport={() => {
+        void controller.open();
+      }}
+      onOpenIcons={onOpenIcons}
+    />
   );
 }
 
