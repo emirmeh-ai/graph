@@ -40,6 +40,7 @@ import type {
   ModelGeometry,
   VertexGeometry,
 } from './DiagramEngine';
+import { applyContentColours } from './contentColors';
 import { htmlToText } from './htmlText';
 import { CanvasChrome, applyHandlerTheme, resolveCanvasTokens } from './canvasTheme';
 import { polylineData, strokePathData } from './edgePath';
@@ -481,6 +482,17 @@ export class MaxGraphEngine implements DiagramEngine {
         this.themeObserver = new MutationObserver(() => this.applyChromeTheme());
         this.themeObserver.observe(container.ownerDocument.documentElement, { attributes: true, attributeFilter: ['class'] });
       }
+    // Dark theme: only cells without authored colours are themed (see contentColors.ts).
+    const baseCellStyle = graph.getCellStyle.bind(graph);
+    graph.getCellStyle = (cell) => {
+      const style = baseCellStyle(cell);
+      if (this.theme !== 'dark') return style;
+      const raw = cell.getStyle();
+      const authored: Record<string, unknown> = { ...graph.getStylesheet().getCellStyle(raw, {}) };
+      // An explicit "none" is authored too; the stylesheet merge drops it.
+      for (const k of ['fillColor', 'strokeColor', 'fontColor'] as const) if (raw[k] !== undefined && authored[k] === undefined) authored[k] = raw[k];
+      return applyContentColours(style, authored, PALETTE.dark, cell.isEdge());
+    };
     }
     this.setTheme('light');
   }
