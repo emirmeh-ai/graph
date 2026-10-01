@@ -133,7 +133,7 @@ export function App() {
     // Below md nothing floats: toolbar, canvas and status are stacked in normal flow and the panels are drawers.
     <div data-shell className="relative flex h-full flex-col overflow-hidden">
       {session ? <Loaded session={session} panels={panels} /> : <div className="h-10 border-b border-border md:hidden" />}
-      <div className="relative min-h-40 flex-1 md:absolute md:inset-0">
+      <div className="graph-surface relative min-h-40 flex-1 md:absolute md:inset-0">
         <div
           ref={canvasRef}
           className="absolute inset-0 min-w-0 overflow-auto"
@@ -147,8 +147,7 @@ export function App() {
             const id = e.dataTransfer.getData(ICON_DRAG_TYPE);
             if (!session || !id) return;
             e.preventDefault();
-            // The canvas pads itself so Fit avoids the cards; the engine's client-to-diagram mapping does not include that padding.
-            void session.controller.dropIcon(id, { x: e.clientX - insets.left, y: e.clientY - insets.top });
+            void session.controller.dropIcon(id, { x: e.clientX, y: e.clientY });
           }}
         />
         {session ? (

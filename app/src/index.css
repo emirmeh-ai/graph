@@ -143,6 +143,15 @@ body {
   background-attachment: local;
 }
 
+/* Same grid on the canvas wrapper (useFreeArea keeps its position in step with the canvas scroll), so the band around the free area is not bare. */
+.graph-surface {
+  background-color: var(--color-canvas);
+  background-image:
+    linear-gradient(to right, var(--color-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
 /* Rubber band selection: translucent accent fill, solid accent-text border (maxGraph's default is opaque blue). */
 div.mxRubberband {
   border-color: var(--color-accent-text);
