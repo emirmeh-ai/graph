@@ -2,11 +2,22 @@
   "name": "graph",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "app", "spikes"],
+  "workspaces": [
+    "packages/*",
+    "app",
+    "spikes"
+  ],
   "scripts": {
     "dev": "npm run dev -w app",
     "build": "npm run build -w app",
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "preview": "npm run preview -w app",
+    "build:web": "npm run build -w app",
+    "build:desktop": "npm run tauri:build -w app",
+    "build:docker": "docker compose build",
+    "dev:desktop": "npm run tauri:dev -w app",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down"
   }
 }
