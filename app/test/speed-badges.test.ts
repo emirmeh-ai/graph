@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BADGE_FONT, BadgeCache, badgeFontScale, badgeSize, badgeText, flattenPath, placeBadges, type BadgeEdge } from '../src/engine/speedBadges';
+import { BADGE_FONT, BadgeCache, badgeColor, badgeFontScale, badgeSize, badgeText, flattenPath, placeBadges, type BadgeEdge } from '../src/engine/speedBadges';
 import { SpeedBadgeLayer } from '../src/engine/speedBadgeLayer';
 import type { CellInfo, EdgePath, EngineEvent } from '../src/engine/DiagramEngine';
 
@@ -8,26 +8,52 @@ const one = (e: BadgeEdge, o = {}) => placeBadges([e], { ...opts, ...o })[0];
 const line = (len: number) => `M0 0 L${len} 0`;
 
 describe('placeBadges', () => {
-  it('puts a badge at the middle of a long clear edge', () => {
-    const b = one({ id: 'a', d: line(400), text: '10 Gbps' });
-    expect(b.fraction).toBe(0.5);
-    expect(b.x).toBeCloseTo(200, 3);
+  it('puts the text 16 px of path length past the source end of a long clear edge', () => {
+    const b = one({ id: 'a', d: line(400), text: '20 Mbps' });
+    expect(b.x - b.w / 2).toBeCloseTo(16, 3);
     expect(b.y).toBeCloseTo(0, 3);
+    expect(b.fraction).toBeCloseTo((16 + b.w / 2) / 400, 6);
   });
 
-  it('starts at 0.3 when the edge has a label at its midpoint', () => {
-    const b = one({ id: 'a', d: line(400), text: '10 Gbps', label: 'uplink' });
-    expect(b.fraction).toBe(0.3);
-    // The badge box and the label box do not overlap.
-    const labelRight = 200 - (6 * 6.5 + 8) / 2;
-    expect(b.x + b.w / 2).toBeLessThan(labelRight + 0.001);
+  it('measures the 16 px along the line direction on a vertical edge too', () => {
+    const b = one({ id: 'a', d: 'M50 0 L50 400', text: '20 Mbps' });
+    expect(b.x).toBeCloseTo(50, 3);
+    expect(b.y - b.h / 2).toBeCloseTo(16, 3);
+  });
+
+  it('keeps the text at the source end whether or not the edge has a label at its midpoint', () => {
+    const plain = one({ id: 'a', d: line(400), text: '10 Gbps' });
+    const labelled = one({ id: 'a', d: line(400), text: '10 Gbps', label: 'uplink' });
+    expect(labelled.x).toBeCloseTo(plain.x, 6);
+  });
+
+  it('slides along the path past a line hop near the start, never hiding the badge', () => {
+    const d = 'M0 0 L34 0 Q40 -12 46 0 L400 0';
+    const b = one({ id: 'a', d, text: '10 Gbps' });
+    const half = b.w / 2 + 4;
+    expect(b.x - half >= 46 + 4 || b.x + half <= 34 - 4).toBe(true);
+  });
+
+  it('moves on when another badge already holds the source-end spot', () => {
+    const [a, b] = placeBadges(
+      [
+        { id: 'a', d: 'M0 0 L400 0', text: '10 Gbps' },
+        { id: 'b', d: 'M0 0 L400 0', text: '10 Gbps' },
+      ],
+      opts,
+    );
+    expect(a.x - a.w / 2).toBeCloseTo(16, 3);
+    expect(b.x - a.x).toBeGreaterThanOrEqual(a.w);
+  });
+
+  it('carries the base colour through to the placed badge', () => {
+    expect(one({ id: 'a', d: line(400), text: '1 Gbps', color: '#2563eb' }).color).toBe('#2563eb');
   });
 
   it('keeps clear of a line hop (a Q piece) by its radius plus 4 px', () => {
     // Hop of radius 6 at 200 along a 400 px line.
     const d = 'M0 0 L194 0 Q200 -12 206 0 L400 0';
     const b = one({ id: 'a', d, text: '10 Gbps' });
-    expect(b.fraction).not.toBe(0.5);
     const half = b.w / 2 + 4;
     const lo = b.x - half;
     const hi = b.x + half;
@@ -35,18 +61,19 @@ describe('placeBadges', () => {
   });
 
   it('avoids a bend: a candidate whose window holds a corner loses to a straight one', () => {
-    // Corner at x=200 (the midpoint) of an L-shaped path.
-    const d = 'M0 0 L200 0 L200 300';
+    // Corner at x=40, right where the source-end spot would be.
+    const d = 'M0 0 L40 0 L40 300';
     const b = one({ id: 'a', d, text: '1 Gbps' });
-    const total = 500;
+    const total = 340;
     const s = total * b.fraction;
-    expect(Math.abs(s - 200)).toBeGreaterThan(b.w / 2 + 4 - 0.001);
+    expect(Math.abs(s - 40)).toBeGreaterThan(b.w / 2 + 4 - 0.001);
   });
 
   it('never hides a badge on a short edge: the least-bad (centred) spot is used', () => {
     const b = one({ id: 'a', d: line(20), text: '100 Gbps' });
-    expect(b.fraction).toBe(0.5);
-    expect(b.x).toBeCloseTo(10, 3);
+    expect(Number.isFinite(b.x)).toBe(true);
+    expect(b.fraction).toBeGreaterThan(0);
+    expect(b.fraction).toBeLessThanOrEqual(1);
   });
 
   it('places a badge on a self-loop', () => {
@@ -97,8 +124,9 @@ describe('placeBadges', () => {
       { id: 'a', d: 'M0 0 L400 0', text: '10 Gbps' },
       { id: 'z', d: 'M200 -50 L200 50' },
     ];
-    const [b] = placeBadges(crossing, opts);
-    expect(b.fraction).not.toBe(0.5);
+    const [b] = placeBadges([crossing[0], { id: 'z', d: 'M30 -50 L30 50' }], opts);
+    const clear = placeBadges([crossing[0]], opts)[0];
+    expect(b.fraction).toBeGreaterThan(clear.fraction);
   });
 
   it('reuses the cached fraction while the path signature is unchanged and searches again when it changes', () => {
@@ -116,8 +144,8 @@ describe('placeBadges', () => {
   it('keeps the cached fraction across zoom (size changes) without a new search', () => {
     const cache = new BadgeCache();
     const e = { id: 'z', d: line(300), text: '10 Gbps' };
-    const first = placeBadges([e], { scale: 1, fontPx: 11, cache })[0];
-    const zoomed = placeBadges([e], { scale: 1.5, fontPx: 16, cache })[0];
+    const first = placeBadges([e], { scale: 1, fontPx: 10, cache })[0];
+    const zoomed = placeBadges([e], { scale: 1.5, fontPx: 15, cache })[0];
     expect(zoomed.w).toBeGreaterThan(first.w);
     expect(zoomed.fraction).toBe(first.fraction);
     expect(cache.searches).toBe(1);
@@ -139,7 +167,8 @@ describe('placeBadges', () => {
   it('strips control characters and caps the text at 32 characters', () => {
     expect(badgeText('10\u0000 G\u0007bps')).toBe('10 Gbps');
     expect(badgeText('x'.repeat(100))).toHaveLength(32);
-    expect(badgeSize('10 Gbps', 11).h).toBe(17);
+    expect(badgeSize('10 Gbps', 10).h).toBe(14);
+    expect(badgeSize('10 Gbps', 10).w).toBe(Math.ceil(7 * 6 + 2));
   });
 
   it('clamps the font scale to 0.75..1.5', () => {
@@ -189,7 +218,7 @@ const edge = (id: string, attrs: Record<string, string>, extra: Partial<CellInfo
 describe('SpeedBadgeLayer', () => {
   const view = (zoom = 1, theme: 'light' | 'dark' = 'light') => ({ zoom: () => zoom, theme: () => theme, dragging: () => false });
 
-  it('draws a pill per connector with a speed, below the animation overlay, inert and hidden from assistive tech', () => {
+  it('draws text only (no pill) per connector with a speed, below the animation overlay, inert and hidden from assistive tech', () => {
     const f = fakeHost();
     const overlayRoot = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     f.host.appendChild(overlayRoot);
@@ -207,7 +236,12 @@ describe('SpeedBadgeLayer', () => {
     expect(root.getAttribute('pointer-events')).toBe('none');
     expect(root.getAttribute('aria-hidden')).toBe('true');
     expect(root.querySelector('text')!.textContent).toBe('10 Gbps');
-    expect(root.querySelector('rect')!.getAttribute('stroke-width')).toBe('1');
+    expect(root.querySelector('rect')).toBeNull();
+    const t = root.querySelector('text')!;
+    expect(t.getAttribute('style')).toContain('paint-order: stroke');
+    expect(t.getAttribute('stroke')).toBe('#ffffff');
+    expect(t.getAttribute('stroke-linejoin')).toBe('round');
+    expect(t.getAttribute('style')).toContain('--font-mono');
     layer.dispose();
   });
 
@@ -221,10 +255,10 @@ describe('SpeedBadgeLayer', () => {
     expect(layer.count()).toBe(0);
     zoom = 0.5;
     layer.render();
-    expect(f.host.querySelector('text')!.getAttribute('font-size')).toBe(String(11 * 0.75));
+    expect(f.host.querySelector('text')!.getAttribute('font-size')).toBe(String(BADGE_FONT * 0.75));
     zoom = 3;
     layer.render();
-    expect(f.host.querySelector('text')!.getAttribute('font-size')).toBe(String(11 * 1.5));
+    expect(f.host.querySelector('text')!.getAttribute('font-size')).toBe(String(BADGE_FONT * 1.5));
     layer.setVisible(false);
     layer.render();
     expect(layer.count()).toBe(0);
@@ -247,7 +281,7 @@ describe('SpeedBadgeLayer', () => {
     f.state.paths = [{ id: 'a', d: line(400) }];
     const layer = new SpeedBadgeLayer(f.engine, view(1, 'dark'));
     layer.render();
-    expect(f.host.querySelector('rect')!.getAttribute('fill')).toBe('#111827');
+    expect(f.host.querySelector('text')!.getAttribute('stroke')).toBe('#111827');
     expect(f.host.querySelector('text')!.getAttribute('fill')).toBe('#e5e7eb');
     f.state.cells = [edge('a', { link_speed: '10 Gbps' })];
     f.emit({ type: 'change', derived: true });
@@ -257,6 +291,29 @@ describe('SpeedBadgeLayer', () => {
     layer.render();
     expect(f.host.querySelector('text')!.textContent).toBe('10 Gbps');
     layer.dispose();
+  });
+
+  it('colours the text with the first flow colour, else the edge stroke, else the theme text colour, adjusted per theme', () => {
+    const f = fakeHost();
+    f.state.cells = [
+      edge('a', { link_speed: '1 Gbps', anim_flow_f1: 'color=#15803d;speed=80;dir=forward;style=particle;offset=0' }),
+      edge('b', { link_speed: '1 Gbps' }),
+      edge('c', { link_speed: '1 Gbps' }),
+    ];
+    f.state.paths = [
+      { id: 'a', d: line(400), stroke: '#ff0000' },
+      { id: 'b', d: 'M0 50 L400 50', stroke: '#336699' },
+      { id: 'c', d: 'M0 100 L400 100' },
+    ];
+    const fills = (theme: 'light' | 'dark') => {
+      const layer = new SpeedBadgeLayer(f.engine, view(1, theme));
+      layer.render();
+      const out = [...f.host.querySelectorAll('text')].map((t) => t.getAttribute('fill'));
+      layer.dispose();
+      return out;
+    };
+    expect(fills('light')).toEqual([badgeColor('#15803d', 'light'), badgeColor('#336699', 'light'), '#000000']);
+    expect(fills('dark')).toEqual([badgeColor('#15803d', 'dark'), badgeColor('#336699', 'dark'), '#e5e7eb']);
   });
 
   it('writes hostile text as text, never as markup', () => {

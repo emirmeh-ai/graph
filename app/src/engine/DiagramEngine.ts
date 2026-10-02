@@ -81,6 +81,8 @@ export type EngineEvent =
 export interface EdgePath {
   id: string;
   d: string;
+  /** The edge's stroke colour (`#rgb` or `#rrggbb`) when its style has one; the link-speed badge falls back to it. */
+  stroke?: string;
 }
 
 /** A vertex's box in absolute model coordinates (the parent chain's offsets summed). */

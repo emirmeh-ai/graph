@@ -1,10 +1,13 @@
 import type { CellInfo, EdgePath, EngineEvent, Theme } from './DiagramEngine';
+import { readFlows } from '../anim/flows';
 import { speedOf } from './linkSpeed';
 import {
   BADGE_FONT,
   BADGE_MIN_ZOOM,
+  BADGE_HALO_WIDTH,
   BADGE_PALETTE,
   BadgeCache,
+  badgeColor,
   badgeFontScale,
   placeBadges,
   type BadgeEdge,
@@ -28,13 +31,19 @@ export interface BadgeLayerView {
 }
 
 interface Item {
-  g: SVGGElement;
-  rect: SVGRectElement;
   text: SVGTextElement;
 }
 
+interface SpeedInfo {
+  text: string;
+  label: string;
+  hidden: boolean;
+  /** First flow's colour, if the edge has a flow. */
+  flow?: string;
+}
+
 /**
- * Draws a pill with the link speed on every connector that has one, in a group at the bottom of the overlay host so the
+ * Draws the link speed as text (no pill, a canvas-coloured halo, flow colour) on every connector that has one, in a group at the bottom of the overlay host so the
  * animation dots pass over it. Derived, never saved. Like the animation overlay it re-reads `link_speed` only on non-derived
  * changes and redraws on geometry changes.
  */
@@ -42,7 +51,7 @@ export class SpeedBadgeLayer {
   private readonly root: SVGGElement;
   private readonly items = new Map<string, Item>();
   private readonly cache = new BadgeCache();
-  private speeds = new Map<string, { text: string; label: string; hidden: boolean }>();
+  private speeds = new Map<string, SpeedInfo>();
   private visible = true;
   private frame = 0;
   private readonly unsubscribe: () => void;
@@ -104,11 +113,11 @@ export class SpeedBadgeLayer {
   }
 
   private readSpeeds(): void {
-    const next = new Map<string, { text: string; label: string; hidden: boolean }>();
+    const next = new Map<string, SpeedInfo>();
     for (const cell of this.host.getCells()) {
       if (cell.kind !== 'edge') continue;
       const { text } = speedOf(cell.attrs);
-      if (text) next.set(cell.id, { text, label: cell.label, hidden: !!cell.hidden });
+      if (text) next.set(cell.id, { text, label: cell.label, hidden: !!cell.hidden, flow: readFlows(cell.attrs)[0]?.color });
     }
     this.speeds = next;
   }
@@ -122,7 +131,7 @@ export class SpeedBadgeLayer {
     }
     const edges: BadgeEdge[] = this.host.edgePaths().map((p) => {
       const s = this.speeds.get(p.id);
-      return s && !s.hidden ? { id: p.id, d: p.d, text: s.text, label: s.label } : { id: p.id, d: p.d };
+      return s && !s.hidden ? { id: p.id, d: p.d, text: s.text, label: s.label, color: s.flow ?? p.stroke } : { id: p.id, d: p.d };
     });
     const placed = placeBadges(edges, {
       scale: zoom,
@@ -130,48 +139,42 @@ export class SpeedBadgeLayer {
       cache: this.cache,
       freeze: this.view.dragging(),
     });
-    const palette = BADGE_PALETTE[this.view.theme()];
+    const theme = this.view.theme();
+    const halo = BADGE_PALETTE[theme].fill;
     const seen = new Set<string>();
     for (const b of placed) {
       seen.add(b.id);
       let item = this.items.get(b.id);
       if (!item) {
-        const g = document.createElementNS(NS, 'g');
-        const rect = document.createElementNS(NS, 'rect');
         const text = document.createElementNS(NS, 'text');
         text.setAttribute('text-anchor', 'middle');
         text.setAttribute('dominant-baseline', 'central');
-        text.setAttribute('style', 'font-variant-numeric: tabular-nums');
-        rect.setAttribute('stroke-width', '1');
-        g.append(rect, text);
-        this.root.appendChild(g);
-        item = { g, rect, text };
+        text.setAttribute('style', 'font-family: var(--font-mono); font-variant-numeric: tabular-nums; paint-order: stroke');
+        text.setAttribute('stroke-linejoin', 'round');
+        this.root.appendChild(text);
+        item = { text };
         this.items.set(b.id, item);
       }
-      const { rect, text } = item;
-      rect.setAttribute('x', String(round(b.x - b.w / 2)));
-      rect.setAttribute('y', String(round(b.y - b.h / 2)));
-      rect.setAttribute('width', String(b.w));
-      rect.setAttribute('height', String(b.h));
-      rect.setAttribute('rx', String(b.h / 2));
-      rect.setAttribute('fill', palette.fill);
-      rect.setAttribute('stroke', palette.stroke);
+      const { text } = item;
       text.setAttribute('x', String(round(b.x)));
       text.setAttribute('y', String(round(b.y)));
-      text.setAttribute('font-size', String(Math.round(b.fontPx * 100) / 100));
-      text.setAttribute('fill', palette.text);
+      const fs = Math.round(b.fontPx * 100) / 100;
+      text.setAttribute('font-size', String(fs));
+      text.setAttribute('fill', badgeColor(b.color, theme));
+      text.setAttribute('stroke', halo);
+      text.setAttribute('stroke-width', String(round(BADGE_HALO_WIDTH * badgeFontScale(zoom))));
       if (text.textContent !== b.text) text.textContent = b.text;
     }
     for (const [id, item] of this.items) {
       if (!seen.has(id)) {
-        item.g.remove();
+        item.text.remove();
         this.items.delete(id);
       }
     }
   }
 
   private clear(): void {
-    for (const item of this.items.values()) item.g.remove();
+    for (const item of this.items.values()) item.text.remove();
     this.items.clear();
   }
 }

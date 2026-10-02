@@ -5,7 +5,7 @@ import { effectiveFlowRate, type FlowRate } from './rate';
 import { PathTable, dashOffset, particleDistances } from './sampler';
 
 const NS = 'http://www.w3.org/2000/svg';
-const DOT_RADIUS = 4;
+const DOT_RADIUS = 5.5;
 const DASH = 8;
 const GAP = 10;
 /** Most particles drawn across all flows; beyond it flows draw fewer, so a huge file cannot freeze the page. */

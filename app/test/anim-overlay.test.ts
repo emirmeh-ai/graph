@@ -106,6 +106,21 @@ describe('AnimationOverlay link speed', () => {
   const dots = (host: SVGGElement, i: number) =>
     Array.from(host.children[i].querySelectorAll('circle')).filter((c) => c.getAttribute('visibility') === 'visible');
 
+  it('draws particle dots with radius 5.5 in the flow colour', () => {
+    const f = fakeEngine();
+    f.state.cells = [edge('a', { anim_flow_1: 'style=particle;speed=50;color=#15803d' })];
+    f.state.paths = [{ id: 'a', d: 'M0 0 L960 0' }];
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    overlay.draw(0.1);
+    const root = f.host.firstElementChild as SVGGElement;
+    const d = dots(root as never, 0);
+    expect(d.length).toBeGreaterThan(0);
+    for (const c of d) {
+      expect(c.getAttribute('r')).toBe('5.5');
+      expect(c.getAttribute('fill')).toBe('#15803d');
+    }
+  });
+
   it('uses the link speed for velocity and dot spacing when the flow follows it, and the stored values otherwise', () => {
     const f = fakeEngine();
     f.state.cells = [

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
 import { openDocument } from '../src/io/document';
+import { contrastRatio } from '../src/anim/contrast';
 
 let engine: MaxGraphEngine;
 afterEach(() => engine?.destroy());
@@ -73,17 +74,34 @@ describe('exportSvg link-speed badges', () => {
     return engine;
   };
 
-  it('draws the badge as rect + plain text after the cells, light palette, in the translated space', () => {
+  it('draws the badge as plain text (no rect) with a white halo after the cells, light palette, in the translated space', () => {
     const svg = make('10 Gbps').exportSvg()!.svg;
     const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
     const g = doc.querySelector('g[data-speed-badges]')!;
     expect(g).not.toBeNull();
     expect(g.getAttribute('transform')).toMatch(/^translate\(-?\d+ -?\d+\)$/);
     expect(g.querySelector('text')!.textContent).toBe('10 Gbps');
-    expect(g.querySelector('rect')!.getAttribute('fill')).toBe('#ffffff');
-    expect(g.querySelector('text')!.getAttribute('fill')).toBe('#000000');
+    expect(g.querySelector('rect')).toBeNull();
+    const t = g.querySelector('text')!;
+    expect(t.getAttribute('stroke')).toBe('#ffffff');
+    expect(t.getAttribute('paint-order')).toBe('stroke');
+    expect(t.getAttribute('font-family')).toContain('monospace');
+    const fill = t.getAttribute('fill')!;
+    expect(fill).toMatch(/^#[0-9a-f]{6}$/);
+    expect(contrastRatio(fill, '#ffffff')).toBeGreaterThanOrEqual(4.5);
     expect(doc.documentElement.lastElementChild).toBe(g);
     expect(svg).not.toContain('foreignObject');
+  });
+
+  it('colours the text with the flow colour (light palette result), also while the canvas is dark', () => {
+    const e = make('10 Gbps');
+    e.updateAttributes([{ id: 'e', attrs: { anim_flow_f1: 'color=#ffff00;speed=80;dir=forward;style=particle;offset=0' } }]);
+    const read = () => new DOMParser().parseFromString(e.exportSvg()!.svg, 'image/svg+xml').querySelector('g[data-speed-badges] text')!.getAttribute('fill')!;
+    const light = read();
+    expect(light).not.toBe('#ffff00');
+    expect(contrastRatio(light, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    e.setTheme('dark');
+    expect(read()).toBe(light);
   });
 
   it('works headless (no canvas) and in the dark theme with the same output', () => {

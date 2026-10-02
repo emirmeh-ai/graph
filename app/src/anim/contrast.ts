@@ -18,3 +18,6 @@ export function contrastRatio(a: string, b: string): number {
 
 /** WCAG 1.4.11 non-text contrast. */
 export const MIN_CONTRAST = 3;
+
+/** WCAG 1.4.3 text contrast. */
+export const MIN_TEXT_CONTRAST = 4.5;

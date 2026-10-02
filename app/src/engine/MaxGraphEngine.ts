@@ -44,8 +44,9 @@ import { htmlToText } from './htmlText';
 import { CanvasChrome, applyHandlerTheme, resolveCanvasTokens } from './canvasTheme';
 import { polylineData, strokePathData } from './edgePath';
 import { speedOf } from './linkSpeed';
+import { readFlows } from '../anim/flows';
 import { SpeedBadgeLayer } from './speedBadgeLayer';
-import { BADGE_PALETTE, BadgeCache, badgesToSvg, placeBadges, BADGE_FONT, type BadgeEdge } from './speedBadges';
+import { BadgeCache, badgesToSvg, placeBadges, BADGE_FONT, type BadgeEdge } from './speedBadges';
 import { escapeLabelText, sanitizeLabelHtml } from './sanitize';
 import { alignBoxes, distributeBoxes, type AlignMode, type Box, type DistributeAxis, type Shifts } from './align';
 import { DEFAULT_LAYER_SPACING, DEFAULT_NODE_SPACING, elkLayout, type ArrangeDirection, type ArrangeOptions, type LayoutEngine } from './arrange';
@@ -95,6 +96,12 @@ const FIT_BORDER = 16;
 /** Fit never magnifies past 200%, so one or two small shapes are centred at a readable size (maxGraph's own FitPlugin default of 8x gave 500%+ in the G re-run, finding N2). */
 const MAX_FIT_SCALE = 2;
 const GRID = 10;
+/** Generic monospace stack for exported badges; the app font is not available to a rasteriser. */
+const BADGE_EXPORT_FONT = "ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Courier New', monospace";
+const strokeOf = (style: Record<string, unknown> | undefined | null): string | undefined => {
+  const c = style?.strokeColor;
+  return typeof c === 'string' && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c) ? c : undefined;
+};
 const GROUP_PADDING = 10;
 
 /** What a group made in the editor looks like: a faint dashed frame with its label inside, top-left. Plain `group` cells from draw.io files keep their own style. */
@@ -1082,7 +1089,7 @@ export class MaxGraphEngine implements DiagramEngine {
       const state = view.getState(edge);
       if (!state?.shape?.node || this.isHidden(edge)) continue;
       const d = strokePathData(state.shape.node as Element) ?? polylineData(state.absolutePoints);
-      if (d) out.push({ id: edge.getId() as string, d });
+      if (d) out.push({ id: edge.getId() as string, d, stroke: strokeOf(state.style) });
     }
     return out;
   }
@@ -1110,7 +1117,7 @@ export class MaxGraphEngine implements DiagramEngine {
       if (!d) continue;
       const { text } = speedOf(attrsOf(edge.getValue()));
       if (text) any = true;
-      edges.push({ id: edge.getId() as string, d, text, label: labelOf(edge.getValue()) });
+      edges.push({ id: edge.getId() as string, d, text, label: labelOf(edge.getValue()), color: readFlows(attrsOf(edge.getValue()))[0]?.color ?? strokeOf(state.style) });
     }
     if (!any) return [];
     return placeBadges(edges, { scale, fontPx: BADGE_FONT * scale, cache });
@@ -1257,7 +1264,7 @@ export class MaxGraphEngine implements DiagramEngine {
         // Drawn at 11 px at 100% (the export is scaled back by view.scale), light palette, after the cells so the pill breaks the line.
         const badges = this.exportBadges(scale);
         if (badges.length) {
-          const g = badgesToSvg(doc, badges, BADGE_PALETTE.light, 'Arial, Helvetica, sans-serif');
+          const g = badgesToSvg(doc, badges, 'light', BADGE_EXPORT_FONT);
           g.setAttribute('transform', `translate(${Math.floor(margin * scale - bounds.x)} ${Math.floor(margin * scale - bounds.y)})`);
           root.appendChild(g);
         }

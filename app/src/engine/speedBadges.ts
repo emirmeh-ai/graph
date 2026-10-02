@@ -1,32 +1,44 @@
 import { MAX_SPEED_TEXT } from './linkSpeed';
+import { contrastRatio, MIN_TEXT_CONTRAST } from '../anim/contrast';
 
 /**
  * Where the link-speed badge of each connector sits (plan section 4.3). Pure: no DOM measuring, no maxGraph, no React,
  * so the on-canvas layer, the SVG export and later the Phase 3 frame renderer share one placement.
  *
+ * The badge is text only (no pill): small monospace text in the connector's flow colour, with a thin canvas-coloured halo
+ * (paint-order stroke) so the line under it stays readable.
+ *
  * Exported API:
- *   BADGE_PALETTE[theme]              {fill, stroke, text} of the pill: canvas background, border, text (checked in test/badge-contrast.test.ts)
+ *   BADGE_PALETTE[theme]              {fill, text}: canvas background (the halo) and the default text colour (checked in test/badge-contrast.test.ts)
  *   BADGE_MIN_ZOOM = 0.4              the screen layer draws nothing below this zoom
+ *   BADGE_HALO_WIDTH                  halo stroke width in px at 100%
  *   badgeFontScale(zoom)              zoom clamped to 0.75..1.5; font px = BADGE_FONT * scale
  *   badgeText(raw)                    display text: control characters stripped, at most 32 characters
- *   badgeSize(text, fontPx)           {w, h} of the pill
+ *   badgeSize(text, fontPx)           {w, h} of the text box
+ *   badgeColor(base, theme)           base colour (flow, else edge stroke, else none) darkened (light) or lightened (dark) until it has 4.5:1 on the canvas
  *   BadgeCache                        chosen fraction per edge, keyed by the path `d` signature; `searches` counts real searches
  *   placeBadges(edges, options)       PlacedBadge[] in edge-id order (deterministic); an edge with empty text only acts as an obstacle
- *   badgesToSvg(doc, badges, palette, fontFamily)   a <g> of <rect> + <text>; text is set with textContent only
+ *   badgesToSvg(doc, badges, theme, fontFamily)   a <g> of <text> with a halo; text is set with textContent only
  *
- * Candidate arc fractions: 0.5 0.4 0.6 0.3 0.7 0.25 0.75 (0.3 0.7 0.25 0.75 0.4 0.6 0.5 when the edge has a label, which sits
- * at the midpoint). A candidate is scored: hard penalties for a bend or curve (a line hop or rounded corner) inside the
- * badge window, for a hop closer than its radius + 4 px, for the edge's own label box, for an already placed badge and for an
- * edge too short for the window; a small soft penalty for every other edge's path under the badge. The lowest score wins and
- * the earliest candidate wins ties, so a badge is never hidden for collision: the least-bad spot is used.
+ * Placement: near the SOURCE end. The first candidate puts the text SOURCE_OFFSET (16 px) of path length past the start
+ * port, its near edge measured along the line direction. Further candidates slide along the path in growing steps, then the
+ * old mid-line fractions follow as a last resort. A candidate is scored: hard penalties for a bend or curve (a line hop or
+ * rounded corner) inside the text window, for a hop closer than its radius + 4 px, for the edge's own label box, for an
+ * already placed badge and for an edge too short for the window; a small soft penalty for every other edge's path under the
+ * text. The lowest score wins and the earliest candidate wins ties, so a badge is never hidden for collision.
  */
 
-export const BADGE_FONT = 11;
+export const BADGE_FONT = 10;
+export const BADGE_HALO_WIDTH = 3;
+/** Path length between the start port and the near edge of the text. */
+const SOURCE_OFFSET = 16;
+/** Slides (px of path length) tried after the first spot, then the mid-line fractions. */
+const SLIDES: readonly number[] = [0, 10, 20, 32, 46, 62, 80];
 export const BADGE_MIN_ZOOM = 0.4;
 const MIN_FONT_SCALE = 0.75;
 const MAX_FONT_SCALE = 1.5;
-const PAD_X = 6;
-const PAD_Y = 3;
+const PAD_X = 1;
+const PAD_Y = 2;
 /** Clearance on each side of the badge, beyond its own width, that must be a straight stretch. */
 const WINDOW_MARGIN = 4;
 const HOP_CLEARANCE = 4;
@@ -35,19 +47,38 @@ const MAX_TOKENS = 20000;
 const STRAIGHT_TOLERANCE = 0.03; // radians
 
 export const BADGE_PALETTE = {
-  light: { fill: '#ffffff', stroke: '#000000', text: '#000000' },
-  dark: { fill: '#111827', stroke: '#9ca3af', text: '#e5e7eb' },
+  light: { fill: '#ffffff', text: '#000000' },
+  dark: { fill: '#111827', text: '#e5e7eb' },
 } as const;
 
-export interface BadgeColours {
-  fill: string;
-  stroke: string;
-  text: string;
+const FALLBACK: readonly number[] = [0.5, 0.4, 0.6, 0.3, 0.7, 0.25, 0.75];
+
+/** `#rgb` or `#rrggbb` to `#rrggbb` lower case; null for anything else. */
+function normaliseHex(c: string | undefined): string | null {
+  if (!c) return null;
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
+  if (!m) return null;
+  const h = m[1].length === 3 ? m[1].replace(/./g, (x) => x + x) : m[1];
+  return `#${h.toLowerCase()}`;
 }
 
-const PLAIN: readonly number[] = [0.5, 0.4, 0.6, 0.3, 0.7, 0.25, 0.75];
-const LABELLED: readonly number[] = [0.3, 0.7, 0.25, 0.75, 0.4, 0.6, 0.5];
-
+/**
+ * The text colour for a badge: `base` moved towards black (light) or white (dark) in 6% steps until it has 4.5:1 against the
+ * canvas. Without a usable base colour, the theme's normal text colour.
+ */
+export function badgeColor(base: string | undefined, theme: 'light' | 'dark'): string {
+  const hex = normaliseHex(base);
+  if (!hex) return BADGE_PALETTE[theme].text;
+  const canvas = BADGE_PALETTE[theme].fill;
+  const target = theme === 'light' ? 0 : 255;
+  let rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  let out = hex;
+  for (let i = 0; i < 40 && contrastRatio(out, canvas) < MIN_TEXT_CONTRAST; i++) {
+    rgb = rgb.map((v) => Math.round(v + (target - v) * 0.06));
+    out = `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  }
+  return contrastRatio(out, canvas) < MIN_TEXT_CONTRAST ? BADGE_PALETTE[theme].text : out;
+}
 export function badgeFontScale(zoom: number): number {
   if (!Number.isFinite(zoom)) return 1;
   return Math.min(MAX_FONT_SCALE, Math.max(MIN_FONT_SCALE, zoom));
@@ -59,7 +90,7 @@ export function badgeText(raw: string): string {
   return raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, MAX_SPEED_TEXT);
 }
 
-/** Pill size. Tabular digits are about 0.6 em wide; there is no text measuring so it works headless. */
+/** Text box size. Monospace glyphs are about 0.6 em wide; there is no text measuring so it works headless. */
 export function badgeSize(text: string, fontPx: number): { w: number; h: number } {
   return { w: Math.ceil(text.length * 0.6 * fontPx + 2 * PAD_X), h: Math.ceil(fontPx + 2 * PAD_Y) };
 }
@@ -253,12 +284,14 @@ export interface BadgeEdge {
   text?: string;
   /** The edge's own label text (plain), which sits at the path midpoint. */
   label?: string;
+  /** Base colour of the text: the first flow's colour, else the edge's stroke colour. Adjusted per theme by `badgeColor`. */
+  color?: string;
 }
 
 export interface PlacedBadge {
   id: string;
   text: string;
-  /** Centre of the pill. */
+  /** Centre of the text box. */
   x: number;
   y: number;
   w: number;
@@ -266,6 +299,8 @@ export interface PlacedBadge {
   fontPx: number;
   /** Fraction of the arc length the badge sits at. */
   fraction: number;
+  /** Base colour (see BadgeEdge.color), not yet adjusted for a theme. */
+  color?: string;
 }
 
 /** The chosen fraction per edge. Search runs again only when the edge's path signature changes. */
@@ -289,7 +324,7 @@ export class BadgeCache {
 export interface PlaceOptions {
   /** Zoom of the space the paths are in; scales the label box. */
   scale: number;
-  /** Font size of the pill in the same space. */
+  /** Font size of the text in the same space. */
   fontPx: number;
   cache?: BadgeCache;
   /** While true (a drag), an edge keeps its cached fraction even though its path changed. */
@@ -339,7 +374,7 @@ export function placeBadges(edges: readonly BadgeEdge[], options: PlaceOptions):
     }
     const p = pointAt(poly, poly.length * fraction);
     taken.push({ x: p.x - w / 2, y: p.y - h / 2, w, h });
-    placed.push({ id: e.id, text, x: p.x, y: p.y, w, h, fontPx: options.fontPx, fraction });
+    placed.push({ id: e.id, text, x: p.x, y: p.y, w, h, fontPx: options.fontPx, fraction, color: e.color });
   }
   for (const id of [...cache.entries.keys()]) if (!live.has(id) && !options.freeze) cache.entries.delete(id);
   return placed;
@@ -361,11 +396,18 @@ function search(
   taken: readonly Rect[],
   obstacles: readonly { id: string; poly: Poly }[],
 ): number {
-  const hw = w / 2 + WINDOW_MARGIN;
-  let best = PLAIN[0];
+  // Half the text box measured along the line direction at the start, so the near edge of the text sits SOURCE_OFFSET from the port.
+  const first = poly.segs[0];
+  const ux = first.len > 0 ? (first.x1 - first.x0) / first.len : 1;
+  const uy = first.len > 0 ? (first.y1 - first.y0) / first.len : 0;
+  const half = (Math.abs(ux) * w + Math.abs(uy) * h) / 2;
+  const hw = half + WINDOW_MARGIN;
+  const base = SOURCE_OFFSET + half;
+  const arcs = [...SLIDES.map((d) => base + d), ...FALLBACK.map((f) => poly.length * f)];
+  let best = poly.length > 0 ? Math.min(1, base / poly.length) : 0;
   let bestScore = Infinity;
-  for (const f of label ? LABELLED : PLAIN) {
-    const s = poly.length * f;
+  for (const s of arcs) {
+    const f = poly.length > 0 ? Math.min(1, s / poly.length) : 0;
     const lo = s - hw;
     const hi = s + hw;
     let score = 0;
@@ -424,22 +466,13 @@ function search(
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
- * The badges as a <g> of <rect> and plain <text> (no foreignObject), for SVG, PNG and PDF export. Values come from the file,
- * so text is set through textContent and the serialiser escapes it; nothing is parsed as markup.
+ * The badges as a <g> of plain <text> (no foreignObject) with a canvas-coloured halo, for SVG, PNG and PDF export. Values come
+ * from the file, so text is set through textContent and the serialiser escapes it; nothing is parsed as markup.
  */
-export function badgesToSvg(doc: Document, badges: readonly PlacedBadge[], palette: BadgeColours, fontFamily: string): SVGGElement {
+export function badgesToSvg(doc: Document, badges: readonly PlacedBadge[], theme: 'light' | 'dark', fontFamily: string): SVGGElement {
   const g = doc.createElementNS(SVG_NS, 'g') as SVGGElement;
   g.setAttribute('data-speed-badges', '');
   for (const b of badges) {
-    const rect = doc.createElementNS(SVG_NS, 'rect');
-    rect.setAttribute('x', fmt(b.x - b.w / 2));
-    rect.setAttribute('y', fmt(b.y - b.h / 2));
-    rect.setAttribute('width', fmt(b.w));
-    rect.setAttribute('height', fmt(b.h));
-    rect.setAttribute('rx', fmt(b.h / 2));
-    rect.setAttribute('fill', palette.fill);
-    rect.setAttribute('stroke', palette.stroke);
-    rect.setAttribute('stroke-width', '1');
     const text = doc.createElementNS(SVG_NS, 'text');
     text.setAttribute('x', fmt(b.x));
     text.setAttribute('y', fmt(b.y));
@@ -447,9 +480,13 @@ export function badgesToSvg(doc: Document, badges: readonly PlacedBadge[], palet
     text.setAttribute('dominant-baseline', 'central');
     text.setAttribute('font-family', fontFamily);
     text.setAttribute('font-size', fmt(b.fontPx));
-    text.setAttribute('fill', palette.text);
+    text.setAttribute('fill', badgeColor(b.color, theme));
+    text.setAttribute('stroke', BADGE_PALETTE[theme].fill);
+    text.setAttribute('stroke-width', fmt(BADGE_HALO_WIDTH));
+    text.setAttribute('stroke-linejoin', 'round');
+    text.setAttribute('paint-order', 'stroke');
     text.textContent = b.text;
-    g.append(rect, text);
+    g.append(text);
   }
   return g;
 }
