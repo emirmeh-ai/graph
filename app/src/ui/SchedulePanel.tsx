@@ -10,7 +10,8 @@ import {
   type ScheduleRow,
 } from '../schedule/schedule';
 import type { EditorController } from '../state/editor';
-import { Button, Select } from './controls';
+import { parseSpeed, SPEED_PRESETS } from '../engine/linkSpeed';
+import { Button, Combobox, Select, type ComboboxOption } from './controls';
 import { ROLES, shouldCommit } from './properties';
 import { cellKey, composing, isFillDown, keyTarget, parseCellKey, parseScopeValue, rowAbove, scopeValue, type KeyInfo } from './scheduleKeys';
 
@@ -67,13 +68,37 @@ function EditableCell({
   );
 }
 
+const SPEED_OPTIONS: ComboboxOption[] = SPEED_PRESETS.map((p) => ({ value: p.label, keywords: [String(p.bps)] }));
+
 /**
- * Link speed cell. Adapter around the shared speed Combobox (ui/controls.tsx, agent B): while the popup is open
- * ArrowUp/ArrowDown/Enter belong to the list; closed, they move rows like every other cell.
- * Until the Combobox is available this is the plain text cell: the value is normalised on commit by editCell.
+ * Link speed cell: the shared Combobox (presets plus free text) in a fixed-position portal, so the list escapes the
+ * table's scroll container. While the list is open ArrowUp/ArrowDown/Enter belong to it (the Combobox consumes them);
+ * closed, they reach onKeyDown and move rows like every other cell. Alt+ArrowDown, a click or typing opens the list.
+ * The value is normalised by editCell, so typed text, a picked preset, paste and fill down all go the same way.
  */
-function SpeedCell(props: Parameters<typeof EditableCell>[0]) {
-  return <EditableCell {...props} />;
+function SpeedCell({ value, label, cell, onCommit, onMove }: Parameters<typeof EditableCell>[0]) {
+  const unparsed = value.trim() !== '' && !parseSpeed(value);
+  return (
+    <Combobox
+      aria-label={label}
+      data-cell={cell}
+      value={value}
+      options={SPEED_OPTIONS}
+      portal
+      openOnArrow={false}
+      onCommit={onCommit}
+      hint={unparsed ? 'Kept as text, not a speed' : undefined}
+      className="min-w-24 font-mono text-small"
+      onKeyDown={(e) => {
+        const info = { key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode };
+        if (composing(info)) return;
+        if (onMove(info)) {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+    />
+  );
 }
 
 /**
@@ -177,7 +202,7 @@ const Row = memo(function Row({
               <span className="sr-only">Issues: {row.issues.join('. ')}. </span>
             )}
             {editable && c.key === 'linkSpeed' ? (
-              <SpeedCell key={`${row.id}:${value}`} {...props} />
+              <SpeedCell {...props} />
             ) : editable && role ? (
               <RoleCell {...props} />
             ) : editable ? (

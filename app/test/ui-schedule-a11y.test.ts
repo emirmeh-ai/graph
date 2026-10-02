@@ -109,4 +109,56 @@ describe('SchedulePanel semantics and visible states', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0][0]).toEqual([{ id: below, attrs: { link_speed: '10 Gbps', link_speed_bps: '10000000000' } }]);
   });
+
+  describe('Speed combobox cell', () => {
+    const cellOf = (host: HTMLElement, id: string) =>
+      host.querySelector<HTMLInputElement>(`[data-cell="${CSS.escape(JSON.stringify([id, 'linkSpeed']))}"]`)!;
+    const key = (el: HTMLElement, k: string, init: KeyboardEventInit = {}) =>
+      act(async () => {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
+      });
+
+    it('is an ARIA combobox with the cell label', async () => {
+      const host = await mount();
+      const c = cellOf(host, 'e1');
+      expect(c.getAttribute('role')).toBe('combobox');
+      expect(c.getAttribute('aria-label')).toMatch(/^Speed of cable/);
+      expect(c.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('Enter and ArrowDown on the closed list move to the next row', async () => {
+      const host = await mount();
+      const c = cellOf(host, 'e1');
+      await act(async () => c.focus());
+      await key(c, 'ArrowDown');
+      await act(async () => new Promise<void>((r) => requestAnimationFrame(() => r())));
+      expect(document.activeElement).toBe(cellOf(host, 'e2'));
+    });
+
+    it('while the list is open ArrowDown moves the active option and Enter picks it, not rows', async () => {
+      const host = await mount();
+      const c = cellOf(host, 'e1');
+      await act(async () => c.focus());
+      await key(c, 'ArrowDown', { altKey: true });
+      expect(c.getAttribute('aria-expanded')).toBe('true');
+      await key(c, 'ArrowDown');
+      expect(document.activeElement).toBe(c);
+      expect(c.getAttribute('aria-activedescendant')).toBeTruthy();
+      const spy = vi.spyOn(engine, 'updateAttributes');
+      await key(c, 'Enter');
+      expect(document.activeElement).toBe(c);
+      expect(spy).toHaveBeenCalledTimes(1);
+      const attrs = (spy.mock.calls[0][0] as { attrs: Record<string, string | null> }[])[0].attrs;
+      expect(attrs.link_speed).toMatch(/bps$/);
+      expect(attrs.link_speed_bps).toMatch(/^\d+$/);
+    });
+
+    it('shows visible text, tied by aria-describedby, when the text is not a speed', async () => {
+      const host = await mount();
+      await act(async () => engine.updateAttributes([{ id: 'e1', attrs: { link_speed: 'turbo' } }]));
+      const c = cellOf(host, 'e1');
+      const hint = document.getElementById(c.getAttribute('aria-describedby')!);
+      expect(hint?.textContent).toMatch(/not a speed/i);
+    });
+  });
 });
