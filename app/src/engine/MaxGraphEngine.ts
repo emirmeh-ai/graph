@@ -133,9 +133,11 @@ class ExportCanvas extends SvgCanvas2D {
 }
 
 /** Connector label pill (measured from GravelGraph): padding 2px 6px, radius 4px, 1px border. */
-export const LABEL_PAD_X = 5; // plus the 1px maxGraph already adds
-export const LABEL_PAD_Y = 2;
+export const LABEL_PAD_X = 6; // plus the 1px maxGraph already adds (GravelGraph: padding 2px 6px + 1px border, 16.5px line)
+export const LABEL_PAD_Y = 3;
 export const LABEL_RADIUS = 4;
+export const LABEL_TEXT_LIGHT = '#0f141c';
+export const LABEL_FONT = 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 export const LABEL_PILL: Record<Theme, { bg: string; border: string }> = {
   light: { bg: '#ffffff', border: '#e1e6ee' },
   dark: { bg: '#111827', border: '#374151' },
@@ -161,13 +163,12 @@ SvgCanvas2D.prototype.addTextBackground = function (this: SvgCanvas2D, ...args: 
   baseAddTextBackground.apply(this, args);
   const rect = node.firstChild as Element | null;
   if (!rect || rect === before || rect.tagName !== 'rect' || !PILL_BORDERS.has(this.state.fontBorderColor ?? '')) return;
-  const k = this.state.scale;
   const n = (a: string) => Number(rect.getAttribute(a));
-  rect.setAttribute('x', String(n('x') - LABEL_PAD_X * k));
-  rect.setAttribute('y', String(n('y') - LABEL_PAD_Y * k));
-  rect.setAttribute('width', String(n('width') + 2 * LABEL_PAD_X * k));
-  rect.setAttribute('height', String(n('height') + 2 * LABEL_PAD_Y * k));
-  rect.setAttribute('rx', String(LABEL_RADIUS * k));
+  rect.setAttribute('x', String(n('x') - LABEL_PAD_X));
+  rect.setAttribute('y', String(n('y') - LABEL_PAD_Y));
+  rect.setAttribute('width', String(n('width') + 2 * LABEL_PAD_X));
+  rect.setAttribute('height', String(n('height') + 2 * LABEL_PAD_Y));
+  rect.setAttribute('rx', String(LABEL_RADIUS));
 };
 
 /** Default look of cells that carry no colors of their own. Cells with authored colors keep them in both themes. */
@@ -1145,9 +1146,8 @@ export class MaxGraphEngine implements DiagramEngine {
       const state = view.getState(edge);
       const box = state?.text?.boundingBox;
       if (!state?.text?.node || !box || !box.width || !box.height) continue;
-      const s = view.scale;
-      const px = (LABEL_PAD_X + 1) * s;
-      const py = (LABEL_PAD_Y + 1) * s;
+      const px = LABEL_PAD_X + 1;
+      const py = LABEL_PAD_Y + 1;
       out.push({ x: box.x - px, y: box.y - py, w: box.width + 2 * px, h: box.height + 2 * py });
     }
     return out;
@@ -1376,7 +1376,8 @@ export class MaxGraphEngine implements DiagramEngine {
     const pill = LABEL_PILL[theme];
     Object.assign(stylesheet.getDefaultEdgeStyle(), {
       strokeColor: c.stroke,
-      fontColor: c.text,
+      fontColor: theme === 'light' ? LABEL_TEXT_LIGHT : c.text,
+      fontFamily: LABEL_FONT,
       labelBackgroundColor: pill.bg,
       labelBorderColor: pill.border,
     });

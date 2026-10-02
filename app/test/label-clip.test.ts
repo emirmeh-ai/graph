@@ -49,7 +49,7 @@ describe('engine label rects and pill on screen', () => {
     g.getView().getState(edge).text.boundingBox = new Rectangle(100, 50, 40, 14);
     const rects = e.labelRects();
     expect(rects).toHaveLength(1);
-    expect(rects[0]).toEqual({ x: 100 - 6, y: 50 - 3, w: 40 + 12, h: 14 + 6 });
+    expect(rects[0]).toEqual({ x: 100 - 7, y: 50 - 4, w: 40 + 14, h: 14 + 8 });
     engine!.destroy();
     expect(make('', 'html=1;').labelRects()).toEqual([]);
   });
