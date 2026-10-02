@@ -10,8 +10,8 @@ import {
   type ScheduleRow,
 } from '../schedule/schedule';
 import type { EditorController } from '../state/editor';
-import { parseSpeed, SPEED_PRESETS } from '../engine/linkSpeed';
-import { Button, Combobox, Select, type ComboboxOption } from './controls';
+import { Button, Combobox, Select } from './controls';
+import { SPEED_OPTIONS, normalizeSpeed, speedFilter, speedHint } from './SpeedField';
 import { ROLES, shouldCommit } from './properties';
 import { cellKey, composing, isFillDown, keyTarget, parseCellKey, parseScopeValue, rowAbove, scopeValue, type KeyInfo } from './scheduleKeys';
 
@@ -68,8 +68,6 @@ function EditableCell({
   );
 }
 
-const SPEED_OPTIONS: ComboboxOption[] = SPEED_PRESETS.map((p) => ({ value: p.label, keywords: [String(p.bps)] }));
-
 /**
  * Link speed cell: the shared Combobox (presets plus free text) in a fixed-position portal, so the list escapes the
  * table's scroll container. While the list is open ArrowUp/ArrowDown/Enter belong to it (the Combobox consumes them);
@@ -77,17 +75,22 @@ const SPEED_OPTIONS: ComboboxOption[] = SPEED_PRESETS.map((p) => ({ value: p.lab
  * The value is normalised by editCell, so typed text, a picked preset, paste and fill down all go the same way.
  */
 function SpeedCell({ value, label, cell, onCommit, onMove }: Parameters<typeof EditableCell>[0]) {
-  const unparsed = value.trim() !== '' && !parseSpeed(value);
+  // The hint is screen-reader text inside the cell (a live region) plus a tooltip: the h-9 row must not grow or clip it.
+  const hint = speedHint(value);
   return (
     <Combobox
       aria-label={label}
       data-cell={cell}
       value={value}
       options={SPEED_OPTIONS}
+      filter={speedFilter}
+      normalize={normalizeSpeed}
       portal
       openOnArrow={false}
       onCommit={onCommit}
-      hint={unparsed ? 'Kept as text, not a speed' : undefined}
+      hint={hint || undefined}
+      hintClassName="sr-only"
+      title={hint || undefined}
       className="min-w-24 font-mono text-small"
       onKeyDown={(e) => {
         const info = { key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode };

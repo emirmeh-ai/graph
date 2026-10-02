@@ -153,12 +153,26 @@ describe('SchedulePanel semantics and visible states', () => {
       expect(attrs.link_speed_bps).toMatch(/^\d+$/);
     });
 
+    it('suggests presets for typed shorthand (10g -> 10 Gbps)', async () => {
+      const host = await mount();
+      const c = cellOf(host, 'e1');
+      await act(async () => c.focus());
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(c, '10g');
+        c.dispatchEvent(new window.Event('input', { bubbles: true }));
+      });
+      expect(Array.from(document.querySelectorAll('[role=option]')).map((o) => o.textContent)).toEqual(['10 Gbps']);
+    });
+
     it('shows visible text, tied by aria-describedby, when the text is not a speed', async () => {
       const host = await mount();
       await act(async () => engine.updateAttributes([{ id: 'e1', attrs: { link_speed: 'turbo' } }]));
       const c = cellOf(host, 'e1');
       const hint = document.getElementById(c.getAttribute('aria-describedby')!);
-      expect(hint?.textContent).toMatch(/not a speed/i);
+      expect(hint?.textContent).toMatch(/not recognised as a speed/i);
+      expect(hint?.className).toContain('sr-only'); // never grows the h-9 row
+      expect(c.title).toMatch(/not recognised as a speed/i);
+      expect(hint?.closest('[role=status]')).not.toBeNull();
     });
   });
 });
