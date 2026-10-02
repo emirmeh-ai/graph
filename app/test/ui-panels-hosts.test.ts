@@ -78,4 +78,64 @@ describe('LayersPanel and PropertiesPanel on tokens', () => {
     expect(host.textContent).not.toContain('VLAN');
     expect(JSON.parse(localStorage.getItem('graph.inspector.sections')!)).toEqual({ details: false });
   });
+
+  describe('link speed in the properties panel', () => {
+    const edge = (id: string, attrs: Record<string, string> = {}) => ({ id, kind: 'edge', label: '', source: 'a', target: 'b', attrs });
+    const speedInput = (name: RegExp) => [...host.querySelectorAll<HTMLInputElement>('input[role=combobox]')].find((i) => name.test(i.getAttribute('aria-label') ?? ''))!;
+    const setValue = (input: HTMLInputElement, v: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
+        input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      });
+    const keydown = (el: HTMLElement, k: string) => act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })));
+
+    it('keeps the field and its focus when a preset pick or Enter changes the stored speed', () => {
+      let cells = [edge('e1')];
+      const updateAttributes = vi.fn((changes: { id: string; attrs: Record<string, string | null> }[]) => {
+        cells = [edge('e1', Object.fromEntries(Object.entries(changes[0].attrs).filter(([, v]) => v !== null) as [string, string][]))];
+        store.setState({ revision: store.getState().revision + 1 } as never);
+      });
+      const { controller, engine } = fake({ selectedIds: ['e1'] }, { getCells: () => cells, updateAttributes });
+      const store = controller.store as unknown as { getState: () => { revision: number }; setState: (s: never) => void };
+      render(createElement(PropertiesPanel, { engine, controller }));
+      const input = speedInput(/Link speed/);
+      act(() => input.focus());
+      keydown(input, 'ArrowDown');
+      keydown(input, 'ArrowDown');
+      keydown(input, 'Enter');
+      expect(updateAttributes).toHaveBeenCalledTimes(1);
+      expect(speedInput(/Link speed/)).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe('100 Mbps');
+      setValue(input, '1g');
+      keydown(input, 'Enter');
+      expect(updateAttributes).toHaveBeenCalledTimes(2);
+      expect(speedInput(/Link speed/)).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe('1 Gbps');
+    });
+
+    it('Clear link speed removes both attributes from every selected connector in one update', () => {
+      const cells = [
+        edge('e1', { link_speed: '10 Gbps', link_speed_bps: '10000000000' }),
+        edge('e2', { link_speed: '1 Gbps', link_speed_bps: '1000000000' }),
+      ];
+      const updateAttributes = vi.fn();
+      const { controller, engine } = fake({ selectedIds: ['e1', 'e2'] }, { getCells: () => cells, updateAttributes });
+      render(createElement(PropertiesPanel, { engine, controller }));
+      expect(speedInput(/Link speed/).placeholder).toBe('Mixed');
+      click([...host.querySelectorAll('button')].find((b) => b.textContent === 'Clear link speed')!);
+      expect(updateAttributes).toHaveBeenCalledTimes(1);
+      expect(updateAttributes).toHaveBeenCalledWith([
+        { id: 'e1', attrs: { link_speed: null, link_speed_bps: null } },
+        { id: 'e2', attrs: { link_speed: null, link_speed_bps: null } },
+      ]);
+    });
+
+    it('offers no Clear button when no selected connector has a speed', () => {
+      const { controller, engine } = fake({ selectedIds: ['e1', 'e2'] }, { getCells: () => [edge('e1'), edge('e2')], updateAttributes: vi.fn() });
+      render(createElement(PropertiesPanel, { engine, controller }));
+      expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Clear link speed')).toBe(false);
+    });
+  });
 });

@@ -175,7 +175,7 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
                 options={CONNECTOR_TYPES}
               />
               <SpeedField
-                key={`${model.cell.id}:speed:${model.cell.attrs.link_speed ?? ''}:${model.cell.attrs.link_speed_bps ?? ''}`}
+                key={`${model.cell.id}:speed`} // not the value: a commit must not remount the field and drop focus
                 label="Link speed"
                 value={speedOf(model.cell.attrs).text}
                 onCommit={(v) => engine.updateAttributes([speedChange(model.cell.id, v)])}
@@ -194,12 +194,17 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
             'Details',
             <>
               <SpeedField
-                key={`${model.edges.map((e) => `${e.id}:${e.attrs.link_speed ?? ''}:${e.attrs.link_speed_bps ?? ''}`).join('|')}`}
+                key={`${model.edges.map((e) => e.id).join('|')}:speed`}
                 label={`Link speed (${model.edges.length} connectors)`}
                 value={shared.text}
                 mixed={shared.mixed}
                 onCommit={(v) => engine.updateAttributes(bulkSpeedChanges(model.edges, v))}
               />
+              {(shared.mixed || shared.text !== '') && (
+                <Button variant="outline" className="w-full" onClick={() => engine.updateAttributes(bulkSpeedChanges(model.edges, ''))}>
+                  Clear link speed
+                </Button>
+              )}
               <Button variant="outline" className="w-full" onClick={() => engine.updateAttributes(bulkAnimateChanges(model.edges))}>
                 Animate by link speed
               </Button>
