@@ -3,3 +3,6 @@
 node_modules/
 dist/
 .worktrees/
+
+# review reports and screenshots are local only
+docs/reviews/
