@@ -63,6 +63,8 @@ Status: **verified** = licence read from the project's own page this session; **
 | PNG/SVG/PDF export | Both | P1 | maxGraph + PDF lib |
 | Cable schedule + PDF with schedules | Drawbridge | P1b | Own table view |
 | Animated data flow, play/pause/scrub | GravelGraph | P2 | Own overlay |
+| Link speed on connectors (presets or custom text, badge, schedule column) | Neither | P2b | Own attribute + render layer |
+| Animation scaled to link speed (log-scale velocity and density) | Neither | P2b | Own overlay |
 | Presentation mode | GravelGraph | P3 | Own |
 | Embed with live animation | GravelGraph | P3 | Own viewer bundle |
 | GIF/video export | GravelGraph | P3 | WebCodecs + encoders |
@@ -84,10 +86,11 @@ Status: **verified** = licence read from the project's own page this session; **
 | P1 Editor Core | 9-13 wks | 6-9 wks |
 | P1b Cable schedules | 2-3 wks | 1-2 wks |
 | P2 Animation | 4-6 wks | 3-4 wks |
+| P2b Link speed (network mode) | 3-4 wks | 2-3 wks |
 | P3 Presentation, Embed, GIF/Video | 5-8 wks | 3-5 wks |
 | P4 Icons & Interop | 7-11 wks | 4-7 wks |
 | P5 PWA, Packaging | 3-5 wks | 2-3 wks |
-| **Total** | **~32-49 wks** | **~21-33 wks** |
+| **Total** | **~35-53 wks** | **~23-36 wks** |
 
 ## Phase 0: Foundation & Spikes (2-3 weeks)
 
@@ -143,6 +146,25 @@ Status: **verified** = licence read from the project's own page this session; **
 - 10+ concurrent flows hold 60fps on the target hardware (defined in P0).
 - Play/pause/scrub stay correct when edges are added, removed or re-routed during playback.
 - Animated files round-trip through draw.io semantically preserved.
+
+## Phase 2b: Link Speed, Network Mode (1 dev 3-4 wks / 2-3 devs 2-3 wks)
+
+Added 2026-10-02 at the user's request: animation shows only dots, which suits workflows with shapes but not networks. Full plan: `docs/plans/2026-10-02-link-speed-animation.md`. Runs before P3 because the embed and GIF/video work must render the badge.
+
+- Connector attributes `link_speed` (free text, normalised when it parses) and `link_speed_bps` (derived, numeric, for sorting), stored as `<object>` attributes.
+- One combobox (presets 10 Mbps, 100 Mbps, 1 Gbps, 10 Gbps, 100 Gbps plus free text) in the properties panel and the cable schedule column. Bulk apply to a selection in one undo step.
+- Speed badge on the edge, drawn as a derived layer (not a saved cell), placed to avoid labels, line hops and other badges. Included in SVG, PNG and PDF export and in the schedule PDF and CSV.
+- Flows can match link speed: dot velocity and density on a log scale. Dots and dashes stay the only styles. Speed is nominal capacity, not load.
+- CDP/LLDP and Terraform importers prefill speed conservatively; a "Detect speeds from labels" action for existing diagrams.
+
+**Exit criteria:**
+- Preset or custom speed can be set from the panel and the schedule by keyboard alone; bulk apply is one undo step.
+- `link_speed` survives save, reopen and a draw.io edit/save cycle, semantically preserved.
+- Badge meets 4.5:1 text contrast in both themes and avoids the edge's label, hops and other badges in tests; exports match the screen.
+- 10 flows matching link speed hold 60fps; 100 flows at 100 Gbps stay within the Phase 2 measured limit.
+- `ecc:a11y-architect` review has no blocking findings.
+
+*Status (2026-10-02): plan only, not started. 13 open decisions with defaults are listed in the plan file.*
 
 ## Phase 3: Presentation, Embed, GIF/Video (1 dev 5-8 wks / 2-3 devs 3-5 wks)
 
