@@ -327,7 +327,8 @@ export function placeBadges(edges: readonly BadgeEdge[], options: PlaceOptions):
     live.add(e.id);
     const { w, h } = badgeSize(text, options.fontPx);
     const label = labelBox(e.label, poly, options.scale);
-    const sig = `${e.d}|${w}|${h}|${label ? `${label.w}x${label.h}` : ''}`;
+    // Not the size: zoom changes it on every wheel tick, and a re-search then would make the badge jump along the edge.
+    const sig = `${e.d}|${label ? (e.label ?? '') : ''}`;
     const entry = cache.entries.get(e.id);
     let fraction: number;
     if (entry && (entry.sig === sig || options.freeze)) fraction = entry.fraction;

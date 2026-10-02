@@ -113,6 +113,16 @@ describe('placeBadges', () => {
     expect(cache.searches).toBe(2);
   });
 
+  it('keeps the cached fraction across zoom (size changes) without a new search', () => {
+    const cache = new BadgeCache();
+    const e = { id: 'z', d: line(300), text: '10 Gbps' };
+    const first = placeBadges([e], { scale: 1, fontPx: 11, cache })[0];
+    const zoomed = placeBadges([e], { scale: 1.5, fontPx: 16, cache })[0];
+    expect(zoomed.w).toBeGreaterThan(first.w);
+    expect(zoomed.fraction).toBe(first.fraction);
+    expect(cache.searches).toBe(1);
+  });
+
   it('keeps the cached fraction during a drag (freeze) and drops entries of removed edges otherwise', () => {
     const cache = new BadgeCache();
     const e: BadgeEdge = { id: 'a', d: 'M0 0 L194 0 Q200 -12 206 0 L400 0', text: '10 Gbps' };
