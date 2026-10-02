@@ -8,7 +8,7 @@ import { LINK_SPEED_ATTR, parseSpeed } from '../../engine/linkSpeed';
 import { speedAttrs } from '../speedAttrs';
 
 const SOURCE_NAMES = new Set(['speed', 'bandwidth', 'link-speed', 'linkspeed']);
-const esc = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const xmlAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 /** Returns the page XML with link speed set on connectors that carry a parseable speed property, and how many were set. */
 export function mapVisioSpeeds(modelXml: string): { xml: string; count: number } {
@@ -26,14 +26,20 @@ export function mapVisioSpeeds(modelXml: string): { xml: string; count: number }
       break;
     }
   }
-  let xml = modelXml;
+  if (!found.size) return { xml: modelXml, count: 0 };
+  // One pass over the start tags: the id -> attributes map is looked up per tag (a regex per edge was quadratic).
+  const byRaw = new Map<string, Record<string, string>>();
+  for (const [id, attrs] of found) byRaw.set(xmlAttr(id), attrs);
   let count = 0;
-  for (const [id, attrs] of found) {
-    const re = new RegExp(`(<object[ \t\r\n][^>]*?[ \t\r\n]id="${esc(id.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'))}")`);
-    if (!re.test(xml)) continue;
-    const add = Object.entries(attrs).map(([k, v]) => ` ${k}="${v.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
-    xml = xml.replace(re, `$1${add}`);
+  const xml = modelXml.replace(/<object(?=\s)[^>]*>/g, (tag) => {
+    const m = /\sid="([^"]*)"/.exec(tag);
+    const attrs = m && byRaw.get(m[1]);
+    if (!m || !attrs) return tag;
+    byRaw.delete(m[1]); // the first object with that id, as before
     count++;
-  }
+    const add = Object.entries(attrs).map(([k, v]) => ` ${k}="${xmlAttr(v)}"`).join('');
+    const end = m.index + m[0].length;
+    return tag.slice(0, end) + add + tag.slice(end);
+  });
   return { xml, count };
 }

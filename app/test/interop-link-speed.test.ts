@@ -222,4 +222,20 @@ describe('vsdx speed property', () => {
     expect(out.xml.match(/link_speed=/g)).toHaveLength(1);
     expect(out.xml).toContain('id="a.b&amp;c" link_speed="1 Gbps"');
   });
+
+  it('handles many connectors in one pass with the same output as per-edge insertion', () => {
+    const n = 2000;
+    let body = '';
+    let want = '';
+    for (let i = 0; i < n; i++) {
+      const speed = i % 3 === 0 ? ' Speed="10G"' : i % 3 === 1 ? ' Speed="oops"' : '';
+      body += edgeObj(speed, `e${i}`);
+      want += i % 3 === 0 ? edgeObj(' Speed="10G"', `e${i}`).replace(`id="e${i}"`, `id="e${i}" link_speed="10 Gbps" link_speed_bps="10000000000"`) : edgeObj(speed, `e${i}`);
+    }
+    const t0 = performance.now();
+    const out = mapVisioSpeeds(xml(body));
+    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(out.count).toBe(Math.ceil(n / 3));
+    expect(out.xml).toBe(xml(want));
+  });
 });
