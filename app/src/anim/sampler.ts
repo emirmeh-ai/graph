@@ -49,12 +49,19 @@ export class PathTable {
 
 /**
  * Distances along a path of a flow's particles at time `t`, for one travel direction. Particles are spaced
- * PARTICLE_GAP apart and wrap around the path; nothing shows before the flow's start offset.
+ * `baseGap` (default PARTICLE_GAP) apart and wrap around the path; nothing shows before the flow's start offset.
  * `reverse` returns distances measured from the far end, so the same table serves both directions.
  */
-export function particleDistances(flow: Pick<Flow, 'speed' | 'offset'>, length: number, t: number, reverse: boolean): number[] {
+export function particleDistances(
+  flow: Pick<Flow, 'speed' | 'offset'>,
+  length: number,
+  t: number,
+  reverse: boolean,
+  baseGap: number = PARTICLE_GAP,
+): number[] {
   if (length <= 0 || t < flow.offset) return [];
-  const gap = Math.max(PARTICLE_GAP, length / MAX_PARTICLES);
+  // `baseGap` is the spacing the flow asks for (a faster link packs dots closer); a very long path still widens it to stay under MAX_PARTICLES.
+  const gap = Math.max(Number.isFinite(baseGap) && baseGap > 0 ? baseGap : PARTICLE_GAP, length / MAX_PARTICLES);
   const travelled = (t - flow.offset) * flow.speed;
   const phase = travelled % gap;
   const out: number[] = [];

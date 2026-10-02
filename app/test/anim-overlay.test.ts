@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TimelineClock } from '../src/anim/clock';
 import { AnimationOverlay } from '../src/anim/overlay';
 import type { CellInfo, EdgePath, EngineEvent } from '../src/engine/DiagramEngine';
@@ -85,5 +85,79 @@ describe('AnimationOverlay', () => {
     expect(f.host.querySelector('path')!.getAttribute('visibility')).toBe('hidden');
     overlay.draw(3);
     expect(f.host.querySelector('path')!.getAttribute('visibility')).toBe('visible');
+  });
+});
+
+describe('AnimationOverlay link speed', () => {
+  // jsdom has no path layout: give the probe a straight horizontal path of the length in its d attribute.
+  const proto = (window as unknown as { SVGElement: { prototype: Record<string, unknown> } }).SVGElement.prototype;
+  const saved = { len: proto.getTotalLength, at: proto.getPointAtLength };
+  beforeEach(() => {
+    proto.getTotalLength = function (this: Element) {
+      return Number(/L(\d+)/.exec(this.getAttribute('d') ?? '')?.[1] ?? 0);
+    };
+    proto.getPointAtLength = (n: number) => ({ x: n, y: 0 });
+  });
+  afterEach(() => {
+    proto.getTotalLength = saved.len;
+    proto.getPointAtLength = saved.at;
+  });
+
+  const dots = (host: SVGGElement, i: number) =>
+    Array.from(host.children[i].querySelectorAll('circle')).filter((c) => c.getAttribute('visibility') === 'visible');
+
+  it('uses the link speed for velocity and dot spacing when the flow follows it, and the stored values otherwise', () => {
+    const f = fakeEngine();
+    f.state.cells = [
+      edge('a', { anim_flow_1: 'style=particle;speed=50;follow=link', link_speed: '100 Gbps' }),
+      edge('b', { anim_flow_1: 'style=particle;speed=50', link_speed: '100 Gbps' }),
+      edge('c', { anim_flow_1: 'style=particle;speed=50;follow=link', link_speed: '10 Mbps' }),
+      edge('d', { anim_flow_1: 'style=particle;speed=50;follow=link' }),
+    ];
+    f.state.paths = ['a', 'b', 'c', 'd'].map((id) => ({ id, d: 'M0 0 L960 0' }));
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    overlay.draw(0.1);
+    const root = f.host.firstElementChild as SVGGElement;
+    const xs = (i: number) => dots(root as never, i).map((c) => Number(c.getAttribute('cx')));
+    // 100 Gbps: gap 24, 120 px/s -> 40 dots, first at 12.
+    expect(dots(root as never, 0)).toHaveLength(40);
+    expect(xs(0)[0]).toBeCloseTo(12, 1);
+    // Not following: stored speed 50, default gap 48 -> 20 dots, first at 5.
+    expect(dots(root as never, 1)).toHaveLength(20);
+    expect(xs(1)[0]).toBeCloseTo(5, 1);
+    // 10 Mbps: gap 64, 40 px/s -> 15 dots, first at 4.
+    expect(dots(root as never, 2)).toHaveLength(15);
+    expect(xs(2)[0]).toBeCloseTo(4, 1);
+    // Follows a link that has no speed: falls back to the stored values.
+    expect(dots(root as never, 3)).toHaveLength(20);
+    expect(xs(3)[0]).toBeCloseTo(5, 1);
+  });
+
+  it('re-reads the link speed on a user change but keeps drawing on a derived one', () => {
+    const f = fakeEngine();
+    f.state.cells = [edge('a', { anim_flow_1: 'style=particle;follow=link', link_speed: '10 Mbps' })];
+    f.state.paths = [{ id: 'a', d: 'M0 0 L960 0' }];
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    overlay.draw(0);
+    const root = f.host.firstElementChild as SVGGElement;
+    expect(dots(root as never, 0)).toHaveLength(15);
+    f.state.cells = [edge('a', { anim_flow_1: 'style=particle;follow=link', link_speed: '100 Gbps' })];
+    f.emit({ type: 'change', derived: true });
+    overlay.draw(0);
+    expect(dots(root as never, 0)).toHaveLength(15); // derived changes never edit attributes
+    f.emit({ type: 'change' });
+    overlay.draw(0);
+    expect(dots(root as never, 0)).toHaveLength(40);
+  });
+
+  it('keeps the per-flow cap of 200 dots on a very long fast path', () => {
+    const f = fakeEngine();
+    f.state.cells = [edge('a', { anim_flow_1: 'style=particle;follow=link;dir=both', link_speed: '400 Gbps' })];
+    f.state.paths = [{ id: 'a', d: 'M0 0 L100000' }];
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    overlay.draw(0);
+    const root = f.host.firstElementChild as SVGGElement;
+    expect(dots(root as never, 0).length).toBeLessThanOrEqual(401);
+    expect(dots(root as never, 0).length).toBeGreaterThan(300);
   });
 });

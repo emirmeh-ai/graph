@@ -1,6 +1,7 @@
 import type { DiagramEngine } from '../engine/DiagramEngine';
 import type { TimelineClock } from './clock';
 import { readFlows, type Flow } from './flows';
+import { effectiveFlowRate, type FlowRate } from './rate';
 import { PathTable, dashOffset, particleDistances } from './sampler';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -12,6 +13,10 @@ const MAX_DOTS = 3000;
 
 interface FlowView {
   flow: Flow;
+  /** Speed and dot spacing in force: from the link speed when the flow follows it, else the stored speed. */
+  rate: FlowRate;
+  /** What the sampler and dash offset read: the effective speed with the flow's start offset. */
+  timing: { speed: number; offset: number };
   /** Particle flows own a pool of circles that grows with the path; dash flows own one or two paths (forward, reverse). */
   dots: SVGCircleElement[];
   dashes: SVGPathElement[];
@@ -35,7 +40,7 @@ interface EdgeView {
 export class AnimationOverlay {
   private readonly root: SVGGElement;
   private readonly views = new Map<string, EdgeView>();
-  private flowsByEdge = new Map<string, Flow[]>();
+  private flowsByEdge = new Map<string, { flow: Flow; rate: FlowRate }[]>();
   private geometryDirty = true;
   private frame = 0;
   private dotBudget = MAX_DOTS;
@@ -110,11 +115,11 @@ export class AnimationOverlay {
   }
 
   private readFlows(): void {
-    const next = new Map<string, Flow[]>();
+    const next = new Map<string, { flow: Flow; rate: FlowRate }[]>();
     for (const cell of this.engine.getCells()) {
       if (cell.kind !== 'edge') continue;
       const flows = readFlows(cell.attrs);
-      if (flows.length) next.set(cell.id, flows);
+      if (flows.length) next.set(cell.id, flows.map((flow) => ({ flow, rate: effectiveFlowRate(flow, cell.attrs) })));
     }
     this.flowsByEdge = next;
   }
@@ -142,7 +147,7 @@ export class AnimationOverlay {
       if (view.signature !== signature) {
         view.group.replaceChildren();
         const owner = view;
-        view.flows = flows.map((flow) => this.buildFlow(owner, flow, d));
+        view.flows = flows.map(({ flow, rate }) => this.buildFlow(owner, flow, rate, d));
         view.signature = signature;
         view.d = d;
         view.table = null;
@@ -156,8 +161,8 @@ export class AnimationOverlay {
     }
   }
 
-  private buildFlow(view: EdgeView, flow: Flow, d: string): FlowView {
-    const fv: FlowView = { flow, dots: [], dashes: [], shown: 0 };
+  private buildFlow(view: EdgeView, flow: Flow, rate: FlowRate, d: string): FlowView {
+    const fv: FlowView = { flow, rate, timing: { speed: rate.speed, offset: flow.offset }, dots: [], dashes: [], shown: 0 };
     if (flow.style === 'dash') {
       const passes = flow.direction === 'both' ? 2 : 1;
       for (let i = 0; i < passes; i++) {
@@ -203,7 +208,7 @@ export class AnimationOverlay {
       if (flow.style === 'dash') {
         fv.dashes.forEach((p, i) => {
           const reverse = flow.direction === 'reverse' || (flow.direction === 'both' && i === 1);
-          p.setAttribute('stroke-dashoffset', String(dashOffset(flow, time, reverse) + (i === 1 ? (DASH + GAP) / 2 : 0)));
+          p.setAttribute('stroke-dashoffset', String(dashOffset(fv.timing, time, reverse) + (i === 1 ? (DASH + GAP) / 2 : 0)));
           p.setAttribute('visibility', time < flow.offset ? 'hidden' : 'visible');
         });
         continue;
@@ -212,8 +217,11 @@ export class AnimationOverlay {
       if (!table) continue;
       let dists =
         flow.direction === 'both'
-          ? [...particleDistances(flow, table.length, time, false), ...particleDistances(flow, table.length, time, true)]
-          : particleDistances(flow, table.length, time, flow.direction === 'reverse');
+          ? [
+              ...particleDistances(fv.timing, table.length, time, false, fv.rate.gap),
+              ...particleDistances(fv.timing, table.length, time, true, fv.rate.gap),
+            ]
+          : particleDistances(fv.timing, table.length, time, flow.direction === 'reverse', fv.rate.gap);
       if (dists.length > this.dotBudget) dists = dists.slice(0, this.dotBudget);
       this.dotBudget -= dists.length;
       while (fv.dots.length < dists.length) {
