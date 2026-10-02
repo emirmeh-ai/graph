@@ -20,6 +20,7 @@ import { SegmentedTabs, tabId, tabPanelId } from './SegmentedTabs';
 import { EmptyState } from './EmptyState';
 import { StatusPill } from './StatusPill';
 import { Notices } from './Toast';
+import { useSpeedBadgesPref } from './speedBadgesPref';
 import { Toolbar, type PanelToggles } from './Toolbar';
 import { UpdatePrompt } from './UpdatePrompt';
 import { inspectorMeetsStack, useFreeArea, type Insets } from './useFreeArea';
@@ -113,6 +114,7 @@ export function App() {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [updateShown, setUpdateShown] = useState(false);
   const below = useBelowMd();
+  const [speedBadges, setSpeedBadges] = useSpeedBadgesPref(session?.engine);
   const coarse = useMedia('(pointer: coarse)');
   // The icon palette is mounted on first visit and then kept (hidden when the other tab shows), so its search and scroll survive tab switches.
   const [iconsSeen, setIconsSeen] = useState(false);
@@ -152,6 +154,8 @@ export function App() {
     onToggleRail: () => setRailVisible((v) => !v),
     inspectorOpen,
     onToggleInspector: () => setInspectorOpen((v) => !v),
+    speedBadges,
+    onToggleSpeedBadges: () => setSpeedBadges(!speedBadges),
     animationOpen,
     onToggleAnimation: () => {
       // Below md the bottom cards are in flow and share a short screen: one at a time.

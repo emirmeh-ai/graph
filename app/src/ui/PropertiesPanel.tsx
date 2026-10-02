@@ -2,11 +2,13 @@ import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import type { CellInfo, ConnectorType, DiagramEngine } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
-import { Input, Select } from './controls';
+import { speedChange, speedOf } from '../engine/linkSpeed';
+import { Button, Input, Select } from './controls';
 import { Icon } from './Icon';
-import { CONNECTOR_TYPES, ROLES, attrChange, connectorTypeOf, labelText, panelModel, shouldCommit } from './properties';
+import { CONNECTOR_TYPES, ROLES, attrChange, bulkAnimateChanges, bulkSpeedChanges, connectorTypeOf, labelText, panelModel, sharedSpeed, shouldCommit } from './properties';
 import { composing } from './scheduleKeys';
 import { Section, useSectionState } from './Section';
+import { SpeedField } from './SpeedField';
 
 /** Commits on blur or Enter, reverts on Escape; never per keystroke, so one edit is one undo step. */
 function TextField({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {
@@ -88,6 +90,7 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
   const model = useMemo(() => panelModel(engine.getCells(), selectedIds), [engine, revision, selectedIds]);
   void revision;
   const sections = useSectionState(SECTION_KEY, openByDefault);
+  const shared = useMemo(() => (model.kind === 'edges' ? sharedSpeed(model.edges) : { mixed: false, text: '' }), [model]);
 
   // Fields are keyed by cell and stored value, so they reset after an undo or when another cell is selected.
   const text = (cell: CellInfo, label: string, attr: string) => (
@@ -171,13 +174,45 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
                 onCommit={(v) => controller.setSelectionConnectorType((v || null) as ConnectorType | null)}
                 options={CONNECTOR_TYPES}
               />
+              <SpeedField
+                key={`${model.cell.id}:speed:${model.cell.attrs.link_speed ?? ''}:${model.cell.attrs.link_speed_bps ?? ''}`}
+                label="Link speed"
+                value={speedOf(model.cell.attrs).text}
+                onCommit={(v) => engine.updateAttributes([speedChange(model.cell.id, v)])}
+              />
               {text(model.cell, 'Circuit', 'circuit')}
               {text(model.cell, 'VLAN', 'vlan')}
             </>,
           )}
         </>
       )}
-      {(model.kind === 'vertex' || model.kind === 'edge') && (
+      {model.kind === 'edges' && (
+        <>
+          {heading(`${model.edges.length} connectors`, 'Connectors')}
+          {section(
+            'details',
+            'Details',
+            <>
+              <SpeedField
+                key={`${model.edges.map((e) => `${e.id}:${e.attrs.link_speed ?? ''}:${e.attrs.link_speed_bps ?? ''}`).join('|')}`}
+                label={`Link speed (${model.edges.length} connectors)`}
+                value={shared.text}
+                mixed={shared.mixed}
+                onCommit={(v) => engine.updateAttributes(bulkSpeedChanges(model.edges, v))}
+              />
+              <Button variant="outline" className="w-full" onClick={() => engine.updateAttributes(bulkAnimateChanges(model.edges))}>
+                Animate by link speed
+              </Button>
+              {model.ignored > 0 && (
+                <p className="text-small text-text-muted">
+                  {model.ignored} selected {model.ignored === 1 ? 'item is' : 'items are'} not connectors and {model.ignored === 1 ? 'is' : 'are'} left unchanged.
+                </p>
+              )}
+            </>,
+          )}
+        </>
+      )}
+      {(model.kind === 'vertex' || model.kind === 'edge' || model.kind === 'edges') && (
         <p className="px-1 pt-1 text-small text-text-muted">Text fields apply when you press Enter or leave the field. Esc cancels.</p>
       )}
     </div>

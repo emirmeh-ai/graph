@@ -1,5 +1,21 @@
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type Ref,
+  type SelectHTMLAttributes,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { Icon, isIconName, type IconName } from './Icon';
+import { shouldCommit } from './properties';
+import { composing } from './scheduleKeys';
 import { Tooltip, splitTitle } from './Tooltip';
 
 /**
@@ -154,4 +170,314 @@ export function Select({ className = '', ...rest }: SelectHTMLAttributes<HTMLSel
 
 export function Input({ className = '', ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...rest} className={`${FIELD} ${className}`} />;
+}
+
+export interface ComboboxOption {
+  /** What is committed (and shown in the field) when the option is picked. */
+  value: string;
+  /** What the row shows; defaults to `value`. */
+  label?: string;
+  /** Extra strings the typed text is matched against by prefix (for example the parsed bits per second). */
+  keywords?: string[];
+}
+
+export interface ComboboxProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue' | 'onChange' | 'onKeyDown' | 'role' | 'list'> {
+  /** The stored value. The draft resets to it whenever it changes. */
+  value: string;
+  options: ComboboxOption[];
+  /** Called with the typed text on Enter, Tab or blur (only when it differs from `value`, see shouldCommit), and with the value of a picked option. */
+  onCommit: (text: string) => void;
+  /** Visible text under the field, tied to the input by aria-describedby. */
+  hint?: ReactNode;
+  /** Extra ids for aria-describedby. */
+  describedBy?: string;
+  /** Option filter while the user has typed. Default: prefix match (case-insensitive) on label, value and keywords. */
+  filter?: (option: ComboboxOption, typed: string) => boolean;
+  /** Render the list in a fixed-position portal (for a scroll container): it flips above when low on room and closes on scroll and resize. */
+  portal?: boolean;
+  /** False: ArrowUp/ArrowDown on a closed list are not taken (they reach `onKeyDown`), and the list opens with Alt+ArrowDown, a click or typing. Default true. */
+  openOnArrow?: boolean;
+  /** Reports the popup opening and closing, so a host (the schedule cell) can leave ArrowUp/ArrowDown/Enter to the list while it is open. */
+  onOpenChange?: (open: boolean) => void;
+  /**
+   * Keys the combobox did not consume. ArrowUp/ArrowDown/Enter/Home/End while the list is open, and the Escape that closed it,
+   * are consumed (preventDefault and stopPropagation). Enter on a closed list commits first and is then passed on. Composing (IME) keys are never touched.
+   */
+  onKeyDown?: (e: ReactKeyboardEvent<HTMLInputElement>) => void;
+  /** Called after the second Escape reverted the draft. Without it the field blurs, like the panel's text fields. */
+  onCancel?: () => void;
+  inputRef?: Ref<HTMLInputElement>;
+}
+
+const defaultFilter = (o: ComboboxOption, typed: string) => {
+  const t = typed.trim().toLowerCase();
+  if (!t) return true;
+  return [o.label ?? o.value, o.value, ...(o.keywords ?? [])].some((s) => s.toLowerCase().startsWith(t));
+};
+
+const LIST_MAX = 240;
+
+/**
+ * ARIA 1.2 editable combobox with list autocomplete: free text is always allowed, presets are offered in a listbox.
+ * The text commits like the panel's text fields (Enter, Tab or blur). The first Escape closes the list, the second reverts the draft.
+ */
+export function Combobox({
+  value,
+  options,
+  onCommit,
+  hint,
+  describedBy,
+  filter = defaultFilter,
+  portal = false,
+  openOnArrow = true,
+  onOpenChange,
+  onKeyDown,
+  onCancel,
+  inputRef,
+  className = '',
+  id: idProp,
+  disabled,
+  onBlur,
+  onFocus,
+  ...rest
+}: ComboboxProps) {
+  const auto = useId();
+  const id = idProp ?? auto;
+  const listId = `${id}-list`;
+  const hintId = `${id}-hint`;
+  const [draft, setDraft] = useState(value);
+  const [typed, setTyped] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
+  const cancelled = useRef(false);
+  const committed = useRef<string | null>(null);
+  const input = useRef<HTMLInputElement | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    setDraft(value);
+    committed.current = null;
+  }, [value]);
+
+  const shown = useMemo(() => (typed ? options.filter((o) => filter(o, draft)) : options), [options, typed, draft, filter]);
+  const isOpen = open && shown.length > 0 && !disabled;
+
+  const lastOpen = useRef(false);
+  const openCb = useRef(onOpenChange);
+  openCb.current = onOpenChange;
+  useEffect(() => {
+    if (lastOpen.current !== isOpen) {
+      lastOpen.current = isOpen;
+      openCb.current?.(isOpen);
+    }
+  });
+  useEffect(
+    () => () => {
+      if (lastOpen.current) openCb.current?.(false);
+    },
+    [],
+  );
+
+  const setOpen = (o: boolean) => {
+    setOpenState(o);
+    if (!o) setActive(-1);
+  };
+
+  // Fixed-position placement: below the input, or above when there is not room; recomputed when the list opens or narrows.
+  useLayoutEffect(() => {
+    if (!portal || !isOpen || !input.current) return;
+    const r = input.current.getBoundingClientRect();
+    const h = Math.min(LIST_MAX, list.current?.scrollHeight ?? LIST_MAX);
+    const below = window.innerHeight - r.bottom;
+    setPos(
+      below < h + 4 && r.top > below
+        ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 2 }
+        : { left: r.left, width: r.width, top: r.bottom + 2 },
+    );
+  }, [portal, isOpen, shown.length]);
+
+  useEffect(() => {
+    if (!portal || !isOpen) return;
+    const close = (e: Event) => {
+      if (e.target instanceof Node && list.current?.contains(e.target)) return; // scrolling the list itself
+      setOpen(false);
+    };
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [portal, isOpen]);
+
+  // Keep the active row in view.
+  useEffect(() => {
+    if (isOpen && active >= 0) document.getElementById(`${id}-opt-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [isOpen, active, id]);
+
+  const commit = (text: string) => {
+    if (committed.current === text) return;
+    if (shouldCommit(text, value, false)) {
+      committed.current = text;
+      onCommit(text);
+    }
+  };
+  const pick = (i: number) => {
+    const o = shown[i];
+    if (!o) return;
+    setDraft(o.value);
+    setTyped(false);
+    setOpen(false);
+    commit(o.value);
+  };
+
+  const handleKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (composing({ isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return; // the IME owns the keys
+    const n = shown.length;
+    const take = () => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    switch (e.key) {
+      case 'ArrowDown':
+      case 'ArrowUp': {
+        const down = e.key === 'ArrowDown';
+        if (!isOpen) {
+          if (!openOnArrow && !(down && e.altKey)) break;
+          if (n === 0) break;
+          take();
+          setOpen(true);
+          const sel = shown.findIndex((o) => o.value === value);
+          setActive(sel >= 0 ? sel : down ? 0 : n - 1);
+          return;
+        }
+        take();
+        setActive((a) => (a < 0 ? (down ? 0 : n - 1) : (a + (down ? 1 : -1) + n) % n));
+        return;
+      }
+      case 'Home':
+      case 'End':
+        if (isOpen) {
+          take();
+          setActive(e.key === 'Home' ? 0 : n - 1);
+          return;
+        }
+        break;
+      case 'Enter':
+        if (isOpen && active >= 0) {
+          take();
+          pick(active);
+          return;
+        }
+        if (isOpen) setOpen(false);
+        commit(draft);
+        break; // passed on: a host may move to the next row
+      case 'Escape':
+        take();
+        if (isOpen) {
+          setOpen(false);
+          return;
+        }
+        cancelled.current = true;
+        setDraft(value);
+        setTyped(false);
+        if (onCancel) onCancel();
+        else e.currentTarget.blur();
+        return;
+      case 'Tab':
+        setOpen(false); // the blur that follows commits
+        break;
+    }
+    onKeyDown?.(e);
+  };
+
+  const listbox = isOpen && (
+    <ul
+      ref={list}
+      id={listId}
+      role="listbox"
+      aria-label={rest['aria-label']}
+      onMouseDown={(e) => e.preventDefault()} // keep focus in the input: a click on a row must not blur and commit the draft
+      style={
+        portal
+          ? { position: 'fixed', left: pos?.left, width: pos?.width, top: pos?.top, bottom: pos?.bottom, maxHeight: LIST_MAX, visibility: pos ? 'visible' : 'hidden' }
+          : { maxHeight: LIST_MAX }
+      }
+      className={`z-50 overflow-auto rounded-field border border-border-strong bg-raised py-1 text-body text-text shadow-lg ${portal ? '' : 'absolute inset-x-0 top-full mt-0.5'}`}
+    >
+      {shown.map((o, i) => {
+        const selected = o.value === value;
+        return (
+          <li
+            key={o.value}
+            id={`${id}-opt-${i}`}
+            role="option"
+            aria-selected={selected}
+            onClick={() => pick(i)}
+            onMouseMove={() => active !== i && setActive(i)}
+            className={`flex min-h-7 cursor-pointer items-center px-2 pointer-coarse:min-h-11 ${
+              i === active ? 'bg-accent-soft text-accent-text ring-1 ring-inset ring-accent-text' : 'hover:bg-panel'
+            } ${selected ? 'font-semibold' : ''}`}
+          >
+            {o.label ?? o.value}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const described = [describedBy, hint ? hintId : undefined].filter(Boolean).join(' ') || undefined;
+  return (
+    <div className="relative">
+      <input
+        {...rest}
+        id={id}
+        ref={(el) => {
+          input.current = el;
+          if (typeof inputRef === 'function') inputRef(el);
+          else if (inputRef) (inputRef as { current: HTMLInputElement | null }).current = el;
+        }}
+        type="text"
+        role="combobox"
+        autoComplete="off"
+        spellCheck={false}
+        aria-autocomplete="list"
+        aria-expanded={isOpen}
+        aria-controls={listId}
+        aria-activedescendant={isOpen && active >= 0 ? `${id}-opt-${active}` : undefined}
+        aria-describedby={described}
+        disabled={disabled}
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setTyped(true);
+          committed.current = null;
+          setActive(-1);
+          setOpen(true);
+        }}
+        onFocus={(e) => {
+          cancelled.current = false;
+          onFocus?.(e);
+        }}
+        onClick={() => !disabled && setOpen(true)}
+        onBlur={(e) => {
+          setOpen(false);
+          setTyped(false);
+          if (!cancelled.current) commit(draft);
+          cancelled.current = false;
+          onBlur?.(e);
+        }}
+        onKeyDown={handleKey}
+        className={`${FIELD} w-full ${className}`}
+      />
+      {portal && listbox ? createPortal(listbox, document.body) : listbox}
+      {hint && (
+        <p id={hintId} className="mt-0.5 text-small text-text-muted">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
 }

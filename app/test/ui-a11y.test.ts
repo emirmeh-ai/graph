@@ -5,6 +5,8 @@ import { MenuButton } from '../src/ui/MenuButton';
 import { Drawer } from '../src/ui/Drawer';
 import { NoticeToast } from '../src/ui/Toast';
 import { ImportTextDialog } from '../src/ui/ImportTextDialog';
+import { Combobox } from '../src/ui/controls';
+import { SpeedField } from '../src/ui/SpeedField';
 
 (globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -442,5 +444,241 @@ describe('ImportTextDialog discard guard', () => {
     await click(Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Import')!);
     expect(host.querySelector('[role=alert]')?.textContent).toBe('Could not import: bad input');
     expect(area.value).toBe('nonsense');
+  });
+});
+
+describe('Combobox (editable, list autocomplete)', () => {
+  const OPTS = [{ value: 'Alpha' }, { value: 'Beta' }, { value: 'Gamma' }];
+  const setup = async (extra: Record<string, unknown> = {}, value = 'Beta') => {
+    const onCommit = vi.fn();
+    const onOpenChange = vi.fn();
+    const onKeyDown = vi.fn();
+    const host = await mount(createElement(Combobox, { 'aria-label': 'Pick', value, options: OPTS, onCommit, onOpenChange, onKeyDown, hint: 'A hint', ...extra }));
+    const input = host.querySelector<HTMLInputElement>('input')!;
+    input.focus();
+    return { host, input, onCommit, onOpenChange, onKeyDown };
+  };
+  const type = (input: HTMLInputElement, v: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+  const options = () => Array.from(document.querySelectorAll<HTMLElement>('[role=option]'));
+
+  it('has the ARIA 1.2 roles and states, closed then open', async () => {
+    const { input } = await setup();
+    expect(input.getAttribute('role')).toBe('combobox');
+    expect(input.getAttribute('aria-autocomplete')).toBe('list');
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[role=listbox]')).toBeNull();
+    await key(input, 'ArrowDown');
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    const list = document.querySelector('[role=listbox]')!;
+    expect(input.getAttribute('aria-controls')).toBe(list.id);
+    expect(options().map((o) => o.textContent)).toEqual(['Alpha', 'Beta', 'Gamma']);
+    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[1].id); // opens on the current value
+  });
+
+  it('the hint is visible text tied to the input by aria-describedby', async () => {
+    const { input } = await setup();
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe('A hint');
+  });
+
+  it('ArrowDown/ArrowUp move the active option (wrapping), Home and End jump', async () => {
+    const { input } = await setup();
+    await key(input, 'ArrowDown'); // opens on Beta
+    await key(input, 'ArrowDown');
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[2].id);
+    await key(input, 'ArrowDown');
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[0].id); // wrapped
+    await key(input, 'ArrowUp');
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[2].id);
+    await key(input, 'Home');
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[0].id);
+    await key(input, 'End');
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[2].id);
+  });
+
+  it('ArrowUp on a closed list with no value opens it on the last option', async () => {
+    const { input } = await setup({}, '');
+    await key(input, 'ArrowUp');
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[2].id);
+  });
+
+  it('Enter picks the active option and commits it', async () => {
+    const { input, onCommit } = await setup();
+    await key(input, 'ArrowDown');
+    await key(input, 'ArrowDown');
+    await key(input, 'Enter');
+    expect(onCommit).toHaveBeenCalledWith('Gamma');
+    expect(input.value).toBe('Gamma');
+    expect(document.querySelector('[role=listbox]')).toBeNull();
+  });
+
+  it('Enter with no active option commits the typed text once and passes the key on', async () => {
+    const { input, onCommit, onKeyDown } = await setup();
+    await type(input, 'custom');
+    await key(input, 'Enter');
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith('custom');
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    await act(async () => input.blur());
+    expect(onCommit).toHaveBeenCalledTimes(1); // the blur does not write it twice
+  });
+
+  it('typing filters by prefix and keeps free text', async () => {
+    const { input } = await setup();
+    await type(input, 'ga');
+    expect(options().map((o) => o.textContent)).toEqual(['Gamma']);
+    await type(input, 'zzz');
+    expect(document.querySelector('[role=listbox]')).toBeNull();
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    expect(input.value).toBe('zzz');
+  });
+
+  it('first Escape closes the list, second reverts the draft; nothing is committed', async () => {
+    const { input, onCommit } = await setup();
+    await type(input, 'Al');
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => void input.dispatchEvent(esc));
+    expect(esc.defaultPrevented).toBe(true);
+    expect(document.querySelector('[role=listbox]')).toBeNull();
+    expect(input.value).toBe('Al');
+    await key(input, 'Escape');
+    expect(input.value).toBe('Beta');
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(input); // default: blurs like the panel text fields
+  });
+
+  it('blur commits a changed draft; an unchanged draft writes nothing', async () => {
+    const { input, onCommit } = await setup();
+    await act(async () => input.blur());
+    expect(onCommit).not.toHaveBeenCalled();
+    input.focus();
+    await type(input, 'Delta');
+    await act(async () => input.blur());
+    expect(onCommit).toHaveBeenCalledWith('Delta');
+  });
+
+  it('Tab closes the list and commits through the blur, without cancelling the Tab', async () => {
+    const { input, onCommit } = await setup();
+    await type(input, 'Del');
+    const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    await act(async () => void input.dispatchEvent(ev));
+    expect(ev.defaultPrevented).toBe(false);
+    expect(document.querySelector('[role=listbox]')).toBeNull();
+    await act(async () => input.blur());
+    expect(onCommit).toHaveBeenCalledWith('Del');
+  });
+
+  it('clicking a row picks it', async () => {
+    const { input, onCommit } = await setup();
+    await key(input, 'ArrowDown');
+    await click(options()[0]);
+    expect(onCommit).toHaveBeenCalledWith('Alpha');
+  });
+
+  it('never takes keys during IME composition', async () => {
+    const { input, onKeyDown, onCommit } = await setup();
+    await type(input, 'Al');
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
+      await act(async () => void input.dispatchEvent(ev));
+      expect(ev.defaultPrevented).toBe(false);
+    }
+    const down = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true, isComposing: true });
+    await act(async () => void input.dispatchEvent(down));
+    expect(down.defaultPrevented).toBe(false);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(onKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('onOpenChange reports opening and closing; with openOnArrow=false a closed list leaves the arrows to the host', async () => {
+    const { input, onOpenChange, onKeyDown } = await setup({ openOnArrow: false });
+    await key(input, 'ArrowDown');
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role=listbox]')).toBeNull();
+    await key(input, 'ArrowDown', { altKey: true }); // Alt+ArrowDown opens
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    await key(input, 'ArrowDown'); // open: the list owns it
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    await key(input, 'Escape');
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('portal mode renders the list in the body, fixed, and closes it on scroll and resize', async () => {
+    const { host, input } = await setup({ portal: true });
+    await key(input, 'ArrowDown');
+    const list = document.querySelector<HTMLElement>('[role=listbox]')!;
+    expect(host.contains(list)).toBe(false);
+    expect(list.style.position).toBe('fixed');
+    await act(async () => void window.dispatchEvent(new window.Event('resize')));
+    expect(document.querySelector('[role=listbox]')).toBeNull();
+    await key(input, 'ArrowDown');
+    await act(async () => void document.body.dispatchEvent(new window.Event('scroll')));
+    expect(document.querySelector('[role=listbox]')).toBeNull();
+  });
+
+  it('rows and field carry the 24px / 44px (coarse) target size classes', async () => {
+    const { input } = await setup();
+    await key(input, 'ArrowDown');
+    expect(input.className).toContain('min-h-7');
+    expect(input.className).toContain('pointer-coarse:min-h-11');
+    for (const o of options()) expect(o.className).toContain('pointer-coarse:min-h-11');
+  });
+});
+
+describe('SpeedField', () => {
+  const field = async (value: string, extra: Record<string, unknown> = {}) => {
+    const onCommit = vi.fn();
+    const host = await mount(createElement(SpeedField, { label: 'Link speed', value, onCommit, ...extra }));
+    return { host, onCommit, input: host.querySelector<HTMLInputElement>('input')! };
+  };
+  const type = (input: HTMLInputElement, v: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+  const remount = async () => {
+    const r = root!;
+    root = undefined;
+    await act(async () => r.unmount());
+    document.body.innerHTML = '';
+  };
+
+  it('offers the presets, labelled, with the current one selected', async () => {
+    const { host, input } = await field('10 Gbps');
+    expect(host.querySelector('label')!.textContent).toBe('Link speed');
+    await key(input, 'ArrowDown');
+    const rows = Array.from(document.querySelectorAll('[role=option]'));
+    expect(rows.map((r) => r.textContent)).toEqual(['10 Mbps', '100 Mbps', '1 Gbps', '2.5 Gbps', '10 Gbps', '25 Gbps', '40 Gbps', '100 Gbps', '400 Gbps']);
+    expect(rows.filter((r) => r.getAttribute('aria-selected') === 'true').map((r) => r.textContent)).toEqual(['10 Gbps']);
+  });
+
+  it('typed text that parses to a preset offers it (10g -> 10 Gbps) and commits the raw text for speedChange to normalise', async () => {
+    const { input, onCommit } = await field('');
+    await type(input, '10g');
+    expect(Array.from(document.querySelectorAll('[role=option]')).map((r) => r.textContent)).toEqual(['10 Gbps']);
+    await key(input, 'Enter');
+    expect(onCommit).toHaveBeenCalledWith('10g');
+  });
+
+  it('shows a visible hint for text that is not a speed, and none for a speed', async () => {
+    const bad = await field('fast');
+    expect(document.getElementById(bad.input.getAttribute('aria-describedby')!)?.textContent).toContain('Not recognised as a speed');
+    await remount();
+    const bare = await field('10');
+    expect(document.getElementById(bare.input.getAttribute('aria-describedby')!)?.textContent).toContain('Add a unit');
+    await remount();
+    const ok = await field('1 Gbps');
+    expect(ok.input.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('mixed shows an empty value with a Mixed placeholder', async () => {
+    const { input } = await field('10 Gbps', { mixed: true });
+    expect(input.value).toBe('');
+    expect(input.placeholder).toBe('Mixed');
   });
 });

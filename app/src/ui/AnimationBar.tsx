@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { TimelineClock } from '../anim/clock';
-import { DEFAULT_FLOW, LEGACY_FLOW_ID, MAX_FLOWS_PER_EDGE, legacyClear, migrateLegacyChange, nextFlowId, readFlows, removeFlowChange, setFlowChange, type Flow, type FlowDirection, type FlowStyle } from '../anim/flows';
+import { LEGACY_FLOW_ID, MAX_FLOWS_PER_EDGE, legacyClear, migrateLegacyChange, readFlows, removeFlowChange, setFlowChange, type Flow, type FlowDirection, type FlowStyle } from '../anim/flows';
 import type { AnimationOverlay } from '../anim/overlay';
 import { FLOW_PALETTE } from '../anim/palette';
+import { effectiveFlowRate } from '../anim/rate';
+import { speedOf } from '../engine/linkSpeed';
 import type { DiagramEngine } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { Button, Input, Select } from './controls';
+import { newFlowFor } from './properties';
 
 /** Length of the scrub bar in seconds; the clock itself is not limited. */
 const SCRUB_SECONDS = 60;
@@ -75,7 +78,7 @@ function Transport({ anim }: { anim: AnimationSession }) {
   );
 }
 
-function NumberField({ label, value, min, onCommit }: { label: string; value: number; min: number; onCommit: (n: number) => void }) {
+function NumberField({ label, value, min, onCommit, disabled, describedBy }: { label: string; value: number; min: number; onCommit: (n: number) => void; disabled?: boolean; describedBy?: string }) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
   const commit = () => {
@@ -88,6 +91,8 @@ function NumberField({ label, value, min, onCommit }: { label: string; value: nu
       {label}{' '}
       <Input
         aria-label={label}
+        aria-describedby={describedBy}
+        disabled={disabled}
         type="number"
         value={draft}
         min={min}
@@ -100,6 +105,8 @@ function NumberField({ label, value, min, onCommit }: { label: string; value: nu
   );
 }
 
+const MATCH_TIP = 'Scales dot speed and spacing to the link speed. This is the nominal capacity of the link, not live traffic.';
+
 function FlowRow({ edgeId, attrs, flow, engine }: { edgeId: string; attrs: Record<string, string>; flow: Flow; engine: DiagramEngine }) {
   const write = (patch: Partial<Flow>) =>
     engine.updateAttributes([
@@ -108,6 +115,12 @@ function FlowRow({ edgeId, attrs, flow, engine }: { edgeId: string; attrs: Recor
   const remove = () =>
     engine.updateAttributes([flow.id === LEGACY_FLOW_ID ? { id: edgeId, attrs: legacyClear(attrs) } : removeFlowChange(edgeId, flow.id)]);
   const inPalette = FLOW_PALETTE.some((p) => p.hex === flow.color);
+  const hintId = useId();
+  const tipId = useId();
+  const hasSpeed = speedOf(attrs).bps !== null;
+  const rate = effectiveFlowRate(flow, attrs);
+  // A flow that already follows a speed the edge no longer has can still be switched off.
+  const canMatch = hasSpeed || flow.followLink;
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="flow-row">
       <Select aria-label="Flow colour" value={flow.color} onChange={(e) => write({ color: e.target.value })}>
@@ -118,7 +131,33 @@ function FlowRow({ edgeId, attrs, flow, engine }: { edgeId: string; attrs: Recor
         ))}
         {!inPalette && <option value={flow.color}>{flow.color}</option>}
       </Select>
-      <NumberField label="Speed" value={flow.speed} min={1} onCommit={(speed) => write({ speed })} />
+      <label className="inline-flex min-h-7 items-center gap-1 text-small text-text-muted pointer-coarse:min-h-11" title={MATCH_TIP}>
+        <input
+          type="checkbox"
+          checked={flow.followLink}
+          disabled={!canMatch}
+          aria-describedby={`${tipId}${hasSpeed ? '' : ` ${hintId}`}`}
+          onChange={(e) => write({ followLink: e.target.checked })}
+          className="size-4 accent-accent pointer-coarse:size-6"
+        />
+        Match link speed
+      </label>
+      <span id={tipId} className="sr-only">
+        {MATCH_TIP}
+      </span>
+      {!hasSpeed && (
+        <span id={hintId} className="text-small text-text-muted">
+          Set a link speed on this connector to match it.
+        </span>
+      )}
+      <NumberField
+        label="Speed"
+        value={rate.followed ? Math.round(rate.speed) : flow.speed}
+        min={1}
+        disabled={rate.followed}
+        describedBy={rate.followed ? tipId : undefined}
+        onCommit={(speed) => write({ speed })}
+      />
       <Select aria-label="Flow direction" value={flow.direction} onChange={(e) => write({ direction: e.target.value as FlowDirection })}>
         <option value="forward">Forward</option>
         <option value="reverse">Reverse</option>
@@ -156,7 +195,7 @@ function FlowEditor({ engine, controller }: { engine: DiagramEngine; controller:
         <Button
           variant="outline"
           disabled={flows.length >= MAX_FLOWS_PER_EDGE}
-          onClick={() => engine.updateAttributes([setFlowChange(edge.id, { id: nextFlowId(edge.attrs), ...DEFAULT_FLOW })])}
+          onClick={() => engine.updateAttributes([setFlowChange(edge.id, newFlowFor(edge.attrs))])}
         >
           Add flow
         </Button>

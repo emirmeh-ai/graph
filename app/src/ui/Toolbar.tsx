@@ -95,6 +95,9 @@ export interface PanelToggles {
   /** The animation card. */
   animationOpen?: boolean;
   onToggleAnimation?: () => void;
+  /** View menu: draw the link speed badge on connectors (a per-user preference, not saved in the file). */
+  speedBadges?: boolean;
+  onToggleSpeedBadges?: () => void;
 }
 
 export function Toolbar({
@@ -312,6 +315,18 @@ export function Toolbar({
           <MenuButton label="Arrange" icon="arrange" variant="ghost" title="Group, align, space and auto-arrange shapes" items={arrangeItems} onSelect={onArrange}>
             <span className="max-xl:hidden">Arrange</span>
           </MenuButton>
+          {panels?.onToggleSpeedBadges && (
+            <MenuButton
+              label="View"
+              icon="eye"
+              variant="ghost"
+              title="View options"
+              items={[{ value: 'speedBadges', label: 'Show link speed', checked: !!panels.speedBadges }]}
+              onSelect={() => panels.onToggleSpeedBadges?.()}
+            >
+              <span className="max-xl:hidden">View</span>
+            </MenuButton>
+          )}
           {panels?.onToggleAnimation && (
             <Button
               active={panels.animationOpen}
