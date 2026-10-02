@@ -20,6 +20,11 @@ export interface Flow {
   style: FlowStyle;
   /** Delay before the flow starts, in seconds (>= 0). */
   offset: number;
+  /**
+   * Take speed and dot spacing from the edge's link speed (see rate.ts) instead of `speed`. Stored as `follow=link`,
+   * written only when true, so existing attribute values do not change; older builds skip the unknown key and use `speed`.
+   */
+  followLink: boolean;
 }
 
 export const FLOW_ATTR_PREFIX = 'anim_flow_';
@@ -31,6 +36,7 @@ export const DEFAULT_FLOW: Omit<Flow, 'id'> = {
   direction: 'forward',
   style: 'particle',
   offset: 0,
+  followLink: false,
 };
 
 const ID_RE = /^[a-z0-9]{1,16}$/;
@@ -43,7 +49,8 @@ export function flowAttrName(id: string): string {
 }
 
 export function serializeFlow(flow: Flow): string {
-  return `color=${flow.color};speed=${flow.speed};dir=${flow.direction};style=${flow.style};offset=${flow.offset}`;
+  const base = `color=${flow.color};speed=${flow.speed};dir=${flow.direction};style=${flow.style};offset=${flow.offset}`;
+  return flow.followLink ? `${base};follow=link` : base;
 }
 
 /** Parses one attribute value; invalid or missing parts fall back to the defaults. Null when the id is invalid. */
@@ -63,6 +70,7 @@ export function parseFlow(id: string, value: string): Flow | null {
       const n = Number(val);
       if (Number.isFinite(n) && n >= 0) flow.offset = n;
     } else if (key === 'dir' && (DIRECTIONS as readonly string[]).includes(val)) flow.direction = val as FlowDirection;
+    else if (key === 'follow') flow.followLink = val === 'link';
     else if (key === 'style' && (STYLES as readonly string[]).includes(val)) flow.style = val as FlowStyle;
   }
   return flow;

@@ -6,7 +6,7 @@ import { CANVAS_BACKGROUND, FLOW_PALETTE } from '../src/anim/palette';
 
 describe('flow attributes', () => {
   it('round-trips a flow through its attribute value', () => {
-    const flow = { id: 'a1', color: '#15803d', speed: 120, direction: 'both' as const, style: 'dash' as const, offset: 1.5 };
+    const flow = { id: 'a1', color: '#15803d', speed: 120, direction: 'both' as const, style: 'dash' as const, offset: 1.5, followLink: false };
     expect(parseFlow('a1', serializeFlow(flow))).toEqual(flow);
   });
 
@@ -137,7 +137,7 @@ import { LEGACY_BASE_SPEED, legacyClear, migrateLegacyChange } from '../src/anim
 describe('legacy single-flow attributes', () => {
   const legacy = { anim_speed: '2', anim_color: '#00AA55', anim_direction: 'both', anim_flow: 'req' };
   it('reads them as one flow with the multiplier applied', () => {
-    expect(readFlows(legacy)).toEqual([{ id: 'legacy', color: '#00aa55', speed: 2 * LEGACY_BASE_SPEED, direction: 'both', style: 'particle', offset: 0 }]);
+    expect(readFlows(legacy)).toEqual([{ id: 'legacy', color: '#00aa55', speed: 2 * LEGACY_BASE_SPEED, direction: 'both', style: 'particle', offset: 0, followLink: false }]);
   });
   it('accepts anim_dir and ignores an edge with no legacy attributes', () => {
     expect(readFlows({ anim_dir: 'reverse' })[0].direction).toBe('reverse');
@@ -177,5 +177,52 @@ describe('hostile input limits', () => {
     c.play();
     c.tick(0);
     expect(c.tick(60_000)).toBeCloseTo(0.1);
+  });
+});
+
+describe('follow=link', () => {
+  const flow = { id: 'a1', color: '#15803d', speed: 120, direction: 'both' as const, style: 'dash' as const, offset: 1.5, followLink: true };
+  it('serialises as a trailing key and round-trips', () => {
+    expect(serializeFlow(flow)).toBe('color=#15803d;speed=120;dir=both;style=dash;offset=1.5;follow=link');
+    expect(parseFlow('a1', serializeFlow(flow))).toEqual(flow);
+  });
+  it('leaves the stored value of a flow without it byte-for-byte unchanged', () => {
+    expect(serializeFlow({ ...flow, followLink: false })).toBe('color=#15803d;speed=120;dir=both;style=dash;offset=1.5');
+    expect(serializeFlow({ id: '1', ...DEFAULT_FLOW })).toBe('color=#2563eb;speed=80;dir=forward;style=particle;offset=0');
+  });
+  it('is stable: serialise, parse, serialise gives the same text', () => {
+    const once = serializeFlow(flow);
+    expect(serializeFlow(parseFlow('a1', once)!)).toBe(once);
+  });
+  it('defaults to off, and reads only the exact value "link"', () => {
+    expect(parseFlow('1', 'speed=10')!.followLink).toBe(false);
+    expect(parseFlow('1', 'follow=link')!.followLink).toBe(true);
+    expect(parseFlow('1', 'follow= link ')!.followLink).toBe(true);
+    for (const v of ['', 'yes', 'LINK', 'true', 'links']) expect(parseFlow('1', `follow=${v}`)!.followLink).toBe(false);
+  });
+  it('is read from the key in any position', () => {
+    expect(parseFlow('1', 'follow=link;speed=33')).toMatchObject({ followLink: true, speed: 33 });
+  });
+  it('is ignored by a parser that predates it (unknown keys are skipped, stored speed kept)', () => {
+    // Emulates the previous build's loop: it only acts on known keys.
+    const old = (value: string) => {
+      const out: Record<string, string> = {};
+      for (const part of value.split(';')) {
+        const eq = part.indexOf('=');
+        if (eq < 0) continue;
+        const key = part.slice(0, eq).trim();
+        if (['color', 'speed', 'offset', 'dir', 'style'].includes(key)) out[key] = part.slice(eq + 1).trim();
+      }
+      return out;
+    };
+    expect(old(serializeFlow(flow))).toEqual(old(serializeFlow({ ...flow, followLink: false })));
+  });
+  it('is carried by set and read changes', () => {
+    const change = setFlowChange('e1', flow);
+    expect(change.attrs.anim_flow_a1).toContain('follow=link');
+    expect(readFlows({ anim_flow_a1: change.attrs.anim_flow_a1 as string })[0].followLink).toBe(true);
+  });
+  it('is off for a legacy flow', () => {
+    expect(readFlows({ anim_speed: '2' })[0].followLink).toBe(false);
   });
 });
