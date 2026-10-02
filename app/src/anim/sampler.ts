@@ -88,6 +88,7 @@ export function labelledIndices(
   t: number,
   baseGap: number,
   want: number,
+  minSpacing = 0,
 ): number[] {
   if (length <= 0 || t < flow.offset || want < 1) return [];
   const gap = Math.max(Number.isFinite(baseGap) && baseGap > 0 ? baseGap : PARTICLE_GAP, length / MAX_PARTICLES);
@@ -95,8 +96,13 @@ export function labelledIndices(
   const steps = Math.floor(travelled / gap);
   const phase = travelled % gap;
   const count = Math.max(0, Math.ceil((length - phase) / gap));
-  const period = Math.max(1, Math.floor(Math.max(1, Math.floor(length / gap)) / want));
+  const nmin = Math.max(1, Math.floor(length / gap));
+  const period = Math.min(nmin, Math.max(1, Math.floor(nmin / want), Math.ceil(minSpacing / gap)));
   const out: number[] = [];
   for (let i = 0; i < count; i++) if ((((steps - i) % period) + period) % period === 0) out.push(i);
-  return out.length > want ? out.slice(out.length - want) : out;
+  const kept = out.length > want ? out.slice(out.length - want) : out;
+  // Labels visible together must be at least `minSpacing` apart along the path; the later one (higher index) is dropped.
+  const spaced: number[] = [];
+  for (const i of kept) if (!spaced.length || (i - spaced[spaced.length - 1]) * gap >= minSpacing) spaced.push(i);
+  return spaced;
 }

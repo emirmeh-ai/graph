@@ -215,6 +215,30 @@ describe('AnimationOverlay link speed', () => {
     expect(overlay.isLabelled('short')).toBe(true);
   });
 
+  it('sizes the label count by text width so labels never overlap', () => {
+    const f = fakeEngine();
+    f.state.cells = [
+      edge('wide150', { anim_flow_1: 'style=particle;speed=50', link_speed: '2000 Mbps' }),
+      edge('wide400', { anim_flow_1: 'style=particle;speed=50', link_speed: '2000 Mbps' }),
+      edge('narrow100', { anim_flow_1: 'style=particle;speed=50', link_speed: '20 Mbps' }),
+    ];
+    f.state.paths = [
+      { id: 'wide150', d: 'M0 0 L150' },
+      { id: 'wide400', d: 'M0 0 L400' },
+      { id: 'narrow100', d: 'M0 0 L100' },
+    ];
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    const root = f.host.firstElementChild as SVGGElement;
+    for (const t of [0.1, 0.5, 1.3, 2.9, 5.5, 8.1]) {
+      overlay.draw(t);
+      expect(labels(root, 0).length).toBe(1);
+      const two = labels(root, 1).map((l) => Number(l.getAttribute('x')));
+      expect(two.length).toBe(2);
+      expect(Math.abs(two[1] - two[0])).toBeGreaterThanOrEqual(9 * 0.6 * 9 + 40);
+      expect(labels(root, 2).length).toBe(1);
+    }
+  });
+
   it('keeps the same dot labelled as it moves', () => {
     const f = fakeEngine();
     f.state.cells = [edge('a', { anim_flow_1: 'style=particle;speed=50', link_speed: '1 Gbps' })];

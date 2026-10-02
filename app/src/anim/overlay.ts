@@ -17,8 +17,6 @@ const MAX_DOTS = 3000;
 const LABEL_FONT = 9;
 const LABEL_RISE = DOT_RADIUS + 4;
 const MAX_LABELS = 300;
-/** A path shorter than this carries one label per direction, a longer one two. */
-const SHORT_PATH = 150;
 
 interface FlowView {
   flow: Flow;
@@ -256,14 +254,16 @@ export class AnimationOverlay {
       const table = view.table;
       if (!table) continue;
       const reverse = flow.direction === 'reverse';
-      const want = table.length < SHORT_PATH ? 1 : 2;
+      const textW = speedText.length * 0.6 * LABEL_FONT;
+      const want = Math.min(2, Math.max(1, Math.floor(table.length / (textW + 70))));
+      const minGap = textW + 40;
       const first = particleDistances(fv.timing, table.length, time, reverse, fv.rate.gap);
       let dists = first;
-      let labelAt = speedText ? labelledIndices(fv.timing, table.length, time, fv.rate.gap, want) : [];
+      let labelAt = speedText ? labelledIndices(fv.timing, table.length, time, fv.rate.gap, want, minGap) : [];
       if (flow.direction === 'both') {
         const back = particleDistances(fv.timing, table.length, time, true, fv.rate.gap);
         dists = [...first, ...back];
-        if (speedText) labelAt = [...labelAt, ...labelledIndices(fv.timing, table.length, time, fv.rate.gap, want).map((i) => first.length + i)];
+        if (speedText) labelAt = [...labelAt, ...labelledIndices(fv.timing, table.length, time, fv.rate.gap, want, minGap).map((i) => first.length + i)];
       }
       if (dists.length > this.dotBudget) dists = dists.slice(0, this.dotBudget);
       this.dotBudget -= dists.length;
