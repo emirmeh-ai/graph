@@ -75,3 +75,28 @@ export function dashOffset(flow: Pick<Flow, 'speed' | 'offset'>, t: number, reve
   const travelled = (t - flow.offset) * flow.speed;
   return reverse ? travelled : -travelled;
 }
+
+/**
+ * Which particles (indices into the array `particleDistances` returns for the same arguments) carry the speed text. A particle's
+ * identity is the count of spacings travelled minus its index, so the labelled particles stay the same ones while they move and
+ * wrap. Every `period`-th particle is labelled, with `period` chosen so a path gets `want` labels (1 or 2) spread evenly; if a
+ * moment shows more than `want`, the newest ones (lowest index) wait until an older one leaves.
+ */
+export function labelledIndices(
+  flow: Pick<Flow, 'speed' | 'offset'>,
+  length: number,
+  t: number,
+  baseGap: number,
+  want: number,
+): number[] {
+  if (length <= 0 || t < flow.offset || want < 1) return [];
+  const gap = Math.max(Number.isFinite(baseGap) && baseGap > 0 ? baseGap : PARTICLE_GAP, length / MAX_PARTICLES);
+  const travelled = (t - flow.offset) * flow.speed;
+  const steps = Math.floor(travelled / gap);
+  const phase = travelled % gap;
+  const count = Math.max(0, Math.ceil((length - phase) / gap));
+  const period = Math.max(1, Math.floor(Math.max(1, Math.floor(length / gap)) / want));
+  const out: number[] = [];
+  for (let i = 0; i < count; i++) if ((((steps - i) % period) + period) % period === 0) out.push(i);
+  return out.length > want ? out.slice(out.length - want) : out;
+}

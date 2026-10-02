@@ -28,6 +28,8 @@ export interface BadgeLayerView {
   theme(): Theme;
   /** True during a drag: badges keep their cached spot and follow the path. */
   dragging(): boolean;
+  /** True for an edge whose speed text already rides on its animation dots; its static badge is not drawn. */
+  suppressed?(id: string): boolean;
 }
 
 interface Item {
@@ -131,7 +133,7 @@ export class SpeedBadgeLayer {
     }
     const edges: BadgeEdge[] = this.host.edgePaths().map((p) => {
       const s = this.speeds.get(p.id);
-      return s && !s.hidden ? { id: p.id, d: p.d, text: s.text, label: s.label, color: s.flow ?? p.stroke } : { id: p.id, d: p.d };
+      return s && !s.hidden && !this.view.suppressed?.(p.id) ? { id: p.id, d: p.d, text: s.text, label: s.label, color: s.flow ?? p.stroke } : { id: p.id, d: p.d };
     });
     const placed = placeBadges(edges, {
       scale: zoom,

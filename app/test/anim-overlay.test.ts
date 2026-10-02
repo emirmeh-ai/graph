@@ -175,4 +175,128 @@ describe('AnimationOverlay link speed', () => {
     expect(dots(root as never, 0).length).toBeLessThanOrEqual(401);
     expect(dots(root as never, 0).length).toBeGreaterThan(300);
   });
+
+  const labels = (host: SVGGElement, i = 0) =>
+    Array.from(host.children[i].querySelectorAll('text')).filter((t) => t.getAttribute('visibility') === 'visible');
+
+  it('puts the speed text on a few dots: one on a short path, two on a long one, moving with their dot', () => {
+    const f = fakeEngine();
+    f.state.cells = [
+      edge('short', { anim_flow_1: 'style=particle;speed=50;color=#15803d', link_speed: '10 Gbps' }),
+      edge('long', { anim_flow_1: 'style=particle;speed=50;color=#15803d', link_speed: '10 Gbps' }),
+    ];
+    f.state.paths = [
+      { id: 'short', d: 'M0 0 L120' },
+      { id: 'long', d: 'M0 0 L400' },
+    ];
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    const root = f.host.firstElementChild as SVGGElement;
+    for (const t of [0.1, 0.7, 1.3, 2.9, 5.5]) {
+      overlay.draw(t);
+      expect(labels(root, 0).length).toBe(1);
+      expect(labels(root, 1).length).toBe(2);
+    }
+    overlay.draw(1.3);
+    const [a, b] = labels(root, 1);
+    expect(a.textContent).toBe('10 Gbps');
+    expect(a.getAttribute('font-size')).toBe('9');
+    expect(a.getAttribute('text-anchor')).toBe('middle');
+    expect(a.getAttribute('dy')).toBe('-9.5');
+    expect(a.getAttribute('style')).toContain('--font-mono');
+    expect(a.getAttribute('aria-hidden')).toBe('true');
+    expect(a.getAttribute('pointer-events')).toBe('none');
+    expect(a.getAttribute('transform')).toBeNull();
+    expect(a.getAttribute('stroke')).toBeNull();
+    // Each label sits exactly on one of the visible dots.
+    const dotXs = dots(root as never, 1).map((c) => c.getAttribute('cx'));
+    expect(dotXs).toContain(a.getAttribute('x'));
+    expect(dotXs).toContain(b.getAttribute('x'));
+    expect(a.getAttribute('x')).not.toBe(b.getAttribute('x'));
+    expect(overlay.isLabelled('short')).toBe(true);
+  });
+
+  it('keeps the same dot labelled as it moves', () => {
+    const f = fakeEngine();
+    f.state.cells = [edge('a', { anim_flow_1: 'style=particle;speed=50', link_speed: '1 Gbps' })];
+    f.state.paths = [{ id: 'a', d: 'M0 0 L400' }];
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    const root = f.host.firstElementChild as SVGGElement;
+    overlay.draw(1);
+    const x0 = labels(root).map((t) => Number(t.getAttribute('x')));
+    overlay.draw(1.2); // 10 px further
+    const x1 = labels(root).map((t) => Number(t.getAttribute('x')));
+    expect(x1.length).toBe(x0.length);
+    for (const x of x0) expect(x1.some((y) => Math.abs(y - x - 10) < 0.2)).toBe(true);
+  });
+
+  it('colours the text like the flow, adjusted for contrast on the theme, and the dots keep the exact colour', () => {
+    const f = fakeEngine();
+    f.state.cells = [edge('a', { anim_flow_1: 'style=particle;color=#fde047', link_speed: '1 Gbps' })];
+    f.state.paths = [{ id: 'a', d: 'M0 0 L400' }];
+    let theme: 'light' | 'dark' = 'light';
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock(), () => theme);
+    const root = f.host.firstElementChild as SVGGElement;
+    overlay.draw(0.5);
+    expect(labels(root)[0].getAttribute('fill')).not.toBe('#fde047'); // pale yellow is darkened on white
+    expect(dots(root as never, 0)[0].getAttribute('fill')).toBe('#fde047');
+    theme = 'dark';
+    overlay.draw(0.5);
+    expect(labels(root)[0].getAttribute('fill')).toBe('#fde047');
+  });
+
+  it('draws no labels without a link speed or a particle flow', () => {
+    const f = fakeEngine();
+    f.state.cells = [
+      edge('nospeed', { anim_flow_1: 'style=particle' }),
+      edge('noflow', { link_speed: '1 Gbps' }),
+      edge('dash', { anim_flow_1: 'style=dash', link_speed: '1 Gbps' }),
+    ];
+    f.state.paths = ['nospeed', 'noflow', 'dash'].map((id) => ({ id, d: 'M0 0 L400' }));
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    overlay.draw(0.5);
+    expect(f.host.querySelectorAll('text').length).toBe(0);
+    for (const id of ['nospeed', 'noflow', 'dash']) expect(overlay.isLabelled(id)).toBe(false);
+  });
+
+  it('labels both directions of a two-way flow and notifies when the labelled set changes', () => {
+    const f = fakeEngine();
+    f.state.cells = [edge('a', { anim_flow_1: 'style=particle;dir=both', link_speed: '1 Gbps' })];
+    f.state.paths = [{ id: 'a', d: 'M0 0 L400' }];
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    const root = f.host.firstElementChild as SVGGElement;
+    let calls = 0;
+    overlay.onLabelledChange = () => calls++;
+    overlay.draw(0.5);
+    expect(labels(root).length).toBeGreaterThanOrEqual(2);
+    expect(labels(root).length).toBeLessThanOrEqual(4);
+    expect(calls).toBe(1);
+    overlay.draw(0.6);
+    expect(calls).toBe(1);
+    f.state.cells = [edge('a', { anim_flow_1: 'style=particle;dir=both' })];
+    f.emit({ type: 'change' });
+    overlay.draw(0.6);
+    expect(labels(root).length).toBe(0);
+    expect(overlay.isLabelled('a')).toBe(false);
+    expect(calls).toBe(2);
+  });
+
+  it('caps text nodes at 300 across flows', () => {
+    const f = fakeEngine();
+    f.state.cells = Array.from({ length: 400 }, (_, i) => edge(`e${i}`, { anim_flow_1: 'style=particle', link_speed: '1 Gbps' }));
+    f.state.paths = f.state.cells.map((c) => ({ id: c.id, d: 'M0 0 L400' }));
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    overlay.draw(0.5);
+    const visible = Array.from(f.host.querySelectorAll('text')).filter((t) => t.getAttribute('visibility') === 'visible');
+    expect(visible.length).toBe(300);
+  });
+
+  it('sets hostile speed text as text only', () => {
+    const f = fakeEngine();
+    f.state.cells = [edge('a', { anim_flow_1: 'style=particle', link_speed: '<img src=x onerror=alert(1)>' })];
+    f.state.paths = [{ id: 'a', d: 'M0 0 L400' }];
+    overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
+    overlay.draw(0.5);
+    expect(f.host.querySelector('img')).toBeNull();
+    expect(f.host.querySelector('text')!.textContent).toBe('<img src=x onerror=alert(1)>');
+  });
 });

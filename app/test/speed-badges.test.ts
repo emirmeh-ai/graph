@@ -245,6 +245,24 @@ describe('SpeedBadgeLayer', () => {
     layer.dispose();
   });
 
+  it('skips the badge of an edge the animation labels, and brings it back when that stops', () => {
+    const f = fakeHost();
+    f.state.cells = [edge('a', { link_speed: '10 Gbps' }), edge('b', { link_speed: '1 Gbps' })];
+    f.state.paths = [
+      { id: 'a', d: line(400) },
+      { id: 'b', d: line(400) },
+    ];
+    const off = new Set<string>(['a']);
+    const layer = new SpeedBadgeLayer(f.engine, { ...view(), suppressed: (id: string) => off.has(id) });
+    layer.render();
+    expect(layer.count()).toBe(1);
+    expect(f.host.querySelector('text')!.textContent).toBe('1 Gbps');
+    off.clear();
+    layer.render();
+    expect(layer.count()).toBe(2);
+    layer.dispose();
+  });
+
   it('hides badges below zoom 0.4 and when toggled off, and clamps the font scale', () => {
     const f = fakeHost();
     f.state.cells = [edge('a', { link_speed: '1 Gbps' })];

@@ -182,7 +182,10 @@ export function App() {
     const clock = new TimelineClock();
     // Non-production builds only: lets browser checks and the perf bench drive the editor.
     if (import.meta.env.MODE !== 'production') (window as unknown as { __graph?: unknown }).__graph = { engine, clock };
-    const overlay = new AnimationOverlay(engine, clock);
+    const overlay = new AnimationOverlay(engine, clock, () => engine.currentTheme());
+    // A connector whose speed text rides on its dots does not also draw the static badge.
+    engine.setBadgeSuppressor((id) => overlay.isLabelled(id));
+    overlay.onLabelledChange = () => engine.refreshSpeedBadges();
     let disposed = false;
     // restore() reports its own failure as a notice (shown as a toast); the editor opens on an empty diagram either way.
     controller
@@ -211,6 +214,7 @@ export function App() {
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('beforeunload', unsaved);
       overlay.dispose();
+      engine.setBadgeSuppressor(undefined);
       controller.dispose();
       engine.destroy();
     };

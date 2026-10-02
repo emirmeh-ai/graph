@@ -213,6 +213,7 @@ export class MaxGraphEngine implements DiagramEngine {
   private themeObserver?: MutationObserver;
   private badgeLayer?: SpeedBadgeLayer;
   private speedBadgesVisible = true;
+  private badgeSuppressor?: (id: string) => boolean;
   /** Set after MAX_RESPAWNS consecutive worker failures; cleared by load() or choosing the avoid preset again. */
   private gaveUp = false;
   /** Edges whose points we wrote, so points can be cleared if an undo strips their avoid marker (route writes bypass undo). */
@@ -512,6 +513,7 @@ export class MaxGraphEngine implements DiagramEngine {
         zoom: () => graph.getView().scale,
         theme: () => this.theme,
         dragging: () => this.dragging,
+        suppressed: (id) => this.badgeSuppressor?.(id) ?? false,
       });
     }
   }
@@ -1096,6 +1098,21 @@ export class MaxGraphEngine implements DiagramEngine {
 
   overlayHost(): SVGGElement | null {
     return (this.container ? (this.graph.getView().getOverlayPane() as SVGGElement | null) : null) ?? null;
+  }
+
+  /** The animation overlay says which edges show their speed on moving dots; those edges skip the static badge. */
+  setBadgeSuppressor(suppressed: ((id: string) => boolean) | undefined): void {
+    this.badgeSuppressor = suppressed;
+    this.badgeLayer?.refresh();
+  }
+
+  /** Redraws the static speed badges (the suppressor's answers changed). */
+  refreshSpeedBadges(): void {
+    this.badgeLayer?.refresh();
+  }
+
+  currentTheme(): Theme {
+    return this.theme;
   }
 
   setSpeedBadgesVisible(visible: boolean): void {
