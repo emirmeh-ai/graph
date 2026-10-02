@@ -106,7 +106,7 @@ describe('AnimationOverlay link speed', () => {
   const dots = (host: SVGGElement, i: number) =>
     Array.from(host.children[i].querySelectorAll('circle')).filter((c) => c.getAttribute('visibility') === 'visible');
 
-  it('draws particle dots with radius 5.5 in the flow colour', () => {
+  it('draws particle dots with radius 3.2 in the flow colour', () => {
     const f = fakeEngine();
     f.state.cells = [edge('a', { anim_flow_1: 'style=particle;speed=50;color=#15803d' })];
     f.state.paths = [{ id: 'a', d: 'M0 0 L960 0' }];
@@ -116,7 +116,7 @@ describe('AnimationOverlay link speed', () => {
     const d = dots(root as never, 0);
     expect(d.length).toBeGreaterThan(0);
     for (const c of d) {
-      expect(c.getAttribute('r')).toBe('5.5');
+      expect(c.getAttribute('r')).toBe('3.2');
       expect(c.getAttribute('fill')).toBe('#15803d');
     }
   });
@@ -134,15 +134,15 @@ describe('AnimationOverlay link speed', () => {
     overlay.draw(0.1);
     const root = f.host.firstElementChild as SVGGElement;
     const xs = (i: number) => dots(root as never, i).map((c) => Number(c.getAttribute('cx')));
-    // 100 Gbps: gap 24, 120 px/s -> 40 dots, first at 12.
-    expect(dots(root as never, 0)).toHaveLength(40);
-    expect(xs(0)[0]).toBeCloseTo(12, 1);
+    // 100 Gbps: gap 30, 50 px/s -> 32 dots, first at 5.
+    expect(dots(root as never, 0)).toHaveLength(32);
+    expect(xs(0)[0]).toBeCloseTo(5, 1);
     // Not following: stored speed 50, default gap 48 -> 20 dots, first at 5.
     expect(dots(root as never, 1)).toHaveLength(20);
     expect(xs(1)[0]).toBeCloseTo(5, 1);
-    // 10 Mbps: gap 64, 40 px/s -> 15 dots, first at 4.
-    expect(dots(root as never, 2)).toHaveLength(15);
-    expect(xs(2)[0]).toBeCloseTo(4, 1);
+    // 10 Mbps: gap 60, 10 px/s -> 16 dots, first at 1.
+    expect(dots(root as never, 2)).toHaveLength(16);
+    expect(xs(2)[0]).toBeCloseTo(1, 1);
     // Follows a link that has no speed: falls back to the stored values.
     expect(dots(root as never, 3)).toHaveLength(20);
     expect(xs(3)[0]).toBeCloseTo(5, 1);
@@ -155,14 +155,14 @@ describe('AnimationOverlay link speed', () => {
     overlay = new AnimationOverlay(f.engine as never, new TimelineClock());
     overlay.draw(0);
     const root = f.host.firstElementChild as SVGGElement;
-    expect(dots(root as never, 0)).toHaveLength(15);
+    expect(dots(root as never, 0)).toHaveLength(16);
     f.state.cells = [edge('a', { anim_flow_1: 'style=particle;follow=link', link_speed: '100 Gbps' })];
     f.emit({ type: 'change', derived: true });
     overlay.draw(0);
-    expect(dots(root as never, 0)).toHaveLength(15); // derived changes never edit attributes
+    expect(dots(root as never, 0)).toHaveLength(16); // derived changes never edit attributes
     f.emit({ type: 'change' });
     overlay.draw(0);
-    expect(dots(root as never, 0)).toHaveLength(40);
+    expect(dots(root as never, 0)).toHaveLength(32);
   });
 
   it('keeps the per-flow cap of 200 dots on a very long fast path', () => {
@@ -201,7 +201,7 @@ describe('AnimationOverlay link speed', () => {
     expect(a.textContent).toBe('10 Gbps');
     expect(a.getAttribute('font-size')).toBe('9');
     expect(a.getAttribute('text-anchor')).toBe('middle');
-    expect(a.getAttribute('dy')).toBe('-9.5');
+    expect(a.getAttribute('dy')).toBe('-7.2');
     expect(a.getAttribute('style')).toContain('--font-mono');
     expect(a.getAttribute('aria-hidden')).toBe('true');
     expect(a.getAttribute('pointer-events')).toBe('none');

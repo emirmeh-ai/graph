@@ -93,7 +93,7 @@ describe('AnimationBar: Match link speed', () => {
     const { host } = await mount(cellWith({ link_speed: '100 Gbps', anim_flow_1: FOLLOW }));
     expect(box(host).checked).toBe(true);
     expect(speedInput(host).disabled).toBe(true);
-    expect(speedInput(host).value).toBe('120'); // 100 Gbps -> top of the 40..120 px/s range
+    expect(speedInput(host).value).toBe('50'); // 100 Gbps -> top of the 10..50 px/s range
     const tip = document.getElementById(box(host).getAttribute('aria-describedby')!.split(' ')[0])!;
     expect(tip.textContent).toMatch(/nominal capacity of the link, not live traffic/);
   });

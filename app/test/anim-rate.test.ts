@@ -3,7 +3,6 @@ import { PARTICLE_GAP } from '../src/anim/sampler';
 import { DEFAULT_FLOW } from '../src/anim/flows';
 import { effectiveFlowRate, flowGap, flowVelocity, speedFraction } from '../src/anim/rate';
 
-const BPS = [10e6, 100e6, 1e9, 10e9, 100e9];
 const flow = { id: '1', ...DEFAULT_FLOW, speed: 77 };
 
 describe('speedFraction', () => {
@@ -37,32 +36,47 @@ describe('speedFraction', () => {
 });
 
 describe('flowVelocity and flowGap', () => {
-  it('runs 40 to 120 px/s and 64 to 24 px gap across the range', () => {
-    expect(flowVelocity(10e6)).toBeCloseTo(40);
-    expect(flowVelocity(100e9)).toBeCloseTo(120);
-    expect(flowGap(10e6)).toBeCloseTo(64);
-    expect(flowGap(100e9)).toBeCloseTo(24);
+  it('runs 10 to 50 px/s and 60 to 30 px gap across the range', () => {
+    expect(flowVelocity(10e6)).toBeCloseTo(10);
+    expect(flowVelocity(100e9)).toBeCloseTo(50);
+    expect(flowGap(10e6)).toBeCloseTo(60);
+    expect(flowGap(100e9)).toBeCloseTo(30);
   });
-  it('increases velocity and shrinks the gap with speed, strictly across the five decades', () => {
-    for (let i = 1; i < BPS.length; i++) {
-      expect(flowVelocity(BPS[i])).toBeGreaterThan(flowVelocity(BPS[i - 1]));
-      expect(flowGap(BPS[i])).toBeLessThan(flowGap(BPS[i - 1]));
+  it('passes through the calibrated knots', () => {
+    const v: [number, number][] = [[100e6, 13], [200e6, 20], [400e6, 41], [1e9, 45]];
+    for (const [b, x] of v) expect(flowVelocity(b)).toBeCloseTo(x);
+    const g: [number, number][] = [[100e6, 52], [200e6, 34], [400e6, 32], [1e9, 32]];
+    for (const [b, x] of g) expect(flowGap(b)).toBeCloseTo(x);
+  });
+  it('clamps outside the knots', () => {
+    expect(flowVelocity(1e3)).toBe(10);
+    expect(flowVelocity(1e15)).toBe(50);
+    expect(flowGap(1e3)).toBe(60);
+    expect(flowGap(1e15)).toBe(30);
+  });
+  it('never slows down or widens the gap as speed rises', () => {
+    let pv = -Infinity;
+    let pg = Infinity;
+    for (let e = 6; e <= 12; e += 0.05) {
+      const v = flowVelocity(10 ** e);
+      const g = flowGap(10 ** e);
+      expect(v).toBeGreaterThanOrEqual(pv);
+      expect(g).toBeLessThanOrEqual(pg);
+      pv = v;
+      pg = g;
     }
   });
   it('is bounded for any input', () => {
     for (const v of [0, -1, Number.NaN, 1, 1e20, Infinity]) {
-      expect(flowVelocity(v)).toBeGreaterThanOrEqual(40);
-      expect(flowVelocity(v)).toBeLessThanOrEqual(120);
-      expect(flowGap(v)).toBeGreaterThanOrEqual(24);
-      expect(flowGap(v)).toBeLessThanOrEqual(64);
+      expect(flowVelocity(v)).toBeGreaterThanOrEqual(10);
+      expect(flowVelocity(v)).toBeLessThanOrEqual(50);
+      expect(flowGap(v)).toBeGreaterThanOrEqual(30);
+      expect(flowGap(v)).toBeLessThanOrEqual(60);
     }
   });
   it('is pure: same input, same output', () => {
     expect(flowVelocity(2.5e9)).toBe(flowVelocity(2.5e9));
     expect(flowGap(2.5e9)).toBe(flowGap(2.5e9));
-  });
-  it('makes 100 Gbps about 2.7 times denser than 10 Mbps', () => {
-    expect(flowGap(10e6) / flowGap(100e9)).toBeCloseTo(2.667, 2);
   });
 });
 
@@ -78,7 +92,7 @@ describe('effectiveFlowRate', () => {
   });
   it('recomputes from the text, not from a stale bps attribute', () => {
     const r = effectiveFlowRate({ ...flow, followLink: true }, { link_speed: '10 Mbps', link_speed_bps: '100000000000' });
-    expect(r.speed).toBeCloseTo(40);
+    expect(r.speed).toBeCloseTo(10);
   });
   it('falls back to the stored speed when following but the edge has no or unparseable speed', () => {
     const f = { ...flow, followLink: true };

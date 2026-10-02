@@ -8,7 +8,7 @@ import { speedOf } from '../engine/linkSpeed';
 import { badgeColor, badgeText } from '../engine/speedBadges';
 
 const NS = 'http://www.w3.org/2000/svg';
-const DOT_RADIUS = 5.5;
+const DOT_RADIUS = 3.2;
 const DASH = 8;
 const GAP = 10;
 /** Most particles drawn across all flows; beyond it flows draw fewer, so a huge file cannot freeze the page. */

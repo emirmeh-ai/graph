@@ -161,9 +161,11 @@ Keep dots as the main particle style, and keep dashes. Do not add a new style in
 
 When a flow has `followLink`, map `link_speed_bps` on a log scale to two things, and leave line thickness alone:
 
-- `x = clamp(log10(bps / 10e6) / 4, 0, 1)`. So 10 Mbps maps to 0 and 100 Gbps to 1. Above that it clamps.
-- Velocity is `40 + 80x` px/s (40 to 120).
-- Dot gap is `64 - 40x` px (64 to 24), so 100 Gbps is about 2.7 times denser than 10 Mbps.
+- Velocity and gap are piecewise linear in log10(bps) through fixed knots, clamped outside the first and last.
+- Velocity (px/s): 10 Mbps 10, 100 Mbps 13, 200 Mbps 20, 400 Mbps 41, 1 Gbps 45, 100 Gbps 50.
+- Dot gap (px): 10 Mbps 60, 100 Mbps 52, 200 Mbps 34, 400 Mbps 32, 1 Gbps 32, 100 Gbps 30. The reference reads 34 at 1 Gbps; it is held at 32 so the gap never widens as speed rises.
+- Dot radius is 3.2 px.
+- Calibrated against measurements of the reference app (GravelGraph), whose animation is calmer and slower than the first linear mapping (40 to 120 px/s, gap 64 to 24).
 - `rate.ts` is a pure module, tested for monotonic and bounded output.
 
 ### 5.2 Reasons
