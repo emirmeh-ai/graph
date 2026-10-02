@@ -8,6 +8,7 @@ import { FloatingCard } from './FloatingCard';
 import { Icon, type IconName } from './Icon';
 import { ImportTextDialog, type TextImportKind } from './ImportTextDialog';
 import { MenuButton, type MenuEntry } from './MenuButton';
+import { detectSpeedsFromLabels } from '../interop/detectSpeeds';
 import { CONNECTOR_TYPES, toolbarConnectorType } from './properties';
 
 const INSERT: { kind: ShapeKind; label: string; icon: IconName }[] = [
@@ -98,6 +99,8 @@ export interface PanelToggles {
   /** View menu: draw the link speed badge on connectors (a per-user preference, not saved in the file). */
   speedBadges?: boolean;
   onToggleSpeedBadges?: () => void;
+  /** View menu: fill empty link speeds from edge labels such as "10G fibre" (one undo step). */
+  onDetectSpeeds?: () => void;
 }
 
 export function Toolbar({
@@ -201,12 +204,18 @@ export function Toolbar({
     { separator: true },
     { value: 'jumps', label: 'Hop over crossing edges', checked: s.lineJumps },
     { value: 'reroute', label: 'Unpin waypoints and re-route', disabled: !s.hasPinnedSelection },
+    { separator: true },
+    { value: 'detectSpeeds', label: 'Detect speeds from labels' },
   ];
   const onEdge = (v: string) => {
     if (v.startsWith('preset:')) controller.setEdgePreset(v.slice(7) as EdgePreset);
     else if (v.startsWith('ctype:')) controller.setConnectorType((v.slice(6) || null) as ConnectorType | null);
     else if (v === 'jumps') controller.setLineJumps(!s.lineJumps);
     else if (v === 'reroute') controller.unpinSelection();
+    else if (v === 'detectSpeeds') {
+      const n = detectSpeedsFromLabels(engine);
+      controller.announce(n === 0 ? 'No connector labels with a single clear speed were found.' : `Set the link speed on ${n} ${n === 1 ? 'connector' : 'connectors'} from their labels.`);
+    }
   };
 
   return (
@@ -321,8 +330,11 @@ export function Toolbar({
               icon="eye"
               variant="ghost"
               title="View options"
-              items={[{ value: 'speedBadges', label: 'Show link speed', checked: !!panels.speedBadges }]}
-              onSelect={() => panels.onToggleSpeedBadges?.()}
+              items={[
+                { value: 'speedBadges', label: 'Show link speed', checked: !!panels.speedBadges },
+                { value: 'detectSpeeds', label: 'Detect speeds from labels' },
+              ]}
+              onSelect={(v) => (v === 'detectSpeeds' ? panels.onDetectSpeeds?.() : panels.onToggleSpeedBadges?.())}
             >
               <span className="max-xl:hidden">View</span>
             </MenuButton>
