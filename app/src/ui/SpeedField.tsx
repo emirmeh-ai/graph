@@ -2,16 +2,19 @@ import { useId } from 'react';
 import { SPEED_PRESETS, parseSpeed } from '../engine/linkSpeed';
 import { Combobox, type ComboboxOption, type ComboboxProps } from './controls';
 
-const OPTIONS: ComboboxOption[] = SPEED_PRESETS.map((p) => ({ value: p.label, keywords: [String(p.bps)] }));
+export const SPEED_OPTIONS: ComboboxOption[] = SPEED_PRESETS.map((p) => ({ value: p.label, keywords: [String(p.bps)] }));
 
 /** Prefix match on the label, plus any typed text that parses to the same speed ("10g", "10000 mbps" both offer 10 Gbps). */
-const speedFilter = (o: ComboboxOption, typed: string) => {
+export const speedFilter = (o: ComboboxOption, typed: string) => {
   const t = typed.trim().toLowerCase();
   if (!t) return true;
   if ([o.value, ...(o.keywords ?? [])].some((s) => s.toLowerCase().startsWith(t))) return true;
   const parsed = parseSpeed(typed);
   return !!parsed && o.value === SPEED_PRESETS.find((p) => p.bps === parsed.bps)?.label;
 };
+
+/** Canonical text of a typed speed ("10g" -> "10 Gbps"); other text is only trimmed. */
+export const normalizeSpeed = (text: string) => parseSpeed(text)?.canonical ?? text.trim();
 
 /** What the visible hint says about the stored text; empty when it is a recognised speed or blank. */
 export function speedHint(text: string): string {
@@ -41,6 +44,7 @@ export function SpeedField({ label, value, onCommit, mixed = false, hideLabel = 
   const auto = useId();
   const id = idProp ?? auto;
   const hint = mixed ? '' : speedHint(value);
+  const descId = `${id}-desc`;
   return (
     <div className="text-small text-text-muted">
       {!hideLabel && (
@@ -53,12 +57,17 @@ export function SpeedField({ label, value, onCommit, mixed = false, hideLabel = 
         id={id}
         aria-label={label}
         value={mixed ? '' : value}
-        options={OPTIONS}
+        options={SPEED_OPTIONS}
         filter={speedFilter}
         placeholder={mixed ? 'Mixed' : 'e.g. 10 Gbps'}
         onCommit={onCommit}
+        normalize={normalizeSpeed}
+        describedBy={descId}
         hint={hint || undefined}
       />
+      <span id={descId} className="sr-only">
+        {mixed ? 'Connectors have different speeds. ' : ''}Presets are suggestions. You can type any value.
+      </span>
     </div>
   );
 }

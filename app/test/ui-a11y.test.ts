@@ -621,6 +621,64 @@ describe('Combobox (editable, list autocomplete)', () => {
     expect(document.querySelector('[role=listbox]')).toBeNull();
   });
 
+  it('Escape with nothing to close or revert is not consumed, so it bubbles', async () => {
+    const { input, onKeyDown } = await setup();
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => void input.dispatchEvent(esc));
+    expect(esc.defaultPrevented).toBe(false);
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('typing after an Escape revert commits on blur again (cancelled flag is reset by typing)', async () => {
+    const { input, onCommit } = await setup({ onCancel: () => undefined });
+    await type(input, 'Al');
+    await key(input, 'Escape'); // closes
+    await key(input, 'Escape'); // reverts, cancelled
+    await type(input, 'Delta');
+    await act(async () => input.blur());
+    expect(onCommit).toHaveBeenCalledWith('Delta');
+  });
+
+  it('announces the suggestion count after a debounce, not on first focus, and clears on close', async () => {
+    vi.useFakeTimers();
+    try {
+      const { input } = await setup();
+      const status = () => document.querySelector('[role=status][class~=sr-only]')!.textContent;
+      await act(async () => void vi.advanceTimersByTime(500));
+      expect(status()).toBe(''); // focus alone says nothing
+      await type(input, 'a');
+      expect(status()).toBe(''); // debounced
+      await act(async () => void vi.advanceTimersByTime(350));
+      expect(status()).toBe('1 suggestion'); // Alpha
+      await type(input, 'zzz');
+      await act(async () => void vi.advanceTimersByTime(350));
+      expect(status()).toBe('No suggestions');
+      await act(async () => input.blur());
+      expect(status()).toBe(''); // cleared at once on close
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the listbox falls back to labelling by the input when there is no aria-label', async () => {
+    const { input } = await setup({ 'aria-label': undefined, id: 'cbx' });
+    await key(input, 'ArrowDown');
+    const list = document.querySelector('[role=listbox]')!;
+    expect(list.getAttribute('aria-label')).toBeNull();
+    expect(list.getAttribute('aria-labelledby')).toBe('cbx');
+  });
+
+  it('marks the current option with a check and the active one with an outline, not a box-shadow ring', async () => {
+    const { input } = await setup();
+    await key(input, 'ArrowDown');
+    const [, beta] = options();
+    expect(beta.className).toContain("before:content-['✓']");
+    expect(options()[0].className).not.toContain('✓');
+    expect(beta.className).toContain('outline-2');
+    expect(beta.className).not.toContain('ring-');
+  });
+
   it('rows and field carry the 24px / 44px (coarse) target size classes', async () => {
     const { input } = await setup();
     await key(input, 'ArrowDown');
@@ -641,6 +699,11 @@ describe('SpeedField', () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
       input.dispatchEvent(new window.Event('input', { bubbles: true }));
     });
+  const describedText = (input: HTMLInputElement) =>
+    (input.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((i) => document.getElementById(i)?.textContent ?? '')
+      .join(' ');
   const remount = async () => {
     const r = root!;
     root = undefined;
@@ -667,18 +730,59 @@ describe('SpeedField', () => {
 
   it('shows a visible hint for text that is not a speed, and none for a speed', async () => {
     const bad = await field('fast');
-    expect(document.getElementById(bad.input.getAttribute('aria-describedby')!)?.textContent).toContain('Not recognised as a speed');
+    expect(describedText(bad.input)).toContain('Not recognised as a speed');
+    expect(document.getElementById(`${bad.input.id}-hint`)?.closest('[role=status]')).not.toBeNull(); // announced when it appears
     await remount();
     const bare = await field('10');
-    expect(document.getElementById(bare.input.getAttribute('aria-describedby')!)?.textContent).toContain('Add a unit');
+    expect(describedText(bare.input)).toContain('Add a unit');
     await remount();
     const ok = await field('1 Gbps');
-    expect(ok.input.getAttribute('aria-describedby')).toBeNull();
+    expect(describedText(ok.input)).not.toContain('Kept as text');
   });
 
-  it('mixed shows an empty value with a Mixed placeholder', async () => {
+  it('mixed shows an empty value with a Mixed placeholder, described as different speeds', async () => {
     const { input } = await field('10 Gbps', { mixed: true });
     expect(input.value).toBe('');
     expect(input.placeholder).toBe('Mixed');
+    expect(describedText(input)).toContain('Connectors have different speeds');
+  });
+
+  it('is described as accepting any value, not only the presets', async () => {
+    const { input } = await field('');
+    expect(describedText(input)).toContain('Presets are suggestions. You can type any value.');
+  });
+
+  it('typed text equal to the stored speed writes nothing and the field shows the stored form', async () => {
+    const { input, onCommit } = await field('10 Gbps');
+    input.focus();
+    await type(input, '10g');
+    await key(input, 'Enter');
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(input.value).toBe('10 Gbps');
+    input.focus();
+    await type(input, '1g');
+    await key(input, 'Enter');
+    expect(onCommit).toHaveBeenCalledWith('1g');
+    expect(input.value).toBe('1 Gbps'); // normalised straight away, before the store echoes it back
+  });
+
+  it('keeps focus and the field instance across a preset pick and an Enter commit when the stored value changes', async () => {
+    const onCommit = vi.fn();
+    const render = (value: string) => act(async () => root!.render(createElement(SpeedField, { key: 'k', label: 'Link speed', value, onCommit })));
+    const host = await mount(createElement(SpeedField, { key: 'k', label: 'Link speed', value: '', onCommit }));
+    const input = host.querySelector<HTMLInputElement>('input')!;
+    input.focus();
+    await key(input, 'ArrowDown');
+    await key(input, 'ArrowDown');
+    await key(input, 'Enter');
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    await render('10 Mbps');
+    expect(host.querySelector('input')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    await type(input, '1g');
+    await key(input, 'Enter');
+    await render('1 Gbps');
+    expect(host.querySelector('input')).toBe(input);
+    expect(document.activeElement).toBe(input);
   });
 });

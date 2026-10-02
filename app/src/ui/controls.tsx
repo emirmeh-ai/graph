@@ -188,8 +188,12 @@ export interface ComboboxProps
   options: ComboboxOption[];
   /** Called with the typed text on Enter, Tab or blur (only when it differs from `value`, see shouldCommit), and with the value of a picked option. */
   onCommit: (text: string) => void;
-  /** Visible text under the field, tied to the input by aria-describedby. */
+  /** Visible text under the field, tied to the input by aria-describedby. It sits in a persistent polite live region, so a hint that appears after a commit is announced. */
   hint?: ReactNode;
+  /** Class of the hint text; a dense host (a table cell) passes 'sr-only' so the hint never grows its row (pair it with a title). */
+  hintClassName?: string;
+  /** Canonical form of a typed text. A commit whose canonical form equals the stored value writes nothing, and the draft shows the canonical form afterwards. */
+  normalize?: (text: string) => string;
   /** Extra ids for aria-describedby. */
   describedBy?: string;
   /** Option filter while the user has typed. Default: prefix match (case-insensitive) on label, value and keywords. */
@@ -227,6 +231,8 @@ export function Combobox({
   options,
   onCommit,
   hint,
+  hintClassName = 'mt-0.5 text-small text-text-muted',
+  normalize,
   describedBy,
   filter = defaultFilter,
   portal = false,
@@ -251,6 +257,7 @@ export function Combobox({
   const [open, setOpenState] = useState(false);
   const [active, setActive] = useState(-1);
   const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
+  const [status, setStatus] = useState('');
   const cancelled = useRef(false);
   const committed = useRef<string | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
@@ -263,6 +270,19 @@ export function Combobox({
 
   const shown = useMemo(() => (typed ? options.filter((o) => filter(o, draft)) : options), [options, typed, draft, filter]);
   const isOpen = open && shown.length > 0 && !disabled;
+
+  // Suggestion count for screen readers: debounced, cleared as soon as the list closes. Opening by click, arrow or typing
+  // announces it; focusing the field does not open the list, so nothing is announced on first focus.
+  const wantsList = open && !disabled;
+  useEffect(() => {
+    if (!wantsList) {
+      setStatus('');
+      return;
+    }
+    const n = shown.length;
+    const t = setTimeout(() => setStatus(n === 0 ? 'No suggestions' : `${n} ${n === 1 ? 'suggestion' : 'suggestions'}`), 300);
+    return () => clearTimeout(t);
+  }, [wantsList, shown.length]);
 
   const lastOpen = useRef(false);
   const openCb = useRef(onOpenChange);
@@ -319,8 +339,14 @@ export function Combobox({
 
   const commit = (text: string) => {
     if (committed.current === text) return;
+    const canonical = normalize ? normalize(text) : text;
+    if (canonical === value) {
+      setDraft(value); // "10g" for a stored "10 Gbps": no write, no undo step, and the field shows the stored form
+      return;
+    }
     if (shouldCommit(text, value, false)) {
       committed.current = text;
+      setDraft(canonical);
       onCommit(text);
     }
   };
@@ -375,6 +401,7 @@ export function Combobox({
         commit(draft);
         break; // passed on: a host may move to the next row
       case 'Escape':
+        if (!isOpen && draft === value) break; // nothing to close or revert: Escape belongs to the host
         take();
         if (isOpen) {
           setOpen(false);
@@ -399,6 +426,7 @@ export function Combobox({
       id={listId}
       role="listbox"
       aria-label={rest['aria-label']}
+      aria-labelledby={rest['aria-label'] ? undefined : (rest['aria-labelledby'] ?? id)}
       onMouseDown={(e) => e.preventDefault()} // keep focus in the input: a click on a row must not blur and commit the draft
       style={
         portal
@@ -418,8 +446,8 @@ export function Combobox({
             onClick={() => pick(i)}
             onMouseMove={() => active !== i && setActive(i)}
             className={`flex min-h-7 cursor-pointer items-center px-2 pointer-coarse:min-h-11 ${
-              i === active ? 'bg-accent-soft text-accent-text ring-1 ring-inset ring-accent-text' : 'hover:bg-panel'
-            } ${selected ? 'font-semibold' : ''}`}
+              i === active ? 'bg-accent-soft text-accent-text outline-2 -outline-offset-2 outline-accent-text' : 'hover:bg-panel'
+            } ${selected ? "font-semibold before:content-['✓']" : "before:content-['']"} before:inline-block before:w-4 before:shrink-0`}
           >
             {o.label ?? o.value}
           </li>
@@ -455,6 +483,7 @@ export function Combobox({
           setTyped(true);
           committed.current = null;
           setActive(-1);
+          cancelled.current = false;
           setOpen(true);
         }}
         onFocus={(e) => {
@@ -473,11 +502,16 @@ export function Combobox({
         className={`${FIELD} w-full ${className}`}
       />
       {portal && listbox ? createPortal(listbox, document.body) : listbox}
-      {hint && (
-        <p id={hintId} className="mt-0.5 text-small text-text-muted">
-          {hint}
-        </p>
-      )}
+      <span role="status" aria-live="polite" className="sr-only">
+        {status}
+      </span>
+      <div role="status" aria-live="polite">
+        {hint && (
+          <p id={hintId} className={hintClassName}>
+            {hint}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
