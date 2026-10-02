@@ -200,7 +200,7 @@ const Row = memo(function Row({
         const editable = c.editable && !(role && !(c.key === 'fromRole' ? row.fromId : row.toId));
         return (
           // The selected row is marked by a 2px accent-text bar on its first cell as well as the fill (never a fill alone).
-          <td key={c.key} className={`px-1 py-0 align-middle ${index === 0 ? `border-l-2 ${selected ? 'border-accent-text' : 'border-transparent'}` : ''}`}>
+          <td key={c.key} className={`px-1 py-0 align-middle ${c.key === 'linkSpeed' ? 'min-w-28' : ''} ${index === 0 ? `border-l-2 ${selected ? 'border-accent-text' : 'border-transparent'}` : ''}`}>
             {index === 0 && row.issues.length > 0 && (
               <span className="sr-only">Issues: {row.issues.join('. ')}. </span>
             )}
