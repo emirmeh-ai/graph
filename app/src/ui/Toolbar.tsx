@@ -99,8 +99,6 @@ export interface PanelToggles {
   /** View menu: draw the link speed badge on connectors (a per-user preference, not saved in the file). */
   speedBadges?: boolean;
   onToggleSpeedBadges?: () => void;
-  /** View menu: fill empty link speeds from edge labels such as "10G fibre" (one undo step). */
-  onDetectSpeeds?: () => void;
 }
 
 export function Toolbar({
@@ -332,9 +330,8 @@ export function Toolbar({
               title="View options"
               items={[
                 { value: 'speedBadges', label: 'Show link speed', checked: !!panels.speedBadges },
-                { value: 'detectSpeeds', label: 'Detect speeds from labels' },
               ]}
-              onSelect={(v) => (v === 'detectSpeeds' ? panels.onDetectSpeeds?.() : panels.onToggleSpeedBadges?.())}
+              onSelect={() => panels.onToggleSpeedBadges?.()}
             >
               <span className="max-xl:hidden">View</span>
             </MenuButton>
