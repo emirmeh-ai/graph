@@ -1,5 +1,6 @@
 import type { CellInfo, EdgePath, EngineEvent, Theme } from './DiagramEngine';
 import { readFlows } from '../anim/flows';
+import { applyLabelClip, type LabelRect } from './overlayClip';
 import { speedOf } from './linkSpeed';
 import {
   BADGE_FONT,
@@ -18,6 +19,7 @@ const NS = 'http://www.w3.org/2000/svg';
 /** The slice of the engine the layer reads, so tests can supply a fake. */
 export interface BadgeHost {
   overlayHost(): SVGGElement | null;
+  labelRects?(): LabelRect[];
   getCells(): CellInfo[];
   edgePaths(): EdgePath[];
   subscribe(listener: (event: EngineEvent) => void): () => void;
@@ -126,6 +128,7 @@ export class SpeedBadgeLayer {
 
   /** Draws now (also the entry point for tests). */
   render(): void {
+    applyLabelClip(this.root, this.host.labelRects?.() ?? []);
     const zoom = this.view.zoom();
     if (!this.visible || !(zoom >= BADGE_MIN_ZOOM) || this.speeds.size === 0) {
       this.clear();

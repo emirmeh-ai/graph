@@ -1,3 +1,4 @@
+import { type LabelRect } from './overlayClip';
 import {
   ConnectionHandler,
   ConnectorShape,
@@ -123,23 +124,6 @@ const isGroupStyle = (style: Record<string, unknown> | undefined | null) =>
 
 /** SVG canvas for export: HTML labels become plain multi-line text, since there is no foreignObject to render them. */
 class ExportCanvas extends SvgCanvas2D {
-  /** Plain-text export: the label background rect becomes the pill (padding and radius), as on screen. */
-  override addTextBackground(...args: Parameters<SvgCanvas2D['addTextBackground']>): void {
-    const node = args[0] as unknown as Element;
-    const before = node.firstChild;
-    super.addTextBackground(...args);
-    const rect = node.firstChild;
-    if (rect && rect !== before && (rect as Element).tagName === 'rect') {
-      const r = rect as Element;
-      const n = (a: string) => Number(r.getAttribute(a));
-      r.setAttribute('x', String(n('x') - LABEL_PAD_X));
-      r.setAttribute('y', String(n('y') - LABEL_PAD_Y));
-      r.setAttribute('width', String(n('width') + 2 * LABEL_PAD_X));
-      r.setAttribute('height', String(n('height') + 2 * LABEL_PAD_Y));
-      r.setAttribute('rx', String(LABEL_RADIUS));
-    }
-  }
-
   override text(...args: Parameters<SvgCanvas2D['text']>): void {
     const [x, y, w, h, str, align, valign, wrap, format, overflow, clip, rotation, dir] = args;
     if (format === 'html' && !this.foEnabled) {
@@ -166,6 +150,24 @@ TextShape.prototype.redrawHtmlShape = function (this: TextShape) {
   if (!div) return;
   div.style.borderRadius = `${LABEL_RADIUS}px`;
   div.style.padding = `${LABEL_PAD_Y}px ${LABEL_PAD_X + 1}px`;
+};
+
+// Plain-text label backgrounds (screen for labels without html=1, and every export): the pill's padding and radius.
+const PILL_BORDERS: ReadonlySet<string> = new Set(Object.values(LABEL_PILL).map((p) => p.border));
+const baseAddTextBackground = SvgCanvas2D.prototype.addTextBackground;
+SvgCanvas2D.prototype.addTextBackground = function (this: SvgCanvas2D, ...args: Parameters<SvgCanvas2D['addTextBackground']>) {
+  const node = args[0] as unknown as Element;
+  const before = node.firstChild;
+  baseAddTextBackground.apply(this, args);
+  const rect = node.firstChild as Element | null;
+  if (!rect || rect === before || rect.tagName !== 'rect' || !PILL_BORDERS.has(this.state.fontBorderColor ?? '')) return;
+  const k = this.state.scale;
+  const n = (a: string) => Number(rect.getAttribute(a));
+  rect.setAttribute('x', String(n('x') - LABEL_PAD_X * k));
+  rect.setAttribute('y', String(n('y') - LABEL_PAD_Y * k));
+  rect.setAttribute('width', String(n('width') + 2 * LABEL_PAD_X * k));
+  rect.setAttribute('height', String(n('height') + 2 * LABEL_PAD_Y * k));
+  rect.setAttribute('rx', String(LABEL_RADIUS * k));
 };
 
 /** Default look of cells that carry no colors of their own. Cells with authored colors keep them in both themes. */
@@ -1130,6 +1132,23 @@ export class MaxGraphEngine implements DiagramEngine {
       if (!state?.shape?.node || this.isHidden(edge)) continue;
       const d = strokePathData(state.shape.node as Element) ?? polylineData(state.absolutePoints);
       if (d) out.push({ id: edge.getId() as string, d, stroke: strokeOf(state.style) });
+    }
+    return out;
+  }
+
+  labelRects(): LabelRect[] {
+    if (!this.container) return [];
+    const view = this.graph.getView();
+    const out: LabelRect[] = [];
+    for (const edge of this.allEdges()) {
+      if (this.isHidden(edge)) continue;
+      const state = view.getState(edge);
+      const box = state?.text?.boundingBox;
+      if (!state?.text?.node || !box || !box.width || !box.height) continue;
+      const s = view.scale;
+      const px = (LABEL_PAD_X + 1) * s;
+      const py = (LABEL_PAD_Y + 1) * s;
+      out.push({ x: box.x - px, y: box.y - py, w: box.width + 2 * px, h: box.height + 2 * py });
     }
     return out;
   }

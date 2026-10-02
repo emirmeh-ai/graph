@@ -145,6 +145,8 @@ export interface DiagramEngine {
   edgePaths(): EdgePath[];
   /** SVG group above the cells, in the same coordinates as `edgePaths()`, for drawing on top of the diagram. Null without a canvas. */
   overlayHost(): SVGGElement | null;
+  /** Screen boxes (overlay-host space) of the visible edge labels, so overlay drawing can stay out from under them. Empty when no edge has a label. */
+  labelRects?(): { x: number; y: number; w: number; h: number }[];
   /** Every vertex and edge, in document order. */
   getCells(): CellInfo[];
   /**

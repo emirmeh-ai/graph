@@ -1,4 +1,5 @@
 import type { DiagramEngine } from '../engine/DiagramEngine';
+import { applyLabelClip } from '../engine/overlayClip';
 import type { TimelineClock } from './clock';
 import { readFlows, type Flow } from './flows';
 import { effectiveFlowRate, type FlowRate } from './rate';
@@ -110,6 +111,7 @@ export class AnimationOverlay {
     if (this.geometryDirty) {
       this.geometryDirty = false;
       this.syncViews();
+      applyLabelClip(this.root, this.engine.labelRects?.() ?? []);
     }
     this.dotBudget = MAX_DOTS;
     this.labelBudget = MAX_LABELS;
