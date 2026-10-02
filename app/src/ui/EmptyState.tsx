@@ -22,7 +22,7 @@ export function EmptyState({ onAddShape, onImport, onOpenIcons, style }: EmptySt
     <div data-testid="empty-hint" style={style} className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
       <section
         aria-labelledby={headingId}
-        className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-card border border-border bg-raised p-5 text-center shadow-float"
+        className="pointer-events-auto mx-4 flex max-w-sm flex-col items-center gap-3 rounded-card border border-border bg-raised p-5 text-center shadow-float"
       >
         <h2 id={headingId} className="text-title font-semibold text-text">Start your diagram</h2>
         <p className="text-body text-text-muted">Add a shape, drag an icon onto the canvas, or import a diagram.</p>

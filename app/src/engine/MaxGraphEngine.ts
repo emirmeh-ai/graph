@@ -89,8 +89,8 @@ function isPinned(style: Record<string, unknown> | undefined | null): boolean {
 
 /** Space kept around the diagram by Fit, in px. */
 const FIT_BORDER = 16;
-/** Same cap as maxGraph's FitPlugin default (maxFitScale = 8, the old zoomFit never overrode it), so a tiny diagram is not blown up past 8x. */
-const MAX_FIT_SCALE = 8;
+/** Fit never magnifies past 200%, so one or two small shapes are centred at a readable size (maxGraph's own FitPlugin default of 8x gave 500%+ in the G re-run, finding N2). */
+const MAX_FIT_SCALE = 2;
 const GRID = 10;
 const GROUP_PADDING = 10;
 
