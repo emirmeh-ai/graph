@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CellInfo } from '../src/engine/DiagramEngine';
-import { COLUMNS, CSV_COLUMNS, assignCableIds, buildSchedule, editCell, fieldChange, plainText, scheduleToCsv, selectionScope, usableScope } from '../src/schedule/schedule';
+import { COLUMNS, CSV_COLUMNS, assignCableIds, buildSchedule, compareSpeed, editCell, fieldChange, plainText, scheduleToCsv, selectionScope, usableScope } from '../src/schedule/schedule';
 
 const v = (id: string, label = '', attrs: Record<string, string> = {}): CellInfo => ({ id, kind: 'vertex', label, attrs });
 const e = (
@@ -308,7 +308,11 @@ describe('scheduleToCsv', () => {
     ]);
     expect(rows[0]).toMatchObject({ fromVlan: '10,20', fromCircuit: '=CKT "A"', toVlan: '', toCircuit: 'CKT-B' });
     const extra = ['From VLAN', 'From circuit', 'To VLAN', 'To circuit'];
-    expect(CSV_COLUMNS.map((c) => c.label)).toEqual([...COLUMNS.map((c) => c.label), ...extra]);
+    expect(CSV_COLUMNS.map((c) => c.label)).toEqual([
+      ...COLUMNS.map((c) => (c.key === 'linkSpeed' ? 'Link speed' : c.label)),
+      'Speed (bps)',
+      ...extra,
+    ]);
     for (const l of extra) expect(COLUMNS.map((c) => c.label)).not.toContain(l);
     const [header, line] = scheduleToCsv(rows).split('\r\n');
     expect(header.endsWith(',From VLAN,From circuit,To VLAN,To circuit')).toBe(true);
@@ -317,5 +321,74 @@ describe('scheduleToCsv', () => {
 
   it('is just the header for an empty schedule', () => {
     expect(scheduleToCsv([]).split('\r\n')).toHaveLength(2);
+  });
+});
+
+describe('link speed column', () => {
+  it('sits after Connector, labelled Speed, and is editable', () => {
+    const keys = COLUMNS.map((c) => c.key);
+    expect(keys[keys.indexOf('connectorType') + 1]).toBe('linkSpeed');
+    expect(COLUMNS.find((c) => c.key === 'linkSpeed')).toMatchObject({ label: 'Speed', editable: true });
+    expect(COLUMNS).toHaveLength(16);
+  });
+
+  it('reads the text and recomputes bps from it, ignoring a stale link_speed_bps', () => {
+    const rows = buildSchedule([
+      v('a'),
+      v('b'),
+      e('e1', 'a', 'b', { link_speed: '10 Gbps', link_speed_bps: '5' }),
+      e('e2', 'a', 'b', { link_speed: 'fast' }),
+      e('e3', 'a', 'b'),
+    ]);
+    const by = (id: string) => rows.find((r) => r.id === id)!;
+    expect(by('e1')).toMatchObject({ linkSpeed: '10 Gbps', speedBps: 10e9 });
+    expect(by('e2')).toMatchObject({ linkSpeed: 'fast', speedBps: null });
+    expect(by('e3')).toMatchObject({ linkSpeed: '', speedBps: null });
+  });
+
+  it('sorts numerically, then unparseable text, blanks last', () => {
+    const rows = buildSchedule([
+      v('a'),
+      v('b'),
+      e('b1', 'a', 'b'),
+      e('b2', 'a', 'b', { link_speed: '100 Mbps' }),
+      e('b3', 'a', 'b', { link_speed: 'zzz' }),
+      e('b4', 'a', 'b', { link_speed: '2 Gbps' }),
+      e('b5', 'a', 'b', { link_speed: '1000 Mbps' }),
+      e('b6', 'a', 'b', { link_speed: 'abc' }),
+    ]).sort(compareSpeed);
+    expect(rows.map((r) => r.id)).toEqual(['b2', 'b5', 'b4', 'b6', 'b3', 'b1']);
+  });
+
+  it('editCell writes both attributes in one change, normalised; blank removes both', () => {
+    const [row] = buildSchedule([v('a'), v('b'), e('e1', 'a', 'b')]);
+    expect(editCell(row, 'linkSpeed', ' 10g ')).toEqual({
+      kind: 'attrs',
+      changes: [{ id: 'e1', attrs: { link_speed: '10 Gbps', link_speed_bps: '10000000000' } }],
+    });
+    expect(editCell(row, 'linkSpeed', 'turbo')).toMatchObject({ changes: [{ id: 'e1', attrs: { link_speed: 'turbo', link_speed_bps: null } }] });
+    expect(editCell(row, 'linkSpeed', '  ')).toMatchObject({ changes: [{ id: 'e1', attrs: { link_speed: null, link_speed_bps: null } }] });
+  });
+
+  it('puts Link speed and Speed (bps) in the CSV, guarding formulas', () => {
+    const rows = buildSchedule([
+      v('a'),
+      v('b'),
+      e('e1', 'a', 'b', { link_speed: '1 Gbps' }),
+      e('e2', 'a', 'b', { link_speed: '=cmd|x' }),
+      e('e3', 'a', 'b'),
+    ]);
+    const [header, ...lines] = scheduleToCsv(rows).split('\r\n');
+    const cols = header.split(',');
+    const si = cols.indexOf('Link speed');
+    const bi = cols.indexOf('Speed (bps)');
+    expect(si).toBeGreaterThan(-1);
+    expect(bi).toBeGreaterThan(si);
+    const cell = (id: string, i: number) => lines[rows.findIndex((r) => r.id === id)].split(',')[i];
+    expect(cell('e1', si)).toBe('1 Gbps');
+    expect(cell('e1', bi)).toBe('1000000000');
+    expect(cell('e2', si)).toBe("'=cmd|x");
+    expect(cell('e2', bi)).toBe('');
+    expect(cell('e3', bi)).toBe('');
   });
 });

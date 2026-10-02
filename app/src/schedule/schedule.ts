@@ -1,5 +1,6 @@
 import type { AttributeChange, CellInfo, LayerInfo } from '../engine/DiagramEngine';
 import { htmlToText } from '../engine/htmlText';
+import { LINK_SPEED_ATTR, speedChange, speedOf } from '../engine/linkSpeed';
 
 /**
  * The cable schedule is a view over the diagram: one row per edge, filled from the edge's
@@ -14,6 +15,7 @@ export type EditableField =
   | 'cableId'
   | 'linkType'
   | 'connectorType'
+  | 'linkSpeed'
   | 'cable'
   | 'fromPort'
   | 'toPort'
@@ -27,6 +29,7 @@ export const FIELD_ATTR: Record<EditableField, string> = {
   cableId: 'cable_id',
   linkType: 'link_type',
   connectorType: 'connector_type',
+  linkSpeed: LINK_SPEED_ATTR,
   cable: 'cable',
   fromPort: 'port_a',
   toPort: 'port_b',
@@ -41,6 +44,8 @@ export interface ScheduleRow extends Record<EditableField, string> {
   id: string;
   /** Edge label as text. Real draw.io files often keep link facts ("Gi0/1", "10G fibre") there. */
   label: string;
+  /** Link speed in bits per second, recomputed from the text; null when blank or not a speed. Sorts the column. */
+  speedBps: number | null;
   fromDevice: string;
   /** Device `role` attribute (the properties panel edits it). */
   fromRole: string;
@@ -73,6 +78,8 @@ export const COLUMNS: Column[] = [
   { key: 'linkType', label: 'Link type', editable: true },
   // Read-only here: the type also drives the edge's line style, so it is set from the properties panel or toolbar.
   { key: 'connectorType', label: 'Connector', editable: false },
+  // Edited through the speed normaliser: writes link_speed and link_speed_bps together (see editCell).
+  { key: 'linkSpeed', label: 'Speed', editable: true },
   { key: 'cable', label: 'Cable', editable: true },
   // Device names are read-only (rename on the canvas). A role edit writes `role` on the device, so every row of it changes.
   { key: 'fromDevice', label: 'From device', editable: false },
@@ -91,7 +98,8 @@ export const COLUMNS: Column[] = [
 
 /** The CSV has the table's columns plus the devices' VLAN and circuit at both ends. */
 export const CSV_COLUMNS: Column[] = [
-  ...COLUMNS,
+  ...COLUMNS.map((c) => (c.key === 'linkSpeed' ? { ...c, label: 'Link speed' } : c)),
+  { key: 'speedBps', label: 'Speed (bps)', editable: false },
   { key: 'fromVlan', label: 'From VLAN', editable: false },
   { key: 'fromCircuit', label: 'From circuit', editable: false },
   { key: 'toVlan', label: 'To VLAN', editable: false },
@@ -153,12 +161,15 @@ export function buildSchedule(cells: CellInfo[], scope: ScheduleScope = ALL): Sc
       if (!from && !to) issues.push('Not connected at either end');
       else if (!from) issues.push('Not connected at the from end');
       else if (!to) issues.push('Not connected at the to end');
+      const speed = speedOf(a);
       return {
         id: edge.id,
         order,
         cableId: a[FIELD_ATTR.cableId] ?? '',
         linkType: a[FIELD_ATTR.linkType] ?? '',
         connectorType: a[FIELD_ATTR.connectorType] ?? '',
+        linkSpeed: speed.text,
+        speedBps: speed.bps,
         cable: a[FIELD_ATTR.cable] ?? '',
         label: plainText(edge.label),
         fromDevice: deviceName(from, edge.source),
@@ -213,6 +224,7 @@ export function editCell(row: ScheduleRow, key: keyof ScheduleRow & string, valu
     return device ? { kind: 'attrs', changes: [{ id: device, attrs: { role: value.trim() || null } }] } : null;
   }
   if (key === 'label') return { kind: 'label', id: row.id, label: value };
+  if (key === 'linkSpeed') return { kind: 'attrs', changes: [speedChange(row.id, value)] };
   const column = COLUMNS.find((c) => c.key === key);
   if (!column?.editable || !isField(key)) return null;
   return { kind: 'attrs', changes: [fieldChange(row, key, value)] };
@@ -248,6 +260,18 @@ export function assignCableIds(rows: ScheduleRow[], prefix = 'C-', width = 3): A
 const guard = (v: string) => (/^[=+@\t\r]/.test(v) || (v.startsWith('-') && !/^-\d+(\.\d+)?$/.test(v)) ? `'${v}` : v);
 
 const quote = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+/**
+ * Ordering of two rows by speed: parsed speeds ascending, then unparseable text (by text), then blanks last.
+ * Not applied by buildSchedule (which sorts by cable ID); exported for column sorting.
+ */
+export function compareSpeed(x: Pick<ScheduleRow, 'speedBps' | 'linkSpeed'>, y: Pick<ScheduleRow, 'speedBps' | 'linkSpeed'>): number {
+  const rank = (r: Pick<ScheduleRow, 'speedBps' | 'linkSpeed'>) => (r.speedBps !== null ? 0 : r.linkSpeed ? 1 : 2);
+  const d = rank(x) - rank(y);
+  if (d) return d;
+  if (x.speedBps !== null && y.speedBps !== null) return x.speedBps - y.speedBps;
+  return collator.compare(x.linkSpeed, y.linkSpeed);
+}
 
 export function scheduleToCsv(rows: ScheduleRow[]): string {
   const lines = [CSV_COLUMNS.map((c) => quote(c.label)).join(',')];

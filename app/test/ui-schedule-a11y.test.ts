@@ -85,4 +85,28 @@ describe('SchedulePanel semantics and visible states', () => {
       expect(hidden.textContent).toContain(r.getAttribute('title')!);
     }
   });
+
+  it('has a Speed column whose cells are labelled like the others', async () => {
+    const host = await mount();
+    const heads = Array.from(host.querySelectorAll('th')).map((t) => t.textContent);
+    expect(heads.indexOf('Speed')).toBe(heads.indexOf('Connector') + 1);
+    expect(host.querySelector('[aria-label^="Speed of cable"]')).not.toBeNull();
+  });
+
+  it('Ctrl+D fills the speed down from the row above, normalised, as one change', async () => {
+    const host = await mount();
+    const speedInput = (id: string) =>
+      host.querySelector<HTMLInputElement>(`[data-cell="${CSS.escape(JSON.stringify([id, 'linkSpeed']))}"]`)!;
+    await act(async () => engine.updateAttributes([{ id: 'e1', attrs: { link_speed: '10g', link_speed_bps: null } }]));
+    const spy = vi.spyOn(engine, 'updateAttributes');
+    const rows = Array.from(host.querySelectorAll<HTMLElement>('tbody tr')).map((r) => JSON.parse(r.querySelector<HTMLElement>('[data-cell]')!.dataset.cell!)[0] as string);
+    const i = rows.indexOf('e1');
+    expect(i).toBeLessThan(rows.length - 1);
+    const below = rows[i + 1];
+    await act(async () => {
+      speedInput(below).dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0]).toEqual([{ id: below, attrs: { link_speed: '10 Gbps', link_speed_bps: '10000000000' } }]);
+  });
 });

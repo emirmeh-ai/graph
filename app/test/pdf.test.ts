@@ -32,6 +32,17 @@ const cells = (n: number): CellInfo[] => [
 ];
 
 
+describe('buildPdf Speed column', () => {
+  it('prints the Speed header and the speed values with 16 columns, and never drops them', async () => {
+    const base = cells(3).map((c) => (c.id === 'e0' ? { ...c, attrs: { ...c.attrs, link_speed: '100 Gbps', connector_type: 'fibre' } } : c));
+    const rows = buildSchedule(base);
+    const [page] = await read(await buildPdf({ title: 'Speeds', diagram: null, schedule: rows }));
+    expect(page).toContain('Speed');
+    expect(page).toContain('100 Gbps');
+    expect(page).toContain('Connector');
+  });
+});
+
 describe('buildPdf', () => {
   it('schedule only: one page for a short schedule, every value present', async () => {
     const rows = buildSchedule(cells(5));

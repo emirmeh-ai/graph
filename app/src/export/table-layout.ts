@@ -5,6 +5,8 @@
 
 export interface TableColumn {
   label: string;
+  /** Cap for this column's ideal width in mm (overrides `maxColumn` when smaller). */
+  maxWidth?: number;
 }
 
 export interface Measure {
@@ -45,7 +47,7 @@ export function layoutTable(columns: TableColumn[], rows: string[][], measure: M
   // Ideal width: the widest cell (header included), clamped. Then scale everything to the page width.
   const ideal = columns.map((c, i) => {
     const widest = Math.max(measure.width(c.label), ...rows.map((r) => measure.width(r[i] ?? '')));
-    return Math.min(opt.maxColumn, Math.max(opt.minColumn, widest + pad));
+    return Math.min(c.maxWidth ?? opt.maxColumn, opt.maxColumn, Math.max(opt.minColumn, widest + pad));
   });
   const total = ideal.reduce((a, b) => a + b, 0);
   const factor = opt.width / total;

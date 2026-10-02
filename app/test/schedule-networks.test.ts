@@ -1,3 +1,4 @@
+import { speedOf } from '../src/engine/linkSpeed';
 import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -62,6 +63,8 @@ function expectedRows(xml: string): Expected[] {
       cableId: c.attrs.cable_id ?? '',
       linkType: c.attrs.link_type ?? '',
       connectorType: c.attrs.connector_type ?? '',
+      linkSpeed: speedOf(c.attrs).text,
+      speedBps: speedOf(c.attrs).bps,
       cable: c.attrs.cable ?? '',
       fromDevice: name(c.source),
       fromRole: role(c.source),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellKey, composing, keyTarget, scopeValue, parseScopeValue } from '../src/ui/scheduleKeys';
+import { cellKey, composing, isFillDown, parseCellKey, rowAbove, keyTarget, scopeValue, parseScopeValue } from '../src/ui/scheduleKeys';
 import type { ScheduleScope } from '../src/schedule/schedule';
 
 const rows = ['e1', 'e2', 'e3'];
@@ -47,5 +47,24 @@ describe('scope select value', () => {
       if (s.kind === 'selection') expect(back).toBe('selection');
       else expect(back).toEqual(s);
     }
+  });
+});
+
+describe('fill down helpers', () => {
+  it('parseCellKey inverts cellKey and rejects junk', () => {
+    expect(parseCellKey(cellKey('e,1', 'linkSpeed'))).toEqual({ rowId: 'e,1', col: 'linkSpeed' });
+    for (const bad of [null, undefined, '', 'x', '[1,2]', '["a"]', '{"a":1}']) expect(parseCellKey(bad)).toBeNull();
+  });
+  it('isFillDown is Ctrl/Cmd+D only, never while composing', () => {
+    expect(isFillDown({ key: 'd', ctrlKey: true })).toBe(true);
+    expect(isFillDown({ key: 'D', metaKey: true })).toBe(true);
+    expect(isFillDown({ key: 'd' })).toBe(false);
+    expect(isFillDown({ key: 'd', ctrlKey: true, shiftKey: true })).toBe(false);
+    expect(isFillDown({ key: 'd', ctrlKey: true, isComposing: true })).toBe(false);
+  });
+  it('rowAbove', () => {
+    expect(rowAbove(rows, 'e2')).toBe('e1');
+    expect(rowAbove(rows, 'e1')).toBeUndefined();
+    expect(rowAbove(rows, 'zz')).toBeUndefined();
   });
 });

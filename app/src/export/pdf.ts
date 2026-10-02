@@ -76,8 +76,9 @@ export async function buildPdf({ title, diagram, schedule = [], scheduleNote }: 
     };
     const usableH = PAGE_H - 2 * MARGIN - FOOTER_H;
     const table = layoutTable(
-      COLUMNS.map((c) => ({ label: c.label })),
-      schedule.map((r) => COLUMNS.map((c) => String(r[c.key]))),
+      // 16 columns on A4 landscape: the free-text columns are capped so Speed and the ports keep their width.
+      COLUMNS.map((c) => ({ label: c.label, maxWidth: c.key === 'notes' || c.key === 'label' ? 34 : undefined })),
+      schedule.map((r) => COLUMNS.map((c) => String(r[c.key] ?? ''))),
       measure,
       {
         width: PAGE_W - 2 * MARGIN,

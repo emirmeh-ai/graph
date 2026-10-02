@@ -48,3 +48,23 @@ export function parseScopeValue(value: string): 'all' | 'selection' | ScheduleSc
   if (value.startsWith('layer:')) return { kind: 'layer', layerId: value.slice('layer:'.length) };
   return value === 'selection' ? 'selection' : { kind: 'all' };
 }
+
+/** Inverse of cellKey; null for anything else. */
+export function parseCellKey(key: string | null | undefined): CellTarget | null {
+  try {
+    const v: unknown = JSON.parse(key ?? '');
+    return Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && typeof v[1] === 'string' ? { rowId: v[0], col: v[1] } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Ctrl+D (Cmd+D on Mac): copy the cell above into the focused cell, like a spreadsheet's fill down. */
+export const isFillDown = (e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; isComposing?: boolean; keyCode?: number }) =>
+  !composing(e) && !!(e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd';
+
+/** The id of the row above `rowId` (the source of a fill down), or undefined for the first row. */
+export const rowAbove = (rowIds: readonly string[], rowId: string): string | undefined => {
+  const i = rowIds.indexOf(rowId);
+  return i > 0 ? rowIds[i - 1] : undefined;
+};

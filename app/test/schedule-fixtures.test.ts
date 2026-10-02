@@ -1,3 +1,4 @@
+import { speedOf } from '../src/engine/linkSpeed';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,6 +31,8 @@ function expectedRows(xml: string): Omit<ScheduleRow, 'order' | 'issues'>[] {
       cableId: c.attrs.cable_id ?? '',
       linkType: c.attrs.link_type ?? '',
       connectorType: c.attrs.connector_type ?? '',
+      linkSpeed: speedOf(c.attrs).text,
+      speedBps: speedOf(c.attrs).bps,
       cable: c.attrs.cable ?? '',
       label: plainText(c.label),
       fromDevice: name(c.source),
@@ -109,7 +112,8 @@ describe('editing the schedule edits the diagram', () => {
     const src = readFileSync(join(dir, 'network-campus.drawio'), 'utf8');
     engine = new MaxGraphEngine();
     const doc = await openDocument(engine, src);
-    const editable = COLUMNS.filter((c) => c.editable && c.key in FIELD_ATTR).map((c) => c.key as EditableField); // role and label: below
+    // role and label: below; linkSpeed writes two attributes (editCell), so it has its own test
+    const editable = COLUMNS.filter((c) => c.editable && c.key in FIELD_ATTR && c.key !== 'linkSpeed').map((c) => c.key as EditableField);
     expect(editable).toEqual(['cableId', 'linkType', 'cable', 'fromPort', 'toPort', 'length', 'vlan', 'circuit', 'notes']);
     for (const field of editable) {
       const row = buildSchedule(engine.getCells()).find((r) => r.id === 'eu0a')!;
@@ -130,6 +134,23 @@ describe('editing the schedule edits the diagram', () => {
     const row = buildSchedule(engine.getCells()).find((r) => r.id === 'eu0a')!;
     engine.updateAttributes([fieldChange(row, 'fromPort', '  ')]);
     expect(semanticDiff(src, saveDocument(engine, doc))).toEqual([{ cellId: 'eu0a', kind: 'attr', detail: 'port_a: "Te1/0/0" -> undefined' }]);
+    engine.undo();
+    expect(semanticDiff(src, saveDocument(engine, doc))).toEqual([]);
+  });
+
+  it('a speed edit writes link_speed and link_speed_bps in one undo step and round-trips', async () => {
+    const src = readFileSync(join(dir, 'network-campus.drawio'), 'utf8');
+    engine = new MaxGraphEngine();
+    const doc = await openDocument(engine, src);
+    const row = buildSchedule(engine.getCells()).find((r) => r.id === 'eu0a')!;
+    const change = editCell(row, 'linkSpeed', '10g');
+    expect(change?.kind).toBe('attrs');
+    if (change?.kind === 'attrs') engine.updateAttributes(change.changes);
+    const saved = saveDocument(engine, doc);
+    const reopened = new MaxGraphEngine();
+    await openDocument(reopened, saved);
+    expect(buildSchedule(reopened.getCells()).find((r) => r.id === 'eu0a')).toMatchObject({ linkSpeed: '10 Gbps', speedBps: 10e9 });
+    reopened.destroy();
     engine.undo();
     expect(semanticDiff(src, saveDocument(engine, doc))).toEqual([]);
   });

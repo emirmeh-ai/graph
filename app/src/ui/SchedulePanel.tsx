@@ -12,7 +12,7 @@ import {
 import type { EditorController } from '../state/editor';
 import { Button, Select } from './controls';
 import { ROLES, shouldCommit } from './properties';
-import { cellKey, composing, keyTarget, parseScopeValue, scopeValue, type KeyInfo } from './scheduleKeys';
+import { cellKey, composing, isFillDown, keyTarget, parseCellKey, parseScopeValue, rowAbove, scopeValue, type KeyInfo } from './scheduleKeys';
 
 const focusCell = (rowId: string, col: string) =>
   // After the commit has re-rendered (a changed cable ID re-sorts the rows).
@@ -65,6 +65,15 @@ function EditableCell({
       className="w-full min-w-20 rounded-control border border-border-strong bg-transparent px-1 py-0.5 min-h-6 font-mono text-small text-text focus:bg-raised focus:ring-2 focus:ring-ring pointer-coarse:min-h-11"
     />
   );
+}
+
+/**
+ * Link speed cell. Adapter around the shared speed Combobox (ui/controls.tsx, agent B): while the popup is open
+ * ArrowUp/ArrowDown/Enter belong to the list; closed, they move rows like every other cell.
+ * Until the Combobox is available this is the plain text cell: the value is normalised on commit by editCell.
+ */
+function SpeedCell(props: Parameters<typeof EditableCell>[0]) {
+  return <EditableCell {...props} />;
 }
 
 /**
@@ -122,9 +131,11 @@ const Row = memo(function Row({
   onSelect,
   onEdit,
   onMove,
+  onFill,
 }: {
   row: ScheduleRow;
   selected: boolean;
+  onFill: (rowId: string, col: string) => void;
   onSelect: (id: string) => void;
   onEdit: (row: ScheduleRow, key: keyof ScheduleRow & string, value: string) => void;
   onMove: (rowId: string, col: string, e: KeyInfo) => boolean;
@@ -134,6 +145,14 @@ const Row = memo(function Row({
       aria-current={selected ? 'true' : undefined}
       onClick={() => onSelect(row.id)}
       onFocus={() => !selected && onSelect(row.id)}
+      onKeyDown={(e) => {
+        // Ctrl+D on a cell: fill down from the row above, through the same normaliser as typing.
+        if (!isFillDown({ ...e, isComposing: e.nativeEvent.isComposing })) return;
+        const cell = parseCellKey((e.target as HTMLElement).closest('[data-cell]')?.getAttribute('data-cell'));
+        if (!cell) return;
+        e.preventDefault();
+        onFill(cell.rowId, cell.col);
+      }}
       className={`h-9 border-b border-border ${selected ? 'bg-accent-soft' : ''} ${
         row.issues.length && !selected ? 'bg-warning/10' : ''
       }`}
@@ -157,7 +176,9 @@ const Row = memo(function Row({
             {index === 0 && row.issues.length > 0 && (
               <span className="sr-only">Issues: {row.issues.join('. ')}. </span>
             )}
-            {editable && role ? (
+            {editable && c.key === 'linkSpeed' ? (
+              <SpeedCell key={`${row.id}:${value}`} {...props} />
+            ) : editable && role ? (
               <RoleCell {...props} />
             ) : editable ? (
               <EditableCell key={`${row.id}:${value}`} {...props} />
@@ -193,11 +214,22 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
   // Stable callbacks (a ref holds the latest row order) so a selection change does not re-render every memoised row.
   const rowIds = useRef<string[]>([]);
   rowIds.current = rows.map((r) => r.id);
+  const rowById = useRef(new Map<string, ScheduleRow>());
+  rowById.current = new Map(rows.map((r) => [r.id, r]));
   const handlers = useMemo(
     () => ({
       select: (id: string) => engine.select([id]),
       edit: (row: ScheduleRow, key: keyof ScheduleRow & string, value: string) => {
         const change = editCell(row, key, value);
+        if (change?.kind === 'attrs') engine.updateAttributes(change.changes);
+        else if (change?.kind === 'label') engine.setLabelText(change.id, change.label);
+      },
+      fill: (rowId: string, col: string) => {
+        const source = rowAbove(rowIds.current, rowId);
+        const from = source === undefined ? undefined : rowById.current.get(source);
+        const to = rowById.current.get(rowId);
+        if (!from || !to || !(col in from)) return;
+        const change = editCell(to, col as keyof ScheduleRow & string, String(from[col as keyof ScheduleRow] ?? ''));
         if (change?.kind === 'attrs') engine.updateAttributes(change.changes);
         else if (change?.kind === 'label') engine.setLabelText(change.id, change.label);
       },
@@ -314,6 +346,7 @@ export function SchedulePanel({ engine, controller }: { engine: DiagramEngine; c
                   onSelect={handlers.select}
                   onEdit={handlers.edit}
                   onMove={handlers.move}
+                  onFill={handlers.fill}
                 />
               ))}
             </tbody>
