@@ -48,3 +48,14 @@ export function applyContentColours<T extends ColourStyle>(merged: T, authored: 
   for (const k of ['fillColor', 'strokeColor', 'fontColor'] as const) if (out[k] === 'none') delete out[k];
   return out;
 }
+
+/**
+ * Light theme: the stylesheet default label colour is dark, which is unreadable on an authored dark fill. Where the file
+ * gives a fill but no font colour, use black or white by the fill's luminance, as the dark theme does, so the screen and the
+ * SVG export (always rendered light) agree. Light fills still resolve to black.
+ */
+export function applyLightInk<T extends ColourStyle>(merged: T, authored: ColourStyle): T {
+  if (authored.fontColor !== undefined || typeof authored.fillColor !== 'string') return merged;
+  const ink = autoInk(authored.fillColor);
+  return ink ? { ...merged, fontColor: ink } : merged;
+}

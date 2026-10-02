@@ -64,8 +64,8 @@ describe('dark theme keeps diagram content colours', () => {
           const s = cell.style as Record<string, string>;
           if (!cell.vertex || !luminanceOf(s.fillColor) || s.fontColor !== undefined) continue;
           const font = styles.get(id)!.fontColor as string;
-          // Light keeps the plain default (black); dark picks black or white by fill luminance.
-          if (theme === 'light') expect(font).toBe('#000000');
+          // Both themes pick black or white by fill luminance.
+          if (theme === 'light') expect(contrast(font, s.fillColor), `${id} ${font} on ${s.fillColor}`).toBeGreaterThanOrEqual(4.5);
           else expect(contrast(font, s.fillColor), `${id} ${font} on ${s.fillColor}`).toBeGreaterThanOrEqual(4.5);
         }
       }
@@ -89,4 +89,52 @@ describe('dark theme keeps diagram content colours', () => {
     expect(s.get('a')).toMatchObject({ fillColor: '#1f2937', strokeColor: '#9ca3af', fontColor: '#e5e7eb' });
     expect(s.get('n')!.fillColor).toBeUndefined();
   });
+});
+
+describe('light theme ink on authored fills', () => {
+  const xml = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="dark" value="x" style="fillColor=#1f2937;" vertex="1" parent="1"><mxGeometry width="80" height="40" as="geometry"/></mxCell>
+<mxCell id="light" value="x" style="fillColor=#dae8fc;" vertex="1" parent="1"><mxGeometry width="80" height="40" as="geometry"/></mxCell>
+<mxCell id="own" value="x" style="fillColor=#1f2937;fontColor=#ff0000;" vertex="1" parent="1"><mxGeometry width="80" height="40" as="geometry"/></mxCell>
+<mxCell id="plain" value="x" style="rounded=1;" vertex="1" parent="1"><mxGeometry width="80" height="40" as="geometry"/></mxCell>
+<mxCell id="e" edge="1" parent="1" source="dark" target="light"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel>`;
+
+  it('authored dark fill with no fontColor gets white ink; light fills stay black; explicit colours win', () => {
+    engine = new MaxGraphEngine();
+    engine.load(xml);
+    const s = rendered(engine);
+    expect(s.get('dark')!.fontColor).toBe('#ffffff');
+    expect(contrast(s.get('dark')!.fontColor as string, '#1f2937')).toBeGreaterThanOrEqual(4.5);
+    expect(s.get('light')!.fontColor).toBe('#000000');
+    expect(contrast('#000000', '#dae8fc')).toBeGreaterThanOrEqual(4.5);
+    expect(s.get('own')!.fontColor).toBe('#ff0000');
+    expect(s.get('plain')!.fontColor).toBe('#000000');
+    expect(s.get('e')!.fontColor).toBe('#000000');
+  });
+
+  it('screen ink matches in light and dark for the same authored fill', () => {
+    engine = new MaxGraphEngine();
+    engine.load(xml);
+    const light = rendered(engine).get('dark')!.fontColor;
+    engine.setTheme('dark');
+    expect(rendered(engine).get('dark')!.fontColor).toBe(light);
+  });
+
+  it('getCellStyle stays cheap with 2000 cells (cache per raw style object)', () => {
+    engine = new MaxGraphEngine();
+    const cells = Array.from({ length: 2000 }, (_, i) =>
+      `<mxCell id="v${i}" value="x" style="rounded=1;fillColor=${i % 2 ? '#1f2937' : '#dae8fc'};" vertex="1" parent="1"><mxGeometry x="${(i % 50) * 90}" y="${Math.floor(i / 50) * 50}" width="80" height="40" as="geometry"/></mxCell>`).join('');
+    engine.load(`<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel>`);
+    engine.setTheme('dark');
+    const g = (engine as unknown as { graph: import('@maxgraph/core').Graph }).graph;
+    const all = Object.values((g.getDataModel() as unknown as { cells: Record<string, import('@maxgraph/core').Cell> }).cells).filter((c) => c.isVertex());
+    const run = () => { const t = performance.now(); for (const c of all) g.getCellStyle(c); return performance.now() - t; };
+    (engine as unknown as { authoredCache: WeakMap<object, unknown> }).authoredCache = new WeakMap();
+    const cold = run();
+    const warm = Math.min(run(), run(), run());
+    console.log(`getCellStyle x${all.length} dark: cold ${cold.toFixed(1)}ms, warm ${warm.toFixed(1)}ms`);
+    expect(all.length).toBe(2000);
+    expect(warm).toBeLessThan(cold * 2 + 50);
+  }, 120_000);
 });

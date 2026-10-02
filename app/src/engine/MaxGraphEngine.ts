@@ -39,7 +39,7 @@ import type {
   ModelGeometry,
   VertexGeometry,
 } from './DiagramEngine';
-import { applyContentColours } from './contentColors';
+import { applyContentColours, applyLightInk } from './contentColors';
 import { htmlToText } from './htmlText';
 import { CanvasChrome, applyHandlerTheme, resolveCanvasTokens } from './canvasTheme';
 import { polylineData, strokePathData } from './edgePath';
@@ -89,6 +89,8 @@ function isPinned(style: Record<string, unknown> | undefined | null): boolean {
 
 /** Space kept around the diagram by Fit, in px. */
 const FIT_BORDER = 16;
+/** Same cap as maxGraph's FitPlugin default (maxFitScale = 8, the old zoomFit never overrode it), so a tiny diagram is not blown up past 8x. */
+const MAX_FIT_SCALE = 8;
 const GRID = 10;
 const GROUP_PADDING = 10;
 
@@ -481,19 +483,33 @@ export class MaxGraphEngine implements DiagramEngine {
         this.themeObserver = new MutationObserver(() => this.applyChromeTheme());
         this.themeObserver.observe(container.ownerDocument.documentElement, { attributes: true, attributeFilter: ['class'] });
       }
-    // Dark theme: only cells without authored colours are themed (see contentColors.ts).
+    }
+    // Dark theme: only cells without authored colours are themed (see contentColors.ts). Light theme: a label with no
+    // explicit colour on an authored fill gets black or white by luminance, so screen and the (light) SVG export agree.
     const baseCellStyle = graph.getCellStyle.bind(graph);
     graph.getCellStyle = (cell) => {
       const style = baseCellStyle(cell);
-      if (this.theme !== 'dark') return style;
-      const raw = cell.getStyle();
-      const authored: Record<string, unknown> = { ...graph.getStylesheet().getCellStyle(raw, {}) };
-      // An explicit "none" is authored too; the stylesheet merge drops it.
-      for (const k of ['fillColor', 'strokeColor', 'fontColor'] as const) if (raw[k] !== undefined && authored[k] === undefined) authored[k] = raw[k];
+      const raw = cell.getStyle() ?? {};
+      const authored = this.authoredColours(raw, graph);
+      if (this.theme !== 'dark') return cell.isEdge() ? style : applyLightInk(style, authored);
       return applyContentColours(style, authored, PALETTE.dark, cell.isEdge());
     };
-    }
     this.setTheme('light');
+  }
+
+  /** Authored colours per raw style object. Styles are replaced, never mutated, so identity is a safe key. */
+  private authoredCache = new WeakMap<object, Record<string, unknown>>();
+
+  /** The cell's style resolved without theme defaults (a colour key is present only when the file set it). */
+  private authoredColours(raw: CellStyle, graph: Graph): Record<string, unknown> {
+    let authored = this.authoredCache.get(raw);
+    if (!authored) {
+      authored = { ...graph.getStylesheet().getCellStyle(raw, {}) };
+      // An explicit "none" is authored too; the stylesheet merge drops it.
+      for (const k of ['fillColor', 'strokeColor', 'fontColor'] as const) if (raw[k] !== undefined && authored[k] === undefined) authored[k] = raw[k];
+      this.authoredCache.set(raw, authored);
+    }
+    return authored;
   }
 
   load(modelXml: string): void {
@@ -1225,6 +1241,7 @@ export class MaxGraphEngine implements DiagramEngine {
 
   setTheme(theme: Theme): void {
     this.theme = theme;
+    this.authoredCache = new WeakMap();
     const c = PALETTE[theme];
     const stylesheet = this.graph.getStylesheet();
     Object.assign(stylesheet.getDefaultVertexStyle(), { fillColor: c.fill, strokeColor: c.stroke, fontColor: c.text });
@@ -1396,6 +1413,14 @@ export class MaxGraphEngine implements DiagramEngine {
   zoomFit = () => {
     const c = this.container;
     if (!c) return;
+    // Scrollbars come and go with the content size, which changes clientWidth/Height; fit once more if the first pass changed them.
+    const w0 = c.clientWidth;
+    const h0 = c.clientHeight;
+    this.fitOnce(c);
+    if (c.clientWidth !== w0 || c.clientHeight !== h0) this.fitOnce(c);
+  };
+
+  private fitOnce(c: HTMLElement): void {
     const view = this.graph.getView();
     const b0 = this.graph.getGraphBounds();
     if (!(b0.width > 0 && b0.height > 0)) return;
@@ -1408,19 +1433,20 @@ export class MaxGraphEngine implements DiagramEngine {
     const freeH = Math.max(1, c.clientHeight - top - bottom);
     const w = b0.width / view.scale;
     const h = b0.height / view.scale;
-    const scale = Math.max(0.1, Math.min(8, freeW / w, freeH / h));
+    const scale = Math.max(0.1, Math.min(MAX_FIT_SCALE, freeW / w, freeH / h));
     view.setScale(scale);
     const b1 = this.graph.getGraphBounds();
     const targetX = left + Math.max(0, (freeW - b1.width) / 2);
     const targetY = top + Math.max(0, (freeH - b1.height) / 2);
-    // Translate so the diagram starts at (targetX, targetY) in canvas coordinates when that needs a positive shift, else scroll to it.
-    const dx = Math.max(0, targetX - b1.x);
-    const dy = Math.max(0, targetY - b1.y);
+    // Move the diagram to (targetX, targetY) by translating (either direction), then scroll only for what the translate left over.
+    // Shifting by the full delta, negative too, lands at the target whatever the browser clamped scrollLeft/Top to earlier.
+    const dx = targetX - b1.x;
+    const dy = targetY - b1.y;
     if (dx || dy) view.setTranslate(view.translate.x + dx / view.scale, view.translate.y + dy / view.scale);
     const after = this.graph.getGraphBounds();
     c.scrollLeft = Math.max(0, after.x - targetX);
     c.scrollTop = Math.max(0, after.y - targetY);
-  };
+  }
 
   subscribe(listener: (event: EngineEvent) => void): () => void {
     this.listeners.add(listener);

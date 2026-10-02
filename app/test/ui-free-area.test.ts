@@ -19,7 +19,7 @@ const rect = (l: number, t: number, w: number, h: number) =>
 
 let seen: ReturnType<typeof useFreeArea> | undefined;
 
-function Harness({ flag }: { flag: boolean }): ReactElement {
+function Harness({ flag, side = 'left' }: { flag: boolean; side?: string }): ReactElement {
   const ref = useRef<HTMLDivElement>(null);
   const insets = useFreeArea(ref, [flag]);
   seen = insets;
@@ -30,7 +30,7 @@ function Harness({ flag }: { flag: boolean }): ReactElement {
       'div',
       { id: 'wrap' },
       createElement('div', { id: 'canvas', ref }),
-      createElement('div', { id: 'card', 'data-chrome': 'left' }),
+      createElement('div', { id: 'card', 'data-chrome': side }),
     ),
   );
 }
@@ -46,6 +46,29 @@ async function setup() {
 }
 
 describe('useFreeArea', () => {
+  it('measures from the client box, so a scrollbar does not overstate the free area', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.id === 'canvas') return rect(0, 0, 1000, 700);
+      if (this.id === 'card') return rect(900, 0, 100, 700);
+      return rect(0, 0, 0, 0);
+    });
+    // 15px vertical scrollbar: clientWidth 985. Card is flush with the border box's right edge, so it reaches 85px into the client box.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.id === 'canvas' ? 985 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.id === 'canvas' ? 700 : 0;
+    });
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    const r = root;
+    await act(async () => r.render(createElement(Harness, { flag: false, side: 'right' })));
+    // right = clientRight(985) - card.left(900) + GAP(12) = 97, not 112
+    expect(seen!.right).toBe(97);
+  });
+
   it('works without ResizeObserver', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       return this.id === 'canvas' ? rect(0, 0, 1000, 700) : rect(0, 0, 0, 0);

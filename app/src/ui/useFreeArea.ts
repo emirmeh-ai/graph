@@ -46,7 +46,12 @@ export function useFreeArea(canvas: RefObject<HTMLElement | null>, deps: Readonl
       if (!mq || mq.matches) {
         // Even with no card on a side, the diagram keeps off the window edge.
         next.top = next.left = next.right = next.bottom = GAP;
-        const box = c.getBoundingClientRect();
+        // Measure against the client box (inside borders and scrollbars), the same area zoomFit uses (clientWidth/Height),
+        // so a classic scrollbar does not overstate the free area on the right or bottom. Zero client sizes (jsdom) fall back to the border box.
+        const bb = c.getBoundingClientRect();
+        const cw = c.clientWidth || bb.width;
+        const ch = c.clientHeight || bb.height;
+        const box = { top: bb.top + c.clientTop, left: bb.left + c.clientLeft, right: bb.left + c.clientLeft + cw, bottom: bb.top + c.clientTop + ch };
         for (const el of root.querySelectorAll<HTMLElement>('[data-chrome]')) {
           const r = el.getBoundingClientRect();
           if (r.width === 0 || r.height === 0) continue;
