@@ -43,6 +43,9 @@ import { applyContentColours, applyLightInk } from './contentColors';
 import { htmlToText } from './htmlText';
 import { CanvasChrome, applyHandlerTheme, resolveCanvasTokens } from './canvasTheme';
 import { polylineData, strokePathData } from './edgePath';
+import { speedOf } from './linkSpeed';
+import { SpeedBadgeLayer } from './speedBadgeLayer';
+import { BADGE_PALETTE, BadgeCache, badgesToSvg, placeBadges, BADGE_FONT, type BadgeEdge } from './speedBadges';
 import { escapeLabelText, sanitizeLabelHtml } from './sanitize';
 import { alignBoxes, distributeBoxes, type AlignMode, type Box, type DistributeAxis, type Shifts } from './align';
 import { DEFAULT_LAYER_SPACING, DEFAULT_NODE_SPACING, elkLayout, type ArrangeDirection, type ArrangeOptions, type LayoutEngine } from './arrange';
@@ -121,7 +124,7 @@ class ExportCanvas extends SvgCanvas2D {
 }
 
 /** Default look of cells that carry no colors of their own. Cells with authored colors keep them in both themes. */
-const PALETTE: Record<Theme, { fill: string; stroke: string; text: string }> = {
+export const PALETTE: Record<Theme, { fill: string; stroke: string; text: string }> = {
   light: { fill: '#ffffff', stroke: '#000000', text: '#000000' },
   dark: { fill: '#1f2937', stroke: '#9ca3af', text: '#e5e7eb' },
 };
@@ -201,6 +204,8 @@ export class MaxGraphEngine implements DiagramEngine {
   private destroyed = false;
   private chrome?: CanvasChrome;
   private themeObserver?: MutationObserver;
+  private badgeLayer?: SpeedBadgeLayer;
+  private speedBadgesVisible = true;
   /** Set after MAX_RESPAWNS consecutive worker failures; cleared by load() or choosing the avoid preset again. */
   private gaveUp = false;
   /** Edges whose points we wrote, so points can be cleared if an undo strips their avoid marker (route writes bypass undo). */
@@ -495,6 +500,13 @@ export class MaxGraphEngine implements DiagramEngine {
       return applyContentColours(style, authored, PALETTE.dark, cell.isEdge());
     };
     this.setTheme('light');
+    if (container) {
+      this.badgeLayer = new SpeedBadgeLayer(this, {
+        zoom: () => graph.getView().scale,
+        theme: () => this.theme,
+        dragging: () => this.dragging,
+      });
+    }
   }
 
   /** Authored colours per raw style object. Styles are replaced, never mutated, so identity is a safe key. */
@@ -1079,6 +1091,31 @@ export class MaxGraphEngine implements DiagramEngine {
     return (this.container ? (this.graph.getView().getOverlayPane() as SVGGElement | null) : null) ?? null;
   }
 
+  setSpeedBadgesVisible(visible: boolean): void {
+    this.speedBadgesVisible = visible;
+    this.badgeLayer?.setVisible(visible);
+  }
+
+  /** Link-speed badges for export, laid out in the same (view) space the export canvas draws cells in. */
+  private exportBadges(scale: number) {
+    const edges: BadgeEdge[] = [];
+    const cache = new BadgeCache();
+    const view = this.graph.getView();
+    let any = false;
+    for (const edge of this.allEdges()) {
+      const state = view.getState(edge);
+      if (!state || this.isHidden(edge)) continue;
+      const node = state.shape?.node as Element | undefined;
+      const d = (node ? strokePathData(node) : null) ?? polylineData(state.absolutePoints);
+      if (!d) continue;
+      const { text } = speedOf(attrsOf(edge.getValue()));
+      if (text) any = true;
+      edges.push({ id: edge.getId() as string, d, text, label: labelOf(edge.getValue()) });
+    }
+    if (!any) return [];
+    return placeBadges(edges, { scale, fontPx: BADGE_FONT * scale, cache });
+  }
+
   getCells(): CellInfo[] {
     const out: CellInfo[] = [];
     const walk = (cell: ReturnType<typeof this.graph.getDefaultParent>, layer: string) => {
@@ -1215,6 +1252,16 @@ export class MaxGraphEngine implements DiagramEngine {
       canvas.foEnabled = false; // plain <text>: renders anywhere and converts to PDF
       canvas.translate(Math.floor(margin * scale - bounds.x), Math.floor(margin * scale - bounds.y));
       new ImageExport().drawState(state, canvas);
+      if (this.speedBadgesVisible) {
+        // Same space as the cells: the canvas translate is applied to coordinates, so the badge group carries it as a transform.
+        // Drawn at 11 px at 100% (the export is scaled back by view.scale), light palette, after the cells so the pill breaks the line.
+        const badges = this.exportBadges(scale);
+        if (badges.length) {
+          const g = badgesToSvg(doc, badges, BADGE_PALETTE.light, 'Arial, Helvetica, sans-serif');
+          g.setAttribute('transform', `translate(${Math.floor(margin * scale - bounds.x)} ${Math.floor(margin * scale - bounds.y)})`);
+          root.appendChild(g);
+        }
+      }
       return { svg: new XMLSerializer().serializeToString(root), width: w / scale, height: h / scale };
     } finally {
       if (theme !== 'light') this.setTheme(theme);
@@ -1248,6 +1295,7 @@ export class MaxGraphEngine implements DiagramEngine {
     Object.assign(stylesheet.getDefaultEdgeStyle(), { strokeColor: c.stroke, fontColor: c.text });
     this.applyChromeTheme();
     this.graph.refresh();
+    this.badgeLayer?.refresh();
   }
 
   /** Selection, handles, connection points and hover ring follow the theme tokens; diagram content is not touched. */
@@ -1456,6 +1504,8 @@ export class MaxGraphEngine implements DiagramEngine {
   destroy(): void {
     this.destroyed = true;
     this.themeObserver?.disconnect();
+    this.badgeLayer?.dispose();
+    this.badgeLayer = undefined;
     this.chrome?.destroy();
     if (this.escapeListener) this.container?.ownerDocument.removeEventListener('keydown', this.escapeListener);
     this.endPreview();

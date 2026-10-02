@@ -239,6 +239,11 @@ export interface DiagramEngine {
    * Style and attribute change in one undo step; routing keys are untouched. Unless `selectionOnly`, it also becomes the type of edges created from now on.
    */
   setConnectorType(type: ConnectorType | null, options?: { selectionOnly?: boolean; defaultOnly?: boolean }): void;
+  /**
+   * Shows or hides the link-speed badges on the canvas and in exports (SVG, PNG, PDF). A per-user view preference, not part of the
+   * document; on by default. Badges are derived from each connector's `link_speed`, never saved as cells.
+   */
+  setSpeedBadgesVisible(visible: boolean): void;
   /** Line hops (draw.io jumpStyle=arc): applies to the selected edges and to edges created from now on. One undo step. */
   setLineJumps(on: boolean): void;
 
