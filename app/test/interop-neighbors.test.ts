@@ -232,7 +232,7 @@ describe('device blocks, hostname and merging', () => {
     expect(node(graph, 'desktop-switch').attrs).toEqual({ role: 'switch', mgmt_ip: '10.1.1.2', platform: 'WS-C2960-8TC-L', os_version: '12.2(55)SE9' });
     expect(node(graph, 'ce-router').attrs?.role).toBe('router');
     expect(node(graph, 'server').attrs?.role).toBe('server');
-    expect(graph.edges[0].attrs).toEqual({ port_a: 'GigabitEthernet1/0/16', port_b: 'GigabitEthernet0/1' });
+    expect(graph.edges[0].attrs).toEqual({ port_a: 'GigabitEthernet1/0/16', port_b: 'GigabitEthernet0/1', link_speed: '1 Gbps', link_speed_bps: '1000000000' });
   });
 
   it('accepts CRLF input', () => {

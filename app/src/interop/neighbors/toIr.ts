@@ -2,6 +2,8 @@
  * CDP/LLDP paste to the neutral IR: split into per-device blocks, parse each, merge devices and links.
  * Pure: the caller supplies icon styles. Everything keyed by device name uses Map, so names like `__proto__` are just names.
  */
+import { inferSpeedFromInterface } from '../../engine/linkSpeed';
+import { speedAttrs } from '../speedAttrs';
 import { emptyGraph, type IrEdge, type IrGraph, type IrNode } from '../ir';
 import { cleanText, deviceKey, displayName, normalizeInterface, roleFromCaps, shortName, type Role } from './normalize';
 import { detectFormat, parseFormat, type FormatId, type RawNeighbor, type Vendor } from './parse';
@@ -72,6 +74,15 @@ const ROLE_ICON: Record<Role, string | undefined> = {
   cloud: 'internet',
   other: undefined,
 };
+
+export const SPEED_WARNING = 'Link speed was inferred from interface names; check it.';
+
+/** Slower of the two ends' speeds by interface name; the known end when one is unknown; undefined for ambiguous names. */
+function linkSpeed(l: Link): string | undefined {
+  const ends = [l.portA, l.portB].map((p) => (p ? inferSpeedFromInterface(p) : null)).filter((x) => x !== null);
+  if (!ends.length) return undefined;
+  return ends.reduce((a, b) => (b.bps < a.bps ? b : a)).canonical;
+}
 
 export interface NeighborIr {
   graph: IrGraph;
@@ -197,13 +208,19 @@ export function neighborsToIr(input: string, options: NeighborOptions = {}): Nei
     used.add(d.id);
     nodes.push({ id: d.id, label: d.name, attrs, ...(icon ? { width: 60, height: 60 } : {}) });
   }
-  const edges: IrEdge[] = links.map((l, i) => ({
-    id: `e${i + 1}`,
-    from: l.a.id,
-    to: l.b.id,
-    connectorType: undefined,
-    attrs: { ...(l.portA ? { port_a: l.portA } : {}), ...(l.portB ? { port_b: l.portB } : {}) },
-  }));
+  let inferred = 0;
+  const edges: IrEdge[] = links.map((l, i) => {
+    const speed = linkSpeed(l);
+    if (speed) inferred++;
+    return {
+      id: `e${i + 1}`,
+      from: l.a.id,
+      to: l.b.id,
+      connectorType: undefined,
+      attrs: { ...(l.portA ? { port_a: l.portA } : {}), ...(l.portB ? { port_b: l.portB } : {}), ...(speed ? speedAttrs(speed) : {}) },
+    };
+  });
+  if (inferred > 0) warn(SPEED_WARNING);
   g.nodes = nodes;
   g.edges = edges;
   return { graph: g, icons };

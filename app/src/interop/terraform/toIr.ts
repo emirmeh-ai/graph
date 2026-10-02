@@ -1,7 +1,8 @@
 /** Parsed Terraform to the neutral IR: units (resources, or collapsed modules), containment, module groups, edges. */
 import { iconDataUri } from '../../icons';
 import { emptyGraph, type IrEdge, type IrGraph, type IrGroup, type IrNode } from '../ir';
-import { allowedAttrs, cleanText, displayName } from './attrs';
+import { speedAttrs } from '../speedAttrs';
+import { allowedAttrs, cleanText, displayName, explicitBandwidth } from './attrs';
 import { assignParents } from './containment';
 import { buildEdges, type TfEdge } from './edges';
 import type { TfParsed, TfResource } from './parse';
@@ -139,9 +140,17 @@ export function tfToIr(parsed: TfParsed, icons: ReadonlyMap<string, string>, opt
   });
   g.groups.unshift(...[...moduleGroups.values()]);
 
+  // Link speed only from a resource's own explicit bandwidth field, on the edges that touch it. Two stated speeds on one edge: the slower.
+  const bandwidth = new Map<number, string>();
+  units.forEach((u, i) => {
+    const b = u.res ? explicitBandwidth(u.res) : undefined;
+    if (b && Object.keys(speedAttrs(b)).length === 2) bandwidth.set(i, b);
+  });
   let n = 0;
   for (const e of edges) {
     const edge: IrEdge = { id: `e${++n}`, from: idOf(e.from), to: idOf(e.to) };
+    const stated = [bandwidth.get(e.from), bandwidth.get(e.to)].filter((x): x is string => x !== undefined).map((x) => speedAttrs(x));
+    if (stated.length) edge.attrs = stated.reduce((a, b) => (Number(b.link_speed_bps) < Number(a.link_speed_bps) ? b : a));
     g.edges.push(edge);
   }
   if (unknown) g.warnings.push(`${unknown} resource(s) of types without a matching icon are drawn as plain boxes.`);

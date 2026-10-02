@@ -62,3 +62,43 @@ export function allowedAttrs(r: TfResource, service: string): Record<string, str
   if (id && cleanText(id)) out.tf_id = cleanText(id);
   return out;
 }
+
+const num = (r: TfResource, key: string): number | undefined => {
+  if (own(r.sensitive, key) === true) return undefined;
+  const v = own(r.values, key);
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
+};
+
+/**
+ * The link speed a resource states explicitly, as text `parseSpeed` reads ("10Gbps", "500 Mbps"), or undefined.
+ * Only these fields, on these types; a speed is never guessed from a resource type.
+ * AWS Direct Connect `bandwidth` ("1Gbps"), Azure ExpressRoute circuit `bandwidth_in_mbps` and port `bandwidth_in_gbps`,
+ * GCP interconnect attachment `bandwidth` ("BPS_10G").
+ */
+export function explicitBandwidth(r: TfResource): string | undefined {
+  switch (r.type) {
+    case 'aws_dx_connection':
+    case 'aws_dx_hosted_connection': {
+      const b = readStr(r, 'bandwidth');
+      return b && /^\d{1,4}(?:\.\d)? ?[MG]bps$/i.test(b.trim()) ? b.trim() : undefined;
+    }
+    case 'aws_dx_lag': {
+      const b = readStr(r, 'connections_bandwidth');
+      return b && /^\d{1,4}(?:\.\d)? ?[MG]bps$/i.test(b.trim()) ? b.trim() : undefined;
+    }
+    case 'azurerm_express_route_circuit': {
+      const n = num(r, 'bandwidth_in_mbps');
+      return n === undefined ? undefined : `${n} Mbps`;
+    }
+    case 'azurerm_express_route_port': {
+      const n = num(r, 'bandwidth_in_gbps');
+      return n === undefined ? undefined : `${n} Gbps`;
+    }
+    case 'google_compute_interconnect_attachment': {
+      const m = /^BPS_(\d{1,4})([MG])$/.exec(readStr(r, 'bandwidth') ?? '');
+      return m ? `${m[1]} ${m[2]}bps` : undefined;
+    }
+    default:
+      return undefined;
+  }
+}

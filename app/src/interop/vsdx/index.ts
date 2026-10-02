@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import { importVsdx } from '@graph/vsdx/import';
+import { mapVisioSpeeds } from './speeds';
 import type { ImportInput, ImportOutput, Importer } from '../registry';
 
 /**
@@ -24,6 +25,8 @@ export const vsdxImporter: Importer = {
   async import(input: ImportInput): Promise<ImportOutput> {
     if (!input.bytes) throw new Error('vsdx import needs the file contents');
     const { pages, warnings } = await importVsdx(input.bytes, { sanitizeSvg });
-    return { pages, warnings };
+    // Shape data on connectors named speed or bandwidth becomes the link speed, when it parses.
+    const mapped = pages.map((p) => ({ ...p, modelXml: mapVisioSpeeds(p.modelXml).xml }));
+    return { pages: mapped, warnings };
   },
 };
