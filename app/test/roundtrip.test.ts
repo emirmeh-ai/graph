@@ -49,3 +49,21 @@ describe('round trip through the real app code (open -> engine -> save)', () => 
     expect(saveDocument(engine, doc)).toContain(`id="${id}"`);
   });
 });
+
+describe('link speed attributes round trip', () => {
+  it('network-linkspeed.drawio keeps link_speed, link_speed_bps, the unparsed text and follow=link after save and reopen', async () => {
+    const src = readFileSync(join(dir, 'network-linkspeed.drawio'), 'utf8');
+    engine = new MaxGraphEngine();
+    const once = saveDocument(engine, await openDocument(engine, src));
+    const again = saveDocument(engine, await openDocument(engine, once));
+    for (const out of [once, again]) {
+      expect(out).toContain('link_speed="10 Gbps"');
+      expect(out).toContain('link_speed_bps="10000000000"');
+      expect(out).toContain('link_speed="fast"');
+      expect(out).not.toMatch(/link_speed="fast"[^>]*link_speed_bps/);
+      expect(out).toContain('follow=link');
+    }
+    expect(engine.getCells().find((c) => c.id === 'l3')?.attrs.link_speed).toBe('fast');
+    expect(engine.getCells().find((c) => c.id === 'l1')?.attrs.link_speed).toBe('10 Gbps');
+  });
+});
