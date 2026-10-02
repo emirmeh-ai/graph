@@ -337,8 +337,8 @@ function labelBox(label: string | undefined, poly: Poly, scale: number): Rect | 
   const chars = Math.max(0, ...plain.split(/\r?\n/).map((l) => l.trim().length));
   if (!chars) return null;
   const c = pointAt(poly, poly.length / 2);
-  const w = (chars * 6.5 + 8) * scale;
-  const h = 18 * scale;
+  const w = (chars * 6.5 + 20) * scale;
+  const h = 22 * scale;
   return { x: c.x - w / 2, y: c.y - h / 2, w, h };
 }
 

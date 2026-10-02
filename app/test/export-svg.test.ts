@@ -150,3 +150,20 @@ describe('exportSvg link-speed badges', () => {
     expect(host.querySelector('g[data-speed-badges] text')).toBeNull();
   });
 });
+
+describe('exportSvg edge label pill', () => {
+  it('draws a white rounded rect with the light border under the label, also while the canvas is dark', () => {
+    const e = new MaxGraphEngine({ container: document.body.appendChild(document.createElement('div')) });
+    e.load(`<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="a" value="A" style="html=1;" vertex="1" parent="1"><mxGeometry x="0" y="100" width="80" height="60" as="geometry"/></mxCell>
+<mxCell id="b" value="B" style="html=1;" vertex="1" parent="1"><mxGeometry x="300" y="100" width="80" height="60" as="geometry"/></mxCell>
+<mxCell id="e" value="SPRAT-2" style="html=1;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel>`);
+    e.setTheme('dark');
+    const doc = new DOMParser().parseFromString(e.exportSvg()!.svg, 'image/svg+xml');
+    const rect = [...doc.querySelectorAll('rect')].find((r) => r.getAttribute('stroke') === '#e1e6ee')!;
+    expect(rect.getAttribute('fill')).toBe('#ffffff');
+    expect(rect.getAttribute('rx')).toBe('4');
+    e.destroy();
+  });
+});

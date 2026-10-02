@@ -12,6 +12,7 @@ import {
   RubberBandHandler,
   SelectionHandler,
   SvgCanvas2D,
+  TextShape,
   UndoManager,
   getDefaultPlugins,
   Point as MxPoint,
@@ -122,6 +123,23 @@ const isGroupStyle = (style: Record<string, unknown> | undefined | null) =>
 
 /** SVG canvas for export: HTML labels become plain multi-line text, since there is no foreignObject to render them. */
 class ExportCanvas extends SvgCanvas2D {
+  /** Plain-text export: the label background rect becomes the pill (padding and radius), as on screen. */
+  override addTextBackground(...args: Parameters<SvgCanvas2D['addTextBackground']>): void {
+    const node = args[0] as unknown as Element;
+    const before = node.firstChild;
+    super.addTextBackground(...args);
+    const rect = node.firstChild;
+    if (rect && rect !== before && (rect as Element).tagName === 'rect') {
+      const r = rect as Element;
+      const n = (a: string) => Number(r.getAttribute(a));
+      r.setAttribute('x', String(n('x') - LABEL_PAD_X));
+      r.setAttribute('y', String(n('y') - LABEL_PAD_Y));
+      r.setAttribute('width', String(n('width') + 2 * LABEL_PAD_X));
+      r.setAttribute('height', String(n('height') + 2 * LABEL_PAD_Y));
+      r.setAttribute('rx', String(LABEL_RADIUS));
+    }
+  }
+
   override text(...args: Parameters<SvgCanvas2D['text']>): void {
     const [x, y, w, h, str, align, valign, wrap, format, overflow, clip, rotation, dir] = args;
     if (format === 'html' && !this.foEnabled) {
@@ -129,6 +147,26 @@ class ExportCanvas extends SvgCanvas2D {
     } else super.text(...args);
   }
 }
+
+/** Connector label pill (measured from GravelGraph): padding 2px 6px, radius 4px, 1px border. */
+export const LABEL_PAD_X = 5; // plus the 1px maxGraph already adds
+export const LABEL_PAD_Y = 2;
+export const LABEL_RADIUS = 4;
+export const LABEL_PILL: Record<Theme, { bg: string; border: string }> = {
+  light: { bg: '#ffffff', border: '#e1e6ee' },
+  dark: { bg: '#111827', border: '#374151' },
+};
+
+// Screen (HTML) edge labels: round and pad the div that carries the background.
+const baseRedrawHtml = TextShape.prototype.redrawHtmlShape;
+TextShape.prototype.redrawHtmlShape = function (this: TextShape) {
+  baseRedrawHtml.call(this);
+  if (this.background === 'none' || !this.state?.cell.isEdge()) return;
+  const div = Array.from(this.node.getElementsByTagName('div')).find((d) => d.style.backgroundColor !== '');
+  if (!div) return;
+  div.style.borderRadius = `${LABEL_RADIUS}px`;
+  div.style.padding = `${LABEL_PAD_Y}px ${LABEL_PAD_X + 1}px`;
+};
 
 /** Default look of cells that carry no colors of their own. Cells with authored colors keep them in both themes. */
 export const PALETTE: Record<Theme, { fill: string; stroke: string; text: string }> = {
@@ -1316,7 +1354,13 @@ export class MaxGraphEngine implements DiagramEngine {
     const c = PALETTE[theme];
     const stylesheet = this.graph.getStylesheet();
     Object.assign(stylesheet.getDefaultVertexStyle(), { fillColor: c.fill, strokeColor: c.stroke, fontColor: c.text });
-    Object.assign(stylesheet.getDefaultEdgeStyle(), { strokeColor: c.stroke, fontColor: c.text });
+    const pill = LABEL_PILL[theme];
+    Object.assign(stylesheet.getDefaultEdgeStyle(), {
+      strokeColor: c.stroke,
+      fontColor: c.text,
+      labelBackgroundColor: pill.bg,
+      labelBorderColor: pill.border,
+    });
     this.applyChromeTheme();
     this.graph.refresh();
     this.badgeLayer?.refresh();
