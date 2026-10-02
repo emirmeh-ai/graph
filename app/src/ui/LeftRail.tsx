@@ -53,7 +53,7 @@ export function LeftRail({
       <Button tooltipSide="right" className={RAIL_BUTTON} aria-label="Layers" title="Layers" active={layersOpen} aria-controls="panel-right" aria-pressed={undefined} aria-expanded={layersOpen} onClick={onLayers}>
         <Icon name="layers" size={18} />
       </Button>
-      <Button tooltipSide="right" className={RAIL_BUTTON} aria-label="Schedule" title="Cable schedule" active={scheduleOpen} onClick={onSchedule}>
+      <Button tooltipSide="right" className={RAIL_BUTTON} aria-label="Schedule" title="Cable schedule" active={scheduleOpen} aria-pressed={undefined} aria-expanded={scheduleOpen} aria-controls={scheduleOpen ? 'schedule-card' : undefined} onClick={onSchedule}>
         <Icon name="schedule" size={18} />
       </Button>
     </FloatingCard>

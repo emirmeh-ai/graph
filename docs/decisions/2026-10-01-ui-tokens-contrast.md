@@ -133,4 +133,20 @@ Date: 2026-10-01. Source of values: `app/src/index.css` (`@theme` for light, `.d
 | border on canvas (decorative; inputs use ring/accent) | #2A3A37 | #0C1413 | 1.56 | - | n/a |
 | grid on canvas (decorative) | #17221F | #0C1413 | 1.14 | - | n/a |
 
+### Animation slider (AnimationBar, added after review)
+
+Track and thumb sit on the animation card, which is `raised`. Values computed with the same formula as above.
+
+| Pair | Foreground | Background | Ratio | Required | Result |
+|---|---|---|---|---|---|
+| slider track `border` (old) on raised, light | #DCE5E3 | #FFFFFF | 1.28 | 3 | FAIL (replaced) |
+| slider track `border` (old) on raised, dark | #2A3A37 | #18241F | 1.34 | 3 | FAIL (replaced) |
+| slider track `border-strong` on raised, light | #68807B | #FFFFFF | 4.23 | 3 | PASS |
+| slider track `border-strong` on raised, dark | #6A8480 | #18241F | 3.99 | 3 | PASS |
+| slider thumb `accent` (old) on raised, dark | #0F766E | #18241F | 2.93 | 3 | FAIL (replaced) |
+| slider thumb `accent-text` on raised, light | #0F766E | #FFFFFF | 5.47 | 3 | PASS |
+| slider thumb `accent-text` on raised, dark | #5EEAD4 | #18241F | 10.83 | 3 | PASS |
+
+Thumb against the track (it sits on it, with a 2px `raised` ring): `accent-text` vs `border-strong` is 1.29 light and 2.72 dark, but the ring separates them and the thumb edge still meets 3:1 against the card. Rule: the slider track is `border-strong` and the thumb fill is `accent-text`, never `accent`. (The 1.28 and 1.34 light/dark rows for `border` on raised were computed here; the table above lists `border` against canvas only.)
+
 Result: 0 failing pairs. Regenerate with `node docs/decisions/2026-10-01-ui-tokens-contrast.mjs` (token values are duplicated at its top; keep in sync with index.css).

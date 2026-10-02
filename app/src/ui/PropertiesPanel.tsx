@@ -112,12 +112,12 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
     </Section>
   );
   const heading = (title: string, type: string) => (
-    <header className="px-1 pb-2">
+    <div className="px-1 pb-2">
       <h2 className="truncate text-title font-semibold text-text" title={title}>
         {title}
       </h2>
       <p className="text-micro uppercase tracking-[0.04em] text-text-muted">{type}</p>
-    </header>
+    </div>
   );
   const empty = (line: string) => (
     <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">

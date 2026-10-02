@@ -209,12 +209,13 @@ export function Toolbar({
   return (
     <>
     <header className="relative z-40 border-b border-border bg-raised md:pointer-events-none md:absolute md:inset-x-3 md:top-3 md:border-0 md:bg-transparent">
+      <h1 className="sr-only">Graph diagram editor</h1>
       <div
         ref={scroller}
         onScroll={measure}
         role="group"
         aria-label="Diagram tools"
-        className="flex items-center gap-1 overflow-x-auto px-2 py-1 md:grid md:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] md:gap-2 xl:gap-3 md:overflow-visible md:p-0"
+        className="flex scroll-px-10 items-center gap-1 overflow-x-auto px-2 py-1 md:grid md:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] md:gap-2 xl:gap-3 md:overflow-visible md:p-0"
       >
         {panels && (
           <div className="flex shrink-0 items-center gap-1 md:hidden">
@@ -224,7 +225,14 @@ export function Toolbar({
             <Button aria-expanded={panels.rightOpen} aria-pressed={undefined} active={panels.rightOpen} aria-controls="panel-right" onClick={panels.onToggleRight}>
               Properties
             </Button>
-            <Button active={s.scheduleOpen} onClick={() => controller.toggleSchedule()} title="Cable schedule">
+            <Button
+              active={s.scheduleOpen}
+              aria-pressed={undefined}
+              aria-expanded={s.scheduleOpen}
+              aria-controls={s.scheduleOpen ? 'schedule-card' : undefined}
+              onClick={() => controller.toggleSchedule()}
+              title="Cable schedule"
+            >
               Schedule
             </Button>
             <Sep />
@@ -251,7 +259,7 @@ export function Toolbar({
                 label="Tools panel"
                 icon="panel-left"
                 aria-expanded={panels.railVisible}
-                aria-controls="tool-rail"
+                aria-controls={panels.railVisible ? 'tool-rail' : undefined}
                 title="Show or hide the tools panel"
                 onClick={panels.onToggleRail}
               />

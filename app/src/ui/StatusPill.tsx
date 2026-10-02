@@ -74,7 +74,7 @@ export function StatusPill({ engine, controller, canvas }: { engine: DiagramEngi
     <FloatingCard
       pill
       zone="bottom"
-      role="group"
+      role="region"
       aria-label="Document status and zoom"
       className="flex h-9 max-w-full items-center gap-0.5 whitespace-nowrap px-2 text-small text-text max-md:w-full max-md:justify-center max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-none"
     >

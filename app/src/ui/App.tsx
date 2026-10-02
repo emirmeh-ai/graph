@@ -76,7 +76,7 @@ function useStackReservesRight(stack: RefObject<HTMLElement | null>, deps: Reado
       const i = insp.getBoundingClientRect();
       // The wide cards only: the status pill is centred and narrow, so it never meets the inspector column.
       let top = Infinity;
-      for (const card of el.querySelectorAll<HTMLElement>('[data-chrome=bottom]:not([role=group])')) {
+      for (const card of el.querySelectorAll<HTMLElement>('[data-stack-wide]')) {
         const r = card.getBoundingClientRect();
         if (r.height > 0) top = Math.min(top, r.top);
       }
@@ -92,6 +92,8 @@ function useStackReservesRight(stack: RefObject<HTMLElement | null>, deps: Reado
       ro?.disconnect();
       window.removeEventListener('resize', measure);
     };
+    // The inspector is found by id because Drawer owns its panel ref; `deps` (spread, so not statically checkable) carries every
+    // state change that mounts, unmounts or resizes the inspector or the cards, which is when the lookup and measurement must rerun.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stack, ...deps]);
   return reserve;
@@ -129,7 +131,9 @@ export function App() {
 
   const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, animationOpen, updateShown]);
   // The canvas is full-bleed; the engine aims Fit and insert-at-centre at the area the cards leave free.
-  useEffect(() => session?.engine.setViewInsets?.(insets), [session, insets]);
+  useEffect(() => {
+    session?.engine.setViewInsets?.(insets);
+  }, [session, insets]);
   const stackRef = useRef<HTMLDivElement>(null);
   const reserveRight = useStackReservesRight(stackRef, [!!session, inspectorOpen, tab, scheduleOpen, animationOpen, updateShown, rightOpen]);
 
@@ -223,11 +227,14 @@ export function App() {
       >
         Skip to diagram canvas
       </a>
-      {/* A named region, not a <header>: the toolbar is already the page's one banner, and a second banner is an axe violation. */}
-      <section aria-label="Application" className="sr-only">
-        <h1>Graph diagram editor</h1>
-      </section>
-      {session ? <Loaded session={session} panels={panels} /> : <div className="h-10 border-b border-border md:hidden" />}
+      {/* The h1 lives in the toolbar's <header> (the page's one banner); the placeholder stands in until the session exists. */}
+      {session ? (
+        <Loaded session={session} panels={panels} />
+      ) : (
+        <header className="h-10 border-b border-border md:hidden">
+          <h1 className="sr-only">Graph diagram editor</h1>
+        </header>
+      )}
       <div className="relative min-h-40 flex-1 md:absolute md:inset-0">
         <main
           ref={canvasRef}
@@ -235,7 +242,7 @@ export function App() {
           aria-label="Diagram canvas"
           aria-busy={!session}
           tabIndex={0}
-          className="absolute inset-0 min-w-0 overflow-auto outline-none focus-visible:outline-2"
+          className="absolute inset-0 min-w-0 overflow-auto outline-none"
           data-testid="canvas"
           onDragOver={(e) => {
             if (!session || !e.dataTransfer.types.includes(ICON_DRAG_TYPE)) return;
@@ -353,6 +360,8 @@ export function App() {
           </div>
           {scheduleOpen && (
             <FloatingCard
+              id="schedule-card"
+              data-stack-wide
               zone="bottom"
               className="w-full max-w-5xl overflow-hidden max-md:rounded-none max-md:border-x-0 max-md:shadow-none [&>section]:border-t-0 [&>section]:bg-transparent"
             >
@@ -362,6 +371,9 @@ export function App() {
           {animationOpen && (
             <FloatingCard
               id="animation-card"
+              role="region"
+              aria-label="Animation"
+              data-stack-wide
               zone="bottom"
               className="max-h-[40vh] w-full max-w-5xl overflow-auto max-md:rounded-none max-md:border-x-0 max-md:shadow-none [&>div]:border-t-0"
             >
