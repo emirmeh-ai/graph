@@ -1,6 +1,18 @@
 /** Small, eager types shared by the engine and the palette. The icon artwork itself lives in library.ts (lazy). */
 
-export type IconCategory = 'Network' | 'Compute & storage' | 'Security' | 'Cloud architecture' | 'Endpoints';
+export type IconCategory =
+  | 'Network'
+  | 'Compute & storage'
+  | 'Security'
+  | 'Cloud architecture'
+  | 'Endpoints'
+  | 'Cloud compute'
+  | 'Cloud data & storage'
+  | 'Cloud networking'
+  | 'Cloud security & ops'
+  | 'Datacenter'
+  | 'Edge & IoT'
+  | 'Endpoints & telecom';
 
 export interface IconDef {
   id: string;

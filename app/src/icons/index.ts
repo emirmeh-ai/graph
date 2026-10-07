@@ -5,8 +5,11 @@ export { ICON_SIZE } from './types';
 
 /** Loads the icon artwork on demand: a separate chunk, fetched the first time the palette opens. */
 export async function loadIcons(): Promise<{ icons: IconDef[]; categories: string[] }> {
-  const { ICONS, CATEGORIES } = await import('./library');
-  return { icons: ICONS, categories: CATEGORIES };
+  const [base, cloud, infra] = await Promise.all([import('./library'), import('./cloud'), import('./infra')]);
+  return {
+    icons: [...base.ICONS, ...cloud.CLOUD_ICONS, ...infra.INFRA_ICONS],
+    categories: [...base.CATEGORIES, ...cloud.CLOUD_CATEGORIES, ...infra.INFRA_CATEGORIES],
+  };
 }
 
 const uris = new Map<string, string>();
