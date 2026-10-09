@@ -503,6 +503,14 @@ function Loaded({ session: { engine, controller, anim }, panels }: { session: Se
   useEffect(() => applyTheme(theme), [theme]);
 
   useEffect(() => {
+    // Ctrl+C / Ctrl+X / Ctrl+V: an in-app clipboard of the selected cells (same piece format as stencils).
+    let clip: { xml: string; w: number; h: number } | null = null;
+    const copy = (): boolean => {
+      const piece = engine.exportSelectionFragment();
+      if (!piece) return false;
+      clip = piece;
+      return true;
+    };
     const onKey = (e: KeyboardEvent) => {
       // A modal dialog owns the keyboard: no diagram shortcuts while it is open.
       if (e.target instanceof Element && e.target.closest('[role=dialog]')) return;
@@ -515,7 +523,19 @@ function Loaded({ session: { engine, controller, anim }, panels }: { session: Se
         e.preventDefault();
         if (confirmDiscard(controller)) void controller.open();
       } else if (isTextTarget(e.target)) return;
-      else if (mod && key === 'z') {
+      else if (mod && !e.altKey && (key === 'c' || key === 'x') && onCanvasOrBody(e.target)) {
+        if (window.getSelection()?.toString()) return; // real text selected: keep the browser's copy
+        e.preventDefault();
+        if (copy() && key === 'x') engine.deleteSelection();
+      } else if (mod && !e.altKey && key === 'v' && onCanvasOrBody(e.target)) {
+        if (!clip) return;
+        e.preventDefault();
+        try {
+          engine.insertFragment(clip.xml, clip);
+        } catch (err) {
+          console.error('paste failed', err);
+        }
+      } else if (mod && key === 'z') {
         e.preventDefault();
         if (e.shiftKey) engine.redo();
         else engine.undo();
