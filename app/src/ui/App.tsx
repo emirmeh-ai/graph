@@ -213,8 +213,8 @@ export function App() {
     const controller = new EditorController(engine, browserFiles, indexedDbAutosave(), createEditorStore(theme), undefined, idbStencilStore());
     const clock = new TimelineClock();
     // Non-production builds only: lets browser checks and the perf bench drive the editor.
-    if (import.meta.env.MODE !== 'production') (window as unknown as { __graph?: unknown }).__graph = { engine, clock };
     const overlay = new AnimationOverlay(engine, clock, () => engine.currentTheme());
+    if (import.meta.env.MODE !== 'production') (window as unknown as { __graph?: unknown }).__graph = { engine, clock, overlay };
     // A connector whose speed text rides on its dots does not also draw the static badge.
     engine.setBadgeSuppressor((id) => overlay.isLabelled(id));
     overlay.onLabelledChange = () => engine.refreshSpeedBadges();
@@ -498,7 +498,7 @@ function EmptyHint({
   );
 }
 
-function Loaded({ session: { engine, controller }, panels }: { session: Session; panels: PanelToggles }) {
+function Loaded({ session: { engine, controller, anim }, panels }: { session: Session; panels: PanelToggles }) {
   const theme = useStore(controller.store, (s) => s.theme);
   useEffect(() => applyTheme(theme), [theme]);
 
@@ -539,5 +539,5 @@ function Loaded({ session: { engine, controller }, panels }: { session: Session;
     return () => window.removeEventListener('keydown', onKey);
   }, [engine, controller]);
 
-  return <Toolbar engine={engine} controller={controller} panels={panels} />;
+  return <Toolbar engine={engine} controller={controller} panels={panels} anim={anim} />;
 }

@@ -28,7 +28,7 @@ Real Chrome (headless, this machine, software rendering, vite dev server), 1920x
 
 ### Failed / found
 
-- **Pre-existing bug in `exportSvg` with a non-zero view translate.** After `zoomFit` or `zoomIn` (view translate about (390, 404) here) the exported SVG has its content shifted and cropped: the datacenter export at fit put the first shape 85 px off, and the leaf row fell outside the viewBox. At zoom reset (translate 0) the export is right. Measured: spine-1 expected x 122.2 got 207.3 at fit; expected 146.6 got 196.3 after one zoom in; the offset is neither constant nor linear in scale. This would also hit PNG, SVG and PDF export of a fitted or zoomed view. Not fixed here (cause not found in the time box). The frame source inherits it, so the export dialog (3c-4) must either fix `exportSvg` or export with the view at translate 0 and restore it. The measurements above were taken at zoom reset for that reason.
+- **Pre-existing bug in `exportSvg` under zoom: FIXED in 3c (commit "Fix exportSvg shift under zoom").** The original note (content shifted and cropped after `zoomFit` / `zoomIn`) blamed the view translate; that was wrong. Root cause: maxGraph shapes call `canvas.scale(view.scale)` and paint in unscaled units, and `SvgCanvas2D` applies its translate before that scale (`(x + dx) * scale`), so the translate given in output pixels was multiplied by the view scale. Any view scale other than 1 shifted the content (at scale 1 it was exact, which is why zoom reset looked right). Fix: pass the translate divided by the scale. `export-svg.test.ts` exports at six scale/translate pairs and checks position and containment in the viewBox. It affected SVG, PNG and PDF export of a zoomed view too; the `view` field the frame source uses was already right.
 - Dots clipped around labels (`applyLabelClip` in the live overlay) are not clipped in frames: the canvas painter draws dots over label pills. Minor visual difference, not done.
 - Dash flows are drawn with `Path2D(d)` per frame; a dash-heavy diagram was not stress tested beyond 32 dashes.
 
@@ -86,3 +86,48 @@ The iframe page registers a Workbox service worker (`autoUpdate`, production onl
 - Pan and zoom by the reader: a read-only engine has native scrolling only and fits the diagram to the box (a `ResizeObserver` refits); no wheel zoom.
 - Large diagrams (cell cap 50,000 was not load-tested for render time).
 - Full suite on this tree: 97 of 98 files pass, 1491 of 1492 tests; the one failure is the known `content-colours.test.ts:113`. `tsc -p .` clean.
+
+## 3c-2 to 3c-5 Video, GIF, dialog (`app/src/export/*`, `app/src/ui/ExportDialog.tsx`)
+
+### What was built
+
+- `webm.ts`: own WebM muxer (EBML header, Info with duration, one track, a cluster per key frame, Cues). `video.ts`: `encodeWebm` (WebCodecs `VideoEncoder`, VP9 `vp09.00.10.08`, VP8 when VP9 is not offered, key frame every 2 s, queue depth 4, every `ImageBitmap` and `VideoFrame` closed in `finally`), `recordWithMediaRecorder` (real-time canvas capture, used when WebCodecs is missing or has no codec for the size), `encodeVideo` (picks one).
+- `gif.ts` + `gif.worker.ts` + `gifExport.ts` + `gifProtocol.ts`: own GIF89a encoder in a worker, frames as transferred `ArrayBuffer`s, at most 2 frames in flight. 255-colour global palette from median cut over 8 sample frames (sqrt-weighted histogram so a white background does not crowd out the small coloured dots; palette entries are averages of true pixels, so flat colours stay exact), Floyd-Steinberg dither, delta frames (cropped to the changed box, unchanged pixels the transparent index 255, disposal "leave"), delays spread so the clip keeps its length (3,3,4 at 30 fps), NETSCAPE loop. Cap 50 fps in the encoder; the dialog offers 10, 15, 24, 30.
+- `animationExport.ts`: ties engine, overlay, clock, frame source and encoder together; `outputSize` (the resolution names a 16:9 box; frame shape "fit to the diagram" or "16:9 with margins"; even sizes; longest side 4096).
+- `ExportDialog.tsx`, opened from the Export menu entry "Animation (WebM or GIF)...": format, frame rate, resolution, frame shape, start, length, frame and size summary, GIF-size warning above 20 MB (estimate 0.01 to 0.06 bytes per pixel-frame, calibrated on the measurements below), `<progress>`, Cancel and Esc (stop a running export; close when idle), focus moved into the dialog, kept inside it (Tab trap) and returned to the Export button. Toolbar changes: one menu item, an optional `anim` prop, one dialog mount. `App.tsx` passes `anim`, and the dev-only `window.__graph` now also carries `overlay`.
+- `EditorController.saveAnimation(blob, ext, mime)` downloads next to the other exports, named after the document.
+
+### Decisions
+
+- **No MP4.** Both published muxers (webm-muxer 5.1.4, mp4-muxer 5.2.2, MIT) are deprecated in favour of mediabunny (MPL-2.0, not allowed here) and weigh 150 to 156 kB unpacked. A WebM writer for one silent track is about 200 lines, so it is our own code. MP4/H.264 would also need the encoder's avcC description and a sample table; not done. WebM plays in Chrome, Firefox, Edge and VLC; Safari and PowerPoint want MP4 (open item). The MediaRecorder fallback saves MP4 when that is all the browser can record.
+- **No GIF dependency.** gifenc 1.0.3 (MIT, 172 kB unpacked) was the candidate; an own encoder gives the shared palette and delta frames we need and leaves the dependency list unchanged. **Licences: no dependency was added, so nothing new to record; the candidates checked (webm-muxer, mp4-muxer, gifenc) are all MIT.** The LZW code follows the usual GIF scheme (table reset at 4096, as omggif does); it is round-trip tested against an independent decoder in the tests.
+- Bitrate 0.08 bits per pixel per frame, clamped 1 to 40 Mbit/s (1080p30 about 5 Mbit/s).
+
+### Verified
+
+Unit tests (jsdom, vitest): `export-encoders.test.ts` (LZW round trip at 700 lengths and table-filling input; GIF frames equal the source for flat colours; delta crop and transparency; gradient dithering error; a 4-pixel colour next to 9996 white pixels stays in the palette; WebM structure parsed back: header, ids, a cluster per key frame, cue offsets equal cluster positions, duration, key flags) and `export-animation.test.ts` (WebCodecs stand-in: frame times, key frames, timestamps, VP9 to VP8 fallback, no-encoder and no-WebCodecs errors, encoder error, cancel mid-run, pre-aborted signal, every bitmap and frame closed; GIF through the real worker module in-process: output frames equal the rendered frames, delays sum to the clip, cancel terminates the worker and closes bitmaps, worker error surfaces; output size maths). Frame parity at the overlay level stays in `export-frames.test.ts`.
+
+Real Chrome (headless, system Chrome 154, vite dev on port 5184, this machine, software rendering). Fixture network-datacenter with flows on every edge (a dash flow on every third), view at zoom-fit (so this also ran through the exportSvg fix), 1920 x 1080 frames ("16:9 with margins"):
+
+| export | time | file | notes |
+|---|---|---|---|
+| WebM, 10 s, 30 fps, 1080p (300 frames) | **6.0 s** (target 60 s) | 6.1 MB | `<video>` reads 1920 x 1080, duration 10 |
+| WebM, same, network-campus | 5.5 s | 4.9 MB | |
+| GIF, 10 s, 15 fps, 720p (150 frames) | 4.4 s | 2.9 MB | campus 4.1 s, 1.9 MB |
+| GIF, 10 s, 30 fps, 1080p (300 frames) | 13.9 s | 8.5 MB | |
+
+With "fit to the diagram" the datacenter frame at 1080p is 1920 x 436 (a very wide diagram), which is cheaper still. All exports are far inside the 60 s target here; the P0 hardware definition is still missing (see `p2-status.md`), so this is one machine only.
+
+Browser pixel parity (480p wide frame, 20 fps, t = 2.5 s): the decoded GIF frame 25 (via `ImageDecoder`) against `renderFrame(2.5)`: mean absolute difference 0.06 per channel and no pixel off by more than 120 in channel sum, against 2.6 and 10,715 pixels for the frame at t = 0. The WebM frame at 2.5 s (lossy VP9) against `renderFrame` at 2.3, 2.4, 2.45, 2.5, 2.55, 2.6, 2.7: 3.25, 3.66, 3.45, **2.50**, 3.46, 3.74, 3.26, so the video frame is the one for t = 2.5.
+
+Dialog in Chrome (Playwright script, scratchpad): opens from the Export menu with focus on the Format select; GIF at 1080p, 30 fps, 60 s showed the size warning; a 20 s GIF export showed progress (45 of 600 after 1.5 s) with focus on "Cancel export"; Esc cancelled the run and left the dialog open and idle; a 2 s 480p WebM export downloaded `Untitled.webm` (249 kB) and closed the dialog; Esc on the idle dialog closed it and focus returned to the Export button. No console errors.
+
+### Not checked
+
+- No human compared a zoomed PNG or PDF export by eye after the exportSvg fix (unit tests and the Chrome runs above only).
+- The GIF-size estimate was recalibrated after the dialog check (0.05 to 0.35 down to 0.01 to 0.06 bytes per pixel-frame, from 0.014 to 0.029 measured); the new warning thresholds were checked in the unit test but not looked at in the browser again.
+- Playback of the WebM outside Chrome (Firefox, VLC, Safari, PowerPoint) and of the GIF in other viewers. The WebM was only parsed by Chrome and the tests' EBML reader.
+- The `MediaRecorder` fallback: written, never run (Chrome has WebCodecs).
+- Memory: not measured. The WebM path keeps all encoded chunks until the file is made (about 75 MB for 120 s at 5 Mbit/s); the GIF path holds 2 buffers plus the previous frame.
+- Causal mode, scenes and layer filters in exported frames (same overlay path, no test); the time range is typed in, not taken from a causal cycle or a scene.
+- Tauri and Docker builds, the production build (CSP `worker-src 'self' blob:` should allow the GIF worker; not run), headed Chrome with a GPU, screen reader behaviour of the dialog (roles, labels, `<progress>` and live region are in place).
