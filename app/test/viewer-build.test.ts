@@ -100,6 +100,18 @@ describe('viewer build: offline after the first load', () => {
     expect(sw.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/https?:\/\/(?!www\.w3\.org)[a-z0-9-]+\.[a-z]{2,}/i);
   });
 
+  it('only answers viewer.html navigations, so other pages in its folder are left alone', () => {
+    const sw = readSw();
+    const m = sw.match(/allowlist:\s*\[\s*(\/.+?\/)\s*\]/);
+    expect(m, 'navigation allowlist missing from sw.js').not.toBeNull();
+    const re = new RegExp(m![1].slice(1, -1));
+    expect(re.test('/viewer.html')).toBe(true);
+    expect(re.test('/viewer.html?src=a.drawio&page=2')).toBe(true);
+    expect(re.test('/host.html')).toBe(false);
+    expect(re.test('/diagram.drawio')).toBe(false);
+    expect(re.test('/viewer.html.evil')).toBe(false);
+  });
+
   it('the router worker has a stable name beside graph-viewer.js (the element finds it there) and a content revision', () => {
     expect(existsSync(join(out, 'assets', 'router.worker.js'))).toBe(true);
     expect(readSw()).toMatch(/"url":\s*"assets\/router\.worker\.js",\s*"revision":\s*"[0-9a-f]{32}"/);

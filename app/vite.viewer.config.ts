@@ -75,6 +75,8 @@ export default defineConfig(({ mode }) => {
               globPatterns: ['**/*.{js,css,html,wasm,svg}'],
               maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
               navigateFallback: 'viewer.html',
+              // The worker's scope is its own folder. Without this, any other page served from that folder (a host page, a diagram link) would be answered with the viewer.
+              navigateFallbackAllowlist: [/\/viewer\.html(?:[?#]|$)/],
               cleanupOutdatedCaches: true,
               clientsClaim: true,
               dontCacheBustURLsMatching: /^assets\/(?!libavoid\.wasm$|router\.worker\.js$)/,
