@@ -13,6 +13,7 @@ import {
   modelFromText,
   parseMessage,
   readCapped,
+  resolveWorkerUrl,
   resolveSrc,
 } from '../src/viewer/input';
 
@@ -183,5 +184,38 @@ describe('allowedOrigins', () => {
     expect(allowedOrigins('', 'https://v.example')).toEqual(['https://v.example']);
     expect(allowedOrigins('?origin=https://a.example,http://b.example:8080', 'https://v.example')).toEqual(['https://v.example', 'https://a.example', 'http://b.example:8080']);
     expect(allowedOrigins('?origin=*&origin=https://a.example/path&origin=javascript:1&origin=null&origin=https://c.example', 'https://v.example')).toEqual(['https://v.example', 'https://c.example']);
+  });
+});
+
+describe('resolveWorkerUrl', () => {
+  const origin = 'https://host.example';
+  const base = 'https://host.example/docs/page.html';
+  it('uses the worker-src attribute when it is same-origin', () => {
+    expect(resolveWorkerUrl('/v/router.worker.js', '', base, origin)).toBe('https://host.example/v/router.worker.js');
+    expect(resolveWorkerUrl('w.js', '', base, origin)).toBe('https://host.example/docs/w.js');
+  });
+  it('derives the worker from the script address, beside the script', () => {
+    expect(resolveWorkerUrl(null, 'https://host.example/static/graph-viewer.js', base, origin)).toBe('https://host.example/static/assets/router.worker.js');
+  });
+  it('refuses another origin, another scheme, credentials and junk', () => {
+    expect(resolveWorkerUrl('https://cdn.example/router.worker.js', '', base, origin)).toBeNull();
+    expect(resolveWorkerUrl(null, 'https://cdn.example/graph-viewer.js', base, origin)).toBeNull();
+    expect(resolveWorkerUrl('http://host.example/w.js', '', base, origin)).toBeNull();
+    expect(resolveWorkerUrl('https://u:p@host.example/w.js', '', base, origin)).toBeNull();
+    expect(resolveWorkerUrl('javascript:alert(1)', '', base, origin)).toBeNull();
+    expect(resolveWorkerUrl('data:text/javascript,1', '', base, origin)).toBeNull();
+    expect(resolveWorkerUrl('blob:https://host.example/x', '', base, origin)).toBeNull();
+    expect(resolveWorkerUrl(null, '', base, origin)).toBeNull();
+    expect(resolveWorkerUrl('x', '', 'not a url', 'also not')).toBeNull();
+  });
+});
+
+describe('readCapped without a body', () => {
+  it('reads an empty one, refuses one that declares content, and measures text in bytes', async () => {
+    const bodiless = (text: string, headers: Record<string, string> = {}) => ({ body: null, headers: new Headers(headers), text: async () => text }) as unknown as Response;
+    expect(await readCapped(bodiless(''), 10)).toBe('');
+    await expect(readCapped(bodiless('abc', { 'content-length': '3' }), 10)).rejects.toThrow(/no readable body/);
+    await expect(readCapped(bodiless('éééééé'), 10)).rejects.toThrow(/larger/); // 12 bytes
+    expect(await readCapped(bodiless('abcdefghij'), 10)).toBe('abcdefghij');
   });
 });

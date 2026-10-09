@@ -43,6 +43,23 @@ export function resolveSrc(raw: unknown, base: string): string {
   return url.href;
 }
 
+/**
+ * The URL of the routing worker for `<graph-viewer>`, or null when it cannot be used. A module worker must come from the page's own
+ * origin, so anything else (a script served from a CDN) is refused here instead of failing inside the Worker constructor.
+ * `attr` is the `worker-src` attribute; without it the worker is looked for beside the script (`assets/router.worker.js`).
+ */
+export function resolveWorkerUrl(attr: string | null, scriptUrl: string, baseUrl: string, origin: string): string | null {
+  try {
+    const page = new URL(origin);
+    const url = attr !== null && attr.trim() ? new URL(attr.trim(), baseUrl) : scriptUrl ? new URL('assets/router.worker.js', scriptUrl) : null;
+    if (!url || url.protocol !== page.protocol || url.origin !== page.origin || url.username || url.password) return null;
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 /** Checks an inline `data` value (the diagram text itself). */
 export function checkInline(data: unknown): string {
   if (typeof data !== 'string') return fail('data must be a string');
@@ -56,8 +73,11 @@ export async function readCapped(res: Response, cap = MAX_FILE_BYTES): Promise<s
   const declared = Number(res.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > cap) return tooBig();
   if (!res.body) {
+    // By the Fetch rules a null body is an empty one, so there is nothing to stream; anything that claims otherwise (a polyfill, a
+    // proxy object) cannot be read in bounded pieces, so it is refused when it declares content, and measured in bytes when it does not.
+    if (declared > 0) return fail('the response has no readable body');
     const text = await res.text();
-    return text.length > cap ? tooBig() : text;
+    return new TextEncoder().encode(text.slice(0, cap + 1)).byteLength > cap ? tooBig() : text;
   }
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];

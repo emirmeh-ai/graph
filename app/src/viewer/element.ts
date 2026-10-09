@@ -1,9 +1,15 @@
+import { resolveWorkerUrl } from './input';
 import { Viewer, VIEWER_CSS } from './viewer';
+
+/** Where this script came from, read while it loads (`document.currentScript` is empty afterwards). */
+const SCRIPT_URL = typeof document !== 'undefined' && document.currentScript instanceof HTMLScriptElement ? document.currentScript.src : '';
 
 /**
  * `<graph-viewer src="diagram.drawio">` or `<graph-viewer data="<mxfile>...">`. Attributes: `src` (http, https or relative URL),
  * `data` (the diagram text, at most 1 MiB; wins over `src` when both are set), `page` (0-based), `theme` (`light` or `dark`).
- * Edges without stored waypoints are not auto-routed here (see ViewerOptions.routing); the iframe page does route them.
+ * Edges without stored waypoints are routed by a module worker, which must be same-origin with the host page: `worker-src` names it
+ * (read when the element connects); without the attribute it is looked for beside this script (`assets/router.worker.js`). Cross-origin
+ * or missing: those edges stay unrouted (the iframe page routes them). libavoid.wasm is found beside the worker file.
  * The viewer lives in a shadow root, so page styles do not reach it. Events: `graph-viewer-error` (detail.message).
  */
 export class GraphViewerElement extends HTMLElement {
@@ -47,8 +53,9 @@ export class GraphViewerElement extends HTMLElement {
       style.textContent = VIEWER_CSS;
       shadow.appendChild(style);
     }
+    const workerUrl = resolveWorkerUrl(this.getAttribute('worker-src'), SCRIPT_URL, this.ownerDocument.baseURI, this.ownerDocument.location?.origin ?? '');
     this.viewer = new Viewer(shadow, {
-      routing: false,
+      ...(workerUrl ? { workerUrl } : { routing: false }),
       theme: this.getAttribute('theme') === 'dark' ? 'dark' : 'light',
       onError: (message) => this.dispatchEvent(new (this.ownerDocument.defaultView ?? window).CustomEvent('graph-viewer-error', { detail: { message }, bubbles: true, composed: true })),
     });

@@ -84,8 +84,10 @@ const HOLD_TIMEOUT_MS = 1500;
 /** From this many routed shapes up, drag previews route only the dragged shapes' neighbourhood (see avoid/neighbourhood.ts). */
 export const LOCAL_PREVIEW_MIN_SHAPES = 150;
 
-function createBrowserWorker(): AvoidWorker | undefined {
+function createBrowserWorker(url?: string): AvoidWorker | undefined {
   if (typeof Worker === 'undefined') return undefined; // vitest/jsdom, very old browsers
+  // An explicit URL (the embed viewer, whose script is loaded by a host page) wins over the one the bundler worked out.
+  if (url) return new Worker(url, { type: 'module' }) as unknown as AvoidWorker;
   // Kept inline in this exact form so the bundler recognises and bundles the worker.
   return new Worker(new URL('./avoid/router.worker.ts', import.meta.url), { type: 'module' }) as unknown as AvoidWorker;
 }
@@ -189,6 +191,11 @@ export interface MaxGraphEngineOptions {
   container?: HTMLElement;
   /** Test seam: builds the routing worker. Called lazily, only once an avoid-preset edge exists, and again after a fatal worker error. */
   createAvoidWorker?: () => AvoidWorker | undefined;
+  /**
+   * Address of the routing worker script, for a bundle that cannot work it out itself (the IIFE viewer: the bundler's own
+   * address is read from `document.currentScript`, which is empty by the time a worker is needed). Must be same-origin with the page.
+   */
+  avoidWorkerUrl?: string;
   /** Test seam: the auto-layout used by arrange(). Defaults to ELK, loaded on first use. */
   layoutEngine?: LayoutEngine;
   /**
@@ -310,15 +317,17 @@ export class MaxGraphEngine implements DiagramEngine {
   private readonly readOnly: boolean;
   private arranging = false;
 
-  constructor({ container, createAvoidWorker, layoutEngine, readOnly = false }: MaxGraphEngineOptions = {}) {
+  constructor({ container, createAvoidWorker, avoidWorkerUrl, layoutEngine, readOnly = false }: MaxGraphEngineOptions = {}) {
     this.readOnly = readOnly;
     const interactive = !!container && !readOnly;
     this.container = container;
     this.layoutEngine = layoutEngine ?? elkLayout;
-    this.createAvoidWorker = createAvoidWorker ?? createBrowserWorker;
+    this.createAvoidWorker = createAvoidWorker ?? (() => createBrowserWorker(avoidWorkerUrl));
     this.graph = new Graph(container, undefined, interactive ? [...getDefaultPlugins(), RubberBandHandler] : []);
     const graph = this.graph;
 
+    // Viewer: switch the graph's own mouse handling off as well (no plugins are installed, but nothing should react if one appears).
+    if (readOnly) graph.setEnabled(false);
     graph.setGridEnabled(true);
     graph.setGridSize(GRID);
     graph.setHtmlLabels(true);

@@ -45,7 +45,9 @@ export default defineConfig(({ mode }) => {
         { find: /^libavoid-js\/dist\/libavoid\.wasm/, replacement: libavoidWasmPath },
       ],
     },
-    worker: { plugins: () => [wasm()] },
+    // A stable name for the routing worker: `<graph-viewer>` looks for it beside graph-viewer.js (the hashed name is not known to
+    // the host page). The service worker still revisions it (see dontCacheBustURLsMatching).
+    worker: { plugins: () => [wasm()], rollupOptions: { output: { entryFileNames: 'assets/router.worker.js' } } },
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
     build: {
       outDir: 'dist-viewer',
@@ -75,7 +77,7 @@ export default defineConfig(({ mode }) => {
               navigateFallback: 'viewer.html',
               cleanupOutdatedCaches: true,
               clientsClaim: true,
-              dontCacheBustURLsMatching: /^assets\/(?!libavoid\.wasm$)/,
+              dontCacheBustURLsMatching: /^assets\/(?!libavoid\.wasm$|router\.worker\.js$)/,
             },
             devOptions: { enabled: false },
           }),

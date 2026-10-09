@@ -31,6 +31,8 @@ export interface ViewerOptions {
    * module worker must come from the page's own origin, which a script served from a CDN is not. Stored routes always show.
    */
   routing?: boolean;
+  /** Same-origin address of the routing worker; with `routing` left on, the engine uses it instead of the bundler's own guess. */
+  workerUrl?: string;
   /** Called when a load fails, with the reason shown to the reader. */
   onError?: (message: string) => void;
 }
@@ -87,7 +89,7 @@ export class Viewer {
     this.frame.append(canvas, this.msg, this.bar);
     root.appendChild(this.frame);
 
-    this.engine = new MaxGraphEngine({ container: canvas, readOnly: true, ...(opts.routing === false ? { createAvoidWorker: () => undefined } : {}) });
+    this.engine = new MaxGraphEngine({ container: canvas, readOnly: true, ...(opts.routing === false ? { createAvoidWorker: () => undefined } : opts.workerUrl ? { avoidWorkerUrl: opts.workerUrl } : {}) });
     this.engine.setTheme(opts.theme ?? 'light');
     this.overlay = new AnimationOverlay(this.engine, this.clock, () => this.engine.currentTheme());
     this.engine.setBadgeSuppressor((id) => this.overlay.isLabelled(id));

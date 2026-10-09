@@ -188,3 +188,47 @@ describe('<graph-viewer>', () => {
     el.remove();
   });
 });
+
+describe('routing worker address', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const stubWorker = () => {
+    const urls: string[] = [];
+    class FakeWorker {
+      onmessage = null;
+      constructor(url: string | URL) {
+        urls.push(String(url));
+      }
+      postMessage() {}
+      terminate() {}
+    }
+    vi.stubGlobal('Worker', FakeWorker);
+    return urls;
+  };
+
+  it('the engine builds its worker from an explicit address', async () => {
+    const urls = stubWorker();
+    const engine = new MaxGraphEngine({ readOnly: true, avoidWorkerUrl: 'http://localhost/v/router.worker.js' });
+    engine.load(model({ avoidPoints: 'none' }));
+    await new Promise((r) => setTimeout(r, 20));
+    engine.destroy();
+    expect(urls).toEqual(['http://localhost/v/router.worker.js']);
+  });
+
+  it('<graph-viewer> starts no worker when the page origin or the worker address cannot be trusted', async () => {
+    // jsdom here has an opaque page origin, so no address can be same-origin; the positive case is covered by resolveWorkerUrl and the engine test.
+    const urls = stubWorker();
+    const el = document.createElement('graph-viewer');
+    el.setAttribute('worker-src', 'https://cdn.example/router.worker.js');
+    el.setAttribute('data', model({ avoidPoints: 'none' }));
+    document.body.appendChild(el);
+    await new Promise((r) => setTimeout(r, 30));
+    el.remove();
+    expect(urls).toEqual([]);
+  });
+
+  it('the read-only graph has its own mouse handling disabled', () => {
+    const engine = new MaxGraphEngine({ readOnly: true });
+    expect((engine as unknown as { graph: { isEnabled(): boolean } }).graph.isEnabled()).toBe(false);
+    engine.destroy();
+  });
+});

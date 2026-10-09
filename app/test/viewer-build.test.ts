@@ -84,7 +84,7 @@ describe('viewer build: offline after the first load', () => {
 
   it('precaches the page, its scripts, the router worker and the wasm', () => {
     const urls = precached();
-    for (const needle of [/^viewer\.html$/, /^graph-viewer\.js$/, /^assets\/viewer-.*\.js$/, /^assets\/router\.worker-.*\.js$/, /^assets\/libavoid\.wasm$/]) {
+    for (const needle of [/^viewer\.html$/, /^graph-viewer\.js$/, /^assets\/viewer-.*\.js$/, /^assets\/router\.worker\.js$/, /^assets\/libavoid\.wasm$/]) {
       expect(urls.some((u) => needle.test(u)), String(needle)).toBe(true);
     }
   });
@@ -98,6 +98,11 @@ describe('viewer build: offline after the first load', () => {
     expect(sw).toContain('viewer.html');
     expect(sw).not.toMatch(/registerRoute\([^)]*https?:/);
     expect(sw.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/https?:\/\/(?!www\.w3\.org)[a-z0-9-]+\.[a-z]{2,}/i);
+  });
+
+  it('the router worker has a stable name beside graph-viewer.js (the element finds it there) and a content revision', () => {
+    expect(existsSync(join(out, 'assets', 'router.worker.js'))).toBe(true);
+    expect(readSw()).toMatch(/"url":\s*"assets\/router\.worker\.js",\s*"revision":\s*"[0-9a-f]{32}"/);
   });
 
   it('the wasm keeps a content revision so a replaced file is picked up (LGPL: see p5-wasm-replace.md)', () => {
