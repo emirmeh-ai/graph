@@ -230,7 +230,7 @@ function restoreStyleEquals(cells: Record<string, Cell> | null | undefined): voi
 }
 
 /** Diagram-wide settings kept as attributes of every layer (see documentAttr). */
-const DOCUMENT_ATTRS = ['anim_mode'];
+const DOCUMENT_ATTRS = ['anim_mode', 'anim_scenes'];
 
 export class MaxGraphEngine implements DiagramEngine {
   private readonly graph: Graph;

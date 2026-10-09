@@ -112,6 +112,8 @@ export interface PanelToggles {
   /** View menu: the minimap in the bottom-right corner (md and up). */
   minimap?: boolean;
   onToggleMinimap?: () => void;
+  /** View menu: full-screen presentation of the diagram's scenes. */
+  onPresent?: () => void;
 }
 
 const IN_DESKTOP_SHELL = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -365,8 +367,9 @@ export function Toolbar({
               items={[
                 { value: 'speedBadges', label: 'Show link speed', checked: !!panels.speedBadges },
                 ...(panels.onToggleMinimap ? [{ value: 'minimap', label: 'Show minimap', checked: !!panels.minimap }] : []),
+                ...(panels.onPresent ? [{ separator: true } as const, { value: 'present', label: 'Present scenes (full screen)' }] : []),
               ]}
-              onSelect={(v) => (v === 'minimap' ? panels.onToggleMinimap?.() : panels.onToggleSpeedBadges?.())}
+              onSelect={(v) => (v === 'present' ? panels.onPresent?.() : v === 'minimap' ? panels.onToggleMinimap?.() : panels.onToggleSpeedBadges?.())}
             >
               <span className="max-xl:hidden">View</span>
             </MenuButton>

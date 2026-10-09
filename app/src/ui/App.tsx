@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useStore } from 'zustand';
 import { TimelineClock } from '../anim/clock';
 import { AnimationOverlay } from '../anim/overlay';
+import { SCENES_ATTR, parseScenes, type Scene } from '../anim/scenes';
 import { MaxGraphEngine } from '../engine/MaxGraphEngine';
 import type { DiagramEngine, Tool } from '../engine/DiagramEngine';
 import { indexedDbAutosave } from '../io/autosave';
@@ -22,6 +23,7 @@ import { SchedulePanel } from './SchedulePanel';
 import { SegmentedTabs, tabId, tabPanelId } from './SegmentedTabs';
 import { EmptyState } from './EmptyState';
 import { StatusPill } from './StatusPill';
+import { Presentation } from './Presentation';
 import { Notices } from './Toast';
 import { useSpeedBadgesPref } from './speedBadgesPref';
 import { useMinimapPref } from './minimapPref';
@@ -134,6 +136,8 @@ export function App() {
   const [tab, setTab] = useState<InspectorTab>('design');
   const [animationOpen, setAnimationOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  // The scenes being shown full screen; null while editing. The editor chrome is not rendered during a show.
+  const [presenting, setPresenting] = useState<Scene[] | null>(null);
   const [updateShown, setUpdateShown] = useState(false);
   const [welcomeShown, setWelcomeShown] = useState(false);
   const below = useBelowMd();
@@ -188,6 +192,7 @@ export function App() {
       if (!animationOpen && below) session?.controller.toggleSchedule(false);
       setAnimationOpen(!animationOpen);
     },
+    onPresent: () => session && setPresenting(parseScenes(session.engine.documentAttr(SCENES_ATTR))),
   };
   const flyoutShown = railVisible && flyout !== null;
   const leftPanel: FlyoutPanel = flyout ?? 'shapes';
@@ -271,7 +276,7 @@ export function App() {
         Skip to diagram canvas
       </a>
       {/* The h1 lives in the toolbar's <header> (the page's one banner); the placeholder stands in until the session exists. */}
-      {session ? (
+      {session && !presenting ? (
         <Loaded session={session} panels={panels} />
       ) : (
         <header className="h-10 border-b border-border md:hidden">
@@ -310,7 +315,7 @@ export function App() {
           {session ? 'Diagram ready.' : 'Restoring your diagram…'}
         </div>
         {session ? (
-          <EmptyHint
+          presenting ? null : <EmptyHint
             engine={session.engine}
             controller={session.controller}
             insets={insets}
@@ -324,7 +329,8 @@ export function App() {
         ) : (
           <LoadingHint />
         )}
-        {session && (
+        {session && presenting && <Presentation engine={session.engine} anim={session.anim} scenes={presenting} onExit={() => setPresenting(null)} />}
+        {session && !presenting && (
           <>
             {railVisible && (
               <LeftRail
@@ -393,12 +399,12 @@ export function App() {
                 inspectorOpen ? 'md:flex' : 'md:hidden'
               } absolute inset-y-0 right-0 z-30 min-h-0 w-72 max-w-[90%] flex-col overflow-hidden border-l border-border bg-raised text-text shadow-float outline-none md:pointer-events-auto md:inset-y-auto md:right-3 md:top-[68px] md:max-h-[calc(100%-132px)] md:w-[264px] md:max-w-none md:rounded-card md:border`}
             >
-              <InspectorBody engine={session.engine} controller={session.controller} tab={tab} onTab={setTab} />
+              <InspectorBody engine={session.engine} controller={session.controller} tab={tab} onTab={setTab} onPresent={panels.onPresent} />
             </Drawer>
           </>
         )}
       </div>
-      {session && (
+      {session && !presenting && (
         <div
           ref={stackRef}
           style={stackStyle}
@@ -439,7 +445,7 @@ export function App() {
           <StatusPill engine={session.engine} controller={session.controller} canvas={canvasRef} />
         </div>
       )}
-      {session && minimap && !below && <Minimap engine={session.engine} />}
+      {session && !presenting && minimap && !below && <Minimap engine={session.engine} />}
     </div>
   );
 }
