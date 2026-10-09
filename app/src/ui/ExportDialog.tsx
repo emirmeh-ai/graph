@@ -59,12 +59,21 @@ export function ExportDialog({ engine, controller, anim, onClose }: { engine: Di
     return null;
   }, [startS, durationS, effectiveFps]);
   const options: AnimationExportOptions = { format, fps: effectiveFps, height, frame, start: startS, duration: durationS };
-  const summary = useMemo(() => {
-    if (problem) return null;
+  // The diagram's size is read once, when the dialog opens: exportSvg briefly switches the theme and lays the whole diagram out,
+  // which must not happen on every keystroke.
+  const [svgSize] = useState(() => {
     const svg = engine.exportSvg();
-    return svg ? describeExport(svg, options) : null;
+    return svg ? { width: svg.width, height: svg.height } : null;
+  });
+  const summary = useMemo(() => {
+    if (problem || !svgSize) return null;
+    try {
+      return describeExport(svgSize, options);
+    } catch {
+      return null; // a diagram without a usable size
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, problem, format, effectiveFps, height, frame, startS, durationS]);
+  }, [svgSize, problem, format, effectiveFps, height, frame, startS, durationS]);
   const gifWarning = summary?.gif && summary.gif.high > GIF_WARN_BYTES
     ? `A GIF of ${summary.frames} frames at ${summary.width} x ${summary.height} may be about ${megabytes(summary.gif.low)} to ${megabytes(summary.gif.high)} and is slow to build. A video file is much smaller; for a GIF, lower the resolution, frame rate or length.`
     : null;
@@ -93,7 +102,7 @@ export function ExportDialog({ engine, controller, anim, onClose }: { engine: Di
     else onClose();
   };
 
-  const trapTab = (e: React.KeyboardEvent) => {
+  const trapTab = (e: KeyboardEvent) => {
     const nodes = Array.from(panel.current?.querySelectorAll<HTMLElement>('select:not(:disabled), input:not(:disabled), button:not(:disabled)') ?? []);
     if (nodes.length === 0) return;
     const firstNode = nodes[0]!;
@@ -108,19 +117,30 @@ export function ExportDialog({ engine, controller, anim, onClose }: { engine: Di
     }
   };
 
+  // Escape and Tab are handled on the window while the dialog is mounted, so they work wherever focus is (the body after a click on
+  // the backdrop, for one). Capture phase: the editor's own shortcuts must not hear Escape while this modal is open.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  keys.current = (e) => {
+    if (e.key === 'Escape') {
+      if (!e.defaultPrevented) {
+        e.stopPropagation();
+        cancel();
+      }
+    } else if (e.key === 'Tab') trapTab(e);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  // Screen readers hear progress at every quarter, not every frame.
+  const quarter = progress ? Math.floor((progress.done / progress.total) * 4) * 25 : 0;
+  const announcement = running ? (quarter === 0 ? 'Exporting.' : `Exporting, ${quarter} percent.`) : '';
+
   const label = 'text-body text-text';
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-text/40 p-4"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          if (!e.defaultPrevented) {
-            e.stopPropagation();
-            cancel();
-          }
-        } else if (e.key === 'Tab') trapTab(e);
-      }}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-text/40 p-4">
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-auto rounded-card border border-border bg-raised p-4 text-text shadow-float">
         <h2 id={titleId} className="text-title font-semibold">Export animation</h2>
         <fieldset disabled={running} className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
@@ -158,7 +178,7 @@ export function ExportDialog({ engine, controller, anim, onClose }: { engine: Di
             {format === 'webm' && !('VideoEncoder' in globalThis) ? '. This browser records in real time, so the export takes as long as the clip.' : '.'}
           </p>
         )}
-        {problem && <p id={ids.err} role="alert" className="text-body text-danger">{problem}</p>}
+        <p id={ids.err} aria-live="polite" className={problem ? 'text-body text-danger' : 'sr-only'}>{problem ?? ''}</p>
         {gifWarning && !running && (
           <p id={ids.warn} role="note" className="rounded-field border border-border-strong bg-panel px-2 py-1 text-small text-text">{gifWarning}</p>
         )}
@@ -170,7 +190,7 @@ export function ExportDialog({ engine, controller, anim, onClose }: { engine: Di
             </p>
           </div>
         )}
-        <p role="status" className="sr-only">{running ? 'Exporting.' : ''}</p>
+        <p role="status" className="sr-only">{announcement}</p>
         {error && <p role="alert" className="rounded-field border border-danger bg-danger/10 px-2 py-1 text-body text-danger">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button ref={cancelButton} variant="outline" onClick={cancel}>{running ? 'Cancel export' : 'Close'}</Button>
