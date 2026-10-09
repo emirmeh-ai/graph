@@ -1416,7 +1416,12 @@ export class MaxGraphEngine implements DiagramEngine {
           root.appendChild(g);
         }
       }
-      return { svg: new XMLSerializer().serializeToString(root), width: w / scale, height: h / scale };
+      return {
+        svg: new XMLSerializer().serializeToString(root),
+        width: w / scale,
+        height: h / scale,
+        view: { scale, x: Math.floor(margin * scale - bounds.x), y: Math.floor(margin * scale - bounds.y) },
+      };
     } finally {
       if (theme !== 'light') this.setTheme(theme);
     }

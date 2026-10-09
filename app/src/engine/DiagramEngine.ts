@@ -70,6 +70,11 @@ export interface SvgExport {
   /** Size in CSS px at 100% zoom, including the margin. */
   width: number;
   height: number;
+  /**
+   * Where the on-screen view sits in this SVG: a view-space point (as `edgePaths()` and the animation overlay use) lands at
+   * `((x + view.x) / view.scale, (y + view.y) / view.scale)` in SVG px. Absent for exports that never had a view.
+   */
+  view?: { scale: number; x: number; y: number };
 }
 
 /** Why a layer cannot take new or moved cells: cells there could not be selected. */
