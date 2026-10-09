@@ -3,7 +3,7 @@ import { useStore } from 'zustand';
 import { TimelineClock } from '../anim/clock';
 import { AnimationOverlay } from '../anim/overlay';
 import { MaxGraphEngine } from '../engine/MaxGraphEngine';
-import type { DiagramEngine } from '../engine/DiagramEngine';
+import type { DiagramEngine, Tool } from '../engine/DiagramEngine';
 import { indexedDbAutosave } from '../io/autosave';
 import { browserFiles } from '../io/files';
 import { isShareHash } from '../io/share';
@@ -22,6 +22,8 @@ import { EmptyState } from './EmptyState';
 import { StatusPill } from './StatusPill';
 import { Notices } from './Toast';
 import { useSpeedBadgesPref } from './speedBadgesPref';
+import { useMinimapPref } from './minimapPref';
+import { MINIMAP_INSET, Minimap } from './Minimap';
 import { Toolbar, type PanelToggles } from './Toolbar';
 import { UpdatePrompt } from './UpdatePrompt';
 import { WelcomeNote } from './WelcomeNote';
@@ -102,6 +104,9 @@ function useStackReservesRight(stack: RefObject<HTMLElement | null>, deps: Reado
   return reserve;
 }
 
+/** Bare keys that pick a tool while the canvas (or the page body) has focus. */
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', h: 'hand', c: 'connect', l: 'line', a: 'arrow', p: 'pen' };
+
 /**
  * Opens the diagram in a share link (`#d=v1....`) as a new untitled document, then drops the fragment from the address bar so a
  * reload does not open it again over later edits. Unsaved work is kept as a recovery copy, but the user is asked first.
@@ -131,6 +136,7 @@ export function App() {
   const [welcomeShown, setWelcomeShown] = useState(false);
   const below = useBelowMd();
   const [speedBadges, setSpeedBadges] = useSpeedBadgesPref(session?.engine);
+  const [minimap, setMinimap] = useMinimapPref();
   const coarse = useMedia('(pointer: coarse)');
   // The icon palette is mounted on first visit and then kept (hidden when the other tab shows), so its search and scroll survive tab switches.
   const [iconsSeen, setIconsSeen] = useState(false);
@@ -147,13 +153,13 @@ export function App() {
     if (below && scheduleOpen) setAnimationOpen(false);
   }, [below, scheduleOpen]);
 
-  const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, animationOpen, updateShown, welcomeShown]);
+  const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, animationOpen, updateShown, welcomeShown, minimap]);
   // The canvas is full-bleed; the engine aims Fit and insert-at-centre at the area the cards leave free.
   useEffect(() => {
     session?.engine.setViewInsets?.(insets);
   }, [session, insets]);
   const stackRef = useRef<HTMLDivElement>(null);
-  const reserveRight = useStackReservesRight(stackRef, [!!session, inspectorOpen, tab, scheduleOpen, animationOpen, updateShown, welcomeShown, rightOpen]);
+  const reserveRight = useStackReservesRight(stackRef, [!!session, inspectorOpen, tab, scheduleOpen, animationOpen, updateShown, welcomeShown, minimap, rightOpen]);
 
   const panels: PanelToggles = {
     leftOpen,
@@ -172,6 +178,8 @@ export function App() {
     onToggleInspector: () => setInspectorOpen((v) => !v),
     speedBadges,
     onToggleSpeedBadges: () => setSpeedBadges(!speedBadges),
+    minimap,
+    onToggleMinimap: () => setMinimap(!minimap),
     animationOpen,
     onToggleAnimation: () => {
       // Below md the bottom cards are in flow and share a short screen: one at a time.
@@ -187,7 +195,8 @@ export function App() {
   // The bottom cards sit between the left and right cards, never under them (md and up).
   const stackStyle = {
     '--stack-l': `${!railVisible ? CARD_MARGIN : (flyoutShown ? FLYOUT_INSET : RAIL_ONLY_INSET) + (coarse ? COARSE_RAIL_EXTRA : 0)}px`,
-    '--stack-r': `${inspectorOpen && reserveRight ? INSPECTOR_INSET : CARD_MARGIN}px`,
+    // The bottom cards stop short of the inspector (when it reaches down to them) and of the minimap in the corner.
+    '--stack-r': `${Math.max(inspectorOpen && reserveRight ? INSPECTOR_INSET : CARD_MARGIN, minimap ? MINIMAP_INSET : CARD_MARGIN)}px`,
   } as CSSProperties;
 
   useEffect(() => {
@@ -422,6 +431,7 @@ export function App() {
           <StatusPill engine={session.engine} controller={session.controller} canvas={canvasRef} />
         </div>
       )}
+      {session && minimap && !below && <Minimap engine={session.engine} />}
     </div>
   );
 }
@@ -502,9 +512,9 @@ function Loaded({ session: { engine, controller }, panels }: { session: Session;
       } else if (mod && key === 'y') {
         e.preventDefault();
         engine.redo();
-      } else if (!mod && !e.altKey && !e.shiftKey && (key === 'v' || key === 'c')) {
+      } else if (!mod && !e.altKey && !e.shiftKey && Object.hasOwn(TOOL_KEYS, key)) {
         if (!onCanvasOrBody(e.target)) return; // WCAG 2.1.4: a bare letter must not act while focus is on a control or in a menu
-        controller.setTool(key === 'v' ? 'select' : 'connect');
+        controller.setTool(TOOL_KEYS[key]!);
       } else if (key === 'delete' || key === 'backspace') {
         if (!onCanvasOrBody(e.target)) return; // on a button or tab, Backspace/Delete keep their own meaning
         e.preventDefault();

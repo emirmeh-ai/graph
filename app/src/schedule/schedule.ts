@@ -152,7 +152,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
 export function buildSchedule(cells: CellInfo[], scope: ScheduleScope = ALL): ScheduleRow[] {
   const byId = new Map(cells.map((c) => [c.id, c]));
   const rows: ScheduleRow[] = cells
-    .filter((c) => c.kind === 'edge' && !c.hidden) // edges on a hidden layer stay out, as they do in the SVG
+    .filter((c) => c.kind === 'edge' && !c.hidden && !c.free) // edges on a hidden layer stay out, as they do in the SVG; so do free lines, which join nothing
     .map((edge, order) => {
       const from = edge.source ? byId.get(edge.source) : undefined;
       const to = edge.target ? byId.get(edge.target) : undefined;

@@ -109,7 +109,7 @@ describe('Toolbar', () => {
     for (const name of ['File', 'Edges', 'Arrange', 'Export', 'Undo', 'Redo', 'Select', 'Connect', 'Add rectangle', 'Add ellipse']) {
       expect(byName(host, name), name).not.toBeNull();
     }
-    expect(host.querySelector('[role=radiogroup][aria-label="Pointer tool"]')).not.toBeNull();
+    expect(host.querySelector('[role=radiogroup][aria-label="Tool"]')).not.toBeNull();
     expect(byName(host, 'Select').getAttribute('aria-checked')).toBe('true');
     expect(byName(host, 'Undo').hasAttribute('disabled')).toBe(true);
   });

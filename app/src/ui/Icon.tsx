@@ -12,6 +12,10 @@ const PATHS = {
   redo: <path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />,
   // Tools and insert
   select: <path d="m4 4 7 17 2.5-7.5L21 11z" />,
+  hand: <path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.9-2.4L3.4 16a2 2 0 0 1 3.2-2.4L8 15" />,
+  line: <path d="M5 19 19 5" />,
+  arrow: <path d="M5 19 19 5M9 5h10v10" />,
+  pen: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />,
   connect: <path d="M5 19 19 5M5 19h.01M19 5h.01M3 19a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM17 5a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z" />,
   rectangle: <rect x="3" y="5" width="18" height="14" rx="2" />,
   ellipse: <ellipse cx="12" cy="12" rx="9" ry="7" />,

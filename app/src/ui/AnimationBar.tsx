@@ -181,7 +181,7 @@ function FlowEditor({ engine, controller }: { engine: DiagramEngine; controller:
   const edge = useMemo(() => {
     void revision;
     if (selectedIds.length !== 1) return null;
-    return engine.getCells().find((c) => c.id === selectedIds[0] && c.kind === 'edge') ?? null;
+    return engine.getCells().find((c) => c.id === selectedIds[0] && c.kind === 'edge' && !c.free) ?? null;
   }, [engine, revision, selectedIds]);
 
   if (!edge) return <div className="text-small text-text-muted">Select one connector to edit its flows.</div>;

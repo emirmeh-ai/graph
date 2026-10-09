@@ -43,7 +43,7 @@ export function singleSpeedIn(label: string): string | null {
 export function detectSpeedChanges(cells: readonly CellInfo[]): { changes: AttributeChange[]; count: number } {
   const changes: AttributeChange[] = [];
   for (const c of cells) {
-    if (c.kind !== 'edge' || c.attrs[LINK_SPEED_ATTR] || c.attrs[LINK_SPEED_BPS_ATTR]) continue;
+    if (c.kind !== 'edge' || c.free || c.attrs[LINK_SPEED_ATTR] || c.attrs[LINK_SPEED_BPS_ATTR]) continue;
     const token = singleSpeedIn(htmlToText(c.label.slice(0, 4 * MAX_LABEL), false));
     if (token) changes.push(speedChange(c.id, token));
   }

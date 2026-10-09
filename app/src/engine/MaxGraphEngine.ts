@@ -10,6 +10,7 @@ import {
   InternalEvent,
   ImageExport,
   ModelXmlSerializer,
+  PanningHandler,
   RubberBandHandler,
   SelectionHandler,
   SvgCanvas2D,
@@ -26,6 +27,7 @@ import type {
   CellInfo,
   ConnectorType,
   DiagramEngine,
+  DrawKind,
   EdgePreset,
   EngineEvent,
   LayerInfo,
@@ -40,11 +42,13 @@ import type {
   EdgeGeometry,
   ModelGeometry,
   VertexGeometry,
+  Viewport,
 } from './DiagramEngine';
 import { applyContentColours, applyLightInk } from './contentColors';
 import { htmlToText } from './htmlText';
 import { CanvasChrome, applyHandlerTheme, resolveCanvasTokens } from './canvasTheme';
 import { polylineData, strokePathData } from './edgePath';
+import { FreeDraw } from './freeDraw';
 import { speedOf } from './linkSpeed';
 import { readFlows } from '../anim/flows';
 import { SpeedBadgeLayer } from './speedBadgeLayer';
@@ -56,7 +60,7 @@ import { iconDataUri } from '../icons';
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { attrsOf, labelOf, withAttributes, withLabel } from './cellValue';
 import { anchorOf, boundaryPoint, centre, type Pt, type Rect } from './modelGeometry';
-import { CONNECTOR_ATTR, CONNECTOR_STYLES, CONNECTOR_STYLE_KEYS, EDGE_PRESETS, EDGE_PRESET_KEYS, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
+import { CONNECTOR_ATTR, CONNECTOR_STYLES, CONNECTOR_STYLE_KEYS, EDGE_PRESETS, EDGE_PRESET_KEYS, FREE_EDGE_STYLES, FREE_STYLE_KEY, SHAPE_SIZES, SHAPE_STYLES, AVOID_STYLE_KEY, PIN_STYLE_KEY } from './presets';
 import { JumpConnectorShape, JUMP_STYLE_KEY, JUMP_SIZE_KEY, DEFAULT_JUMP_SIZE } from './JumpConnectorShape';
 import { AvoidEdgeHandler } from './avoid/AvoidEdgeHandler';
 import { AvoidRouter } from './avoid/AvoidRouter';
@@ -235,6 +239,12 @@ export class MaxGraphEngine implements DiagramEngine {
   private loading = false;
   private added = 0;
   private activeLayerKey?: string;
+  private tool: Tool = 'select';
+  /** Space is held: the canvas pans with the left button, as the hand tool does. */
+  private spaceDown = false;
+  private freeDraw?: FreeDraw;
+  private panKeyListeners?: { down: (e: KeyboardEvent) => void; up: (e: KeyboardEvent) => void; blur: () => void };
+  private scrollListener?: () => void;
 
   private readonly createAvoidWorker: () => AvoidWorker | undefined;
   private avoidWorker?: AvoidWorker;
@@ -344,6 +354,23 @@ export class MaxGraphEngine implements DiagramEngine {
         if (e.key === 'Escape' && this.dragging) graph.fireEvent(new EventObject(InternalEvent.ESCAPE, { event: e }));
       };
       container.ownerDocument.addEventListener('keydown', this.escapeListener);
+      this.installPanning(container);
+      this.freeDraw = new FreeDraw({
+        container,
+        overlayHost: () => this.overlayHost(),
+        panning: () => this.tool === 'hand' || this.spaceDown,
+        clientToGraph: (p) => this.clientToGraph(p),
+        clientToView: (p) => {
+          const r = container.getBoundingClientRect();
+          return { x: p.x - r.left - container.clientLeft + container.scrollLeft, y: p.y - r.top - container.clientTop + container.scrollTop };
+        },
+        scale: () => graph.getView().scale,
+        snap: (v) => this.snap(v),
+        strokeColour: () => PALETTE[this.theme].stroke,
+        commit: (kind, points) => {
+          if (this.addFreeEdge(kind, points) === null) this.emit({ type: 'refused', text: this.noLayerText() });
+        },
+      });
       const connections = graph.getPlugin<ConnectionHandler>('ConnectionHandler');
       if (connections) {
         // The connect tool drags from anywhere on a shape, so the whole shape is the hotspot.
@@ -351,6 +378,8 @@ export class MaxGraphEngine implements DiagramEngine {
         // An edge in a locked or hidden layer could not be selected: refuse rather than create it.
         const connect = connections.connect.bind(connections);
         connections.connect = (source, target, evt, dropTarget) => {
+          // Dangling ends are allowed while a free edge is selected (so its ends can be moved); the connect tool still joins two shapes.
+          if (!target) return;
           if (this.canCreate()) connect(source, target, evt, dropTarget);
           else this.emit({ type: 'refused', text: this.noLayerText() });
         };
@@ -517,6 +546,7 @@ export class MaxGraphEngine implements DiagramEngine {
       if (this.previewing && this.dropping && !this.routing) this.droppedDuringPreview = true;
       // Any other edit while held routes are shown (pin, waypoint, undo) must not be painted over by them.
       else if (this.holdingPreview && !this.routing) this.finishHold();
+      this.syncDangling();
       this.emit(this.routing ? { type: 'change', derived: true } : { type: 'change' });
       this.scheduleHopRefresh();
       if (!this.routing) {
@@ -524,9 +554,10 @@ export class MaxGraphEngine implements DiagramEngine {
         this.scheduleRoute();
       }
     });
-    graph.getSelectionModel().addListener(InternalEvent.CHANGE, () =>
-      this.emit({ type: 'selection', ids: this.selectionIds() }),
-    );
+    graph.getSelectionModel().addListener(InternalEvent.CHANGE, () => {
+      this.syncDangling();
+      this.emit({ type: 'selection', ids: this.selectionIds() });
+    });
 
     if (container) {
       // The canvas background and its 24px line grid are CSS (index.css, .graph-canvas): they follow the theme tokens.
@@ -1212,6 +1243,7 @@ export class MaxGraphEngine implements DiagramEngine {
             parent: cell.getId() as string,
             layer,
             ...(this.isHidden(child) ? { hidden: true } : {}),
+            ...(this.isFreeStroke(child) ? { free: true } : {}),
           });
         }
         walk(child, layer);
@@ -1363,8 +1395,127 @@ export class MaxGraphEngine implements DiagramEngine {
   canRedo = () => this.undoManager.canRedo();
 
   setTool(tool: Tool): void {
+    this.tool = tool;
     this.graph.setConnectable(tool === 'connect');
-    if (this.container) this.container.style.cursor = tool === 'connect' ? 'crosshair' : '';
+    this.freeDraw?.setKind(tool === 'line' || tool === 'arrow' || tool === 'pen' ? tool : null);
+    this.applyPanMode();
+  }
+
+  /**
+   * Moving an end of a selected free edge (one with an end missing) leaves it unattached; every other edge keeps refusing
+   * to be left dangling. Re-read on selection and on model change, since attaching the second end ends the exception.
+   */
+  private syncDangling(): void {
+    this.graph.setAllowDanglingEdges(this.graph.getSelectionCells().some((c) => c.isEdge() && (!c.source || !c.target)));
+  }
+
+  /** A stroke drawn with the line, arrow or pen tool and still joined to nothing. */
+  private isFreeStroke(cell: Cell): boolean {
+    return cell.isEdge() && !cell.source && !cell.target && String((cell.getStyle() as Record<string, unknown> | null)?.[FREE_STYLE_KEY]) === '1';
+  }
+
+  /** Drawn strokes keep the style they were drawn with: presets, jumps and connector types are for connections. */
+  private connectable(cells: Cell[]): Cell[] {
+    return cells.filter((c) => c.isEdge() && !this.isFreeStroke(c));
+  }
+
+  /** Hand tool or held Space: the left button pans and nothing is selected, moved or rubber-banded. */
+  private applyPanMode(): void {
+    const pan = this.tool === 'hand' || this.spaceDown;
+    const panning = this.graph.getPlugin<PanningHandler>('PanningHandler');
+    if (panning) {
+      panning.useLeftButtonForPanning = pan;
+      panning.ignoreCell = pan;
+    }
+    this.graph.getPlugin<SelectionHandler>('SelectionHandler')?.setEnabled(!pan);
+    this.graph.getPlugin<RubberBandHandler>('RubberBandHandler')?.setEnabled(!pan);
+    // Only the connect tool lets a drag from a shape draw an edge; leaving pan mode must not switch the handler back on for the other tools.
+    this.graph.setConnectable(this.tool === 'connect' && !pan);
+    if (this.container) {
+      const drawing = this.tool === 'line' || this.tool === 'arrow' || this.tool === 'pen';
+      this.container.style.cursor = pan ? 'grab' : this.tool === 'connect' || drawing ? 'crosshair' : '';
+    }
+  }
+
+  /** Panning with the middle button, the hand tool and Space; and the scroll event the minimap follows. */
+  private installPanning(container: HTMLElement): void {
+    this.graph.setPanning(true);
+    const panning = this.graph.getPlugin<PanningHandler>('PanningHandler');
+    if (panning) {
+      // Not maxGraph's defaults (Ctrl+Shift-drag would clash with Shift-click selecting, and the right button has no pan here).
+      panning.usePopupTrigger = false;
+      // The view follows the mouse: dragging right shows what is to the left, as the scroll position of a window would. maxGraph's own
+      // pan moves the drawing with the mouse (grab), so while its handler is active the offset it asks for is mirrored around where it started.
+      const panGraph = this.graph.panGraph.bind(this.graph);
+      this.graph.panGraph = (dx, dy) => (panning.active ? panGraph(2 * panning.dx0 - dx, 2 * panning.dy0 - dy) : panGraph(dx, dy));
+      panning.isPanningTrigger = (me) => {
+        const button = (me.getEvent() as MouseEvent).button;
+        return button === 1 || (button === 0 && (this.tool === 'hand' || this.spaceDown));
+      };
+    }
+    const doc = container.ownerDocument;
+    // Space must not pan while it is typed into a field or presses a button.
+    const typing = (t: EventTarget | null) =>
+      t instanceof Element && !!t.closest('input, textarea, select, button, [contenteditable=""], [contenteditable="true"], [role=menuitem], [role=dialog]');
+    const down = (e: KeyboardEvent) => {
+      // Not mid-gesture: disabling the handlers under a move or a connect would strand its preview.
+      if (e.key !== ' ' || e.repeat || typing(e.target) || this.spaceDown || this.dragging) return;
+      this.spaceDown = true;
+      e.preventDefault();
+      this.applyPanMode();
+    };
+    const release = () => {
+      if (!this.spaceDown) return;
+      this.spaceDown = false;
+      this.applyPanMode();
+    };
+    const up = (e: KeyboardEvent) => e.key === ' ' && release();
+    doc.addEventListener('keydown', down);
+    doc.addEventListener('keyup', up);
+    doc.defaultView?.addEventListener('blur', release);
+    this.panKeyListeners = { down, up, blur: release };
+    this.scrollListener = () => this.emit({ type: 'viewport' });
+    container.addEventListener('scroll', this.scrollListener, { passive: true });
+  }
+
+  viewport(): Viewport | null {
+    const c = this.container;
+    if (!c) return null;
+    const view = this.graph.getView();
+    const s = view.scale;
+    return { x: c.scrollLeft / s - view.translate.x, y: c.scrollTop / s - view.translate.y, w: c.clientWidth / s, h: c.clientHeight / s, scale: s };
+  }
+
+  panTo(centre: Point): void {
+    const c = this.container;
+    if (!c) return;
+    const view = this.graph.getView();
+    const s = view.scale;
+    c.scrollLeft = (centre.x + view.translate.x) * s - c.clientWidth / 2;
+    c.scrollTop = (centre.y + view.translate.y) * s - c.clientHeight / 2;
+  }
+
+  addFreeEdge(kind: DrawKind, points: Point[]): string | null {
+    if (!this.canCreate() || points.length < 2) return null;
+    const graph = this.graph;
+    const model = graph.getDataModel();
+    let created: Cell | null = null;
+    model.beginUpdate();
+    try {
+      const edge = graph.insertEdge({ parent: this.activeLayer(), value: '', style: { ...FREE_EDGE_STYLES[kind] } as CellStyle });
+      const geo = edge.getGeometry() ?? new Geometry();
+      geo.relative = true;
+      geo.setTerminalPoint(new MxPoint(points[0]!.x, points[0]!.y), true);
+      const last = points[points.length - 1]!;
+      geo.setTerminalPoint(new MxPoint(last.x, last.y), false);
+      geo.points = kind === 'pen' ? points.slice(1, -1).map((p) => new MxPoint(p.x, p.y)) : [];
+      model.setGeometry(edge, geo);
+      created = edge;
+    } finally {
+      model.endUpdate();
+    }
+    graph.setSelectionCell(created);
+    return created.getId() as string;
   }
 
   setTheme(theme: Theme): void {
@@ -1401,7 +1552,7 @@ export class MaxGraphEngine implements DiagramEngine {
       this.respawns = 0;
     }
     const model = this.graph.getDataModel();
-    const edges = this.graph.getSelectionCells().filter((c) => c.isEdge());
+    const edges = this.connectable(this.graph.getSelectionCells());
     if (!edges.length) return;
     model.beginUpdate();
     try {
@@ -1439,7 +1590,7 @@ export class MaxGraphEngine implements DiagramEngine {
     // Only edges that would actually change: same type again is a no-op, and clearing leaves untyped edges (which may be hand-styled) alone.
     const edges = this.graph
       .getSelectionCells()
-      .filter((c) => c.isEdge() && (attrsOf(c.getValue())[CONNECTOR_ATTR] ?? null) !== type);
+      .filter((c) => c.isEdge() && !this.isFreeStroke(c) && (attrsOf(c.getValue())[CONNECTOR_ATTR] ?? null) !== type);
     if (!edges.length) return;
     const model = this.graph.getDataModel();
     model.beginUpdate();
@@ -1457,7 +1608,7 @@ export class MaxGraphEngine implements DiagramEngine {
 
   setLineJumps(on: boolean): void {
     this.lineJumps = on;
-    const edges = this.graph.getSelectionCells().filter((c) => c.isEdge());
+    const edges = this.connectable(this.graph.getSelectionCells());
     if (!edges.length) return;
     const model = this.graph.getDataModel();
     model.beginUpdate();
@@ -1596,6 +1747,14 @@ export class MaxGraphEngine implements DiagramEngine {
     this.badgeLayer = undefined;
     this.chrome?.destroy();
     if (this.escapeListener) this.container?.ownerDocument.removeEventListener('keydown', this.escapeListener);
+    this.freeDraw?.destroy();
+    if (this.panKeyListeners && this.container) {
+      const doc = this.container.ownerDocument;
+      doc.removeEventListener('keydown', this.panKeyListeners.down);
+      doc.removeEventListener('keyup', this.panKeyListeners.up);
+      doc.defaultView?.removeEventListener('blur', this.panKeyListeners.blur);
+    }
+    if (this.scrollListener) this.container?.removeEventListener('scroll', this.scrollListener);
     this.endPreview();
     this.listeners.clear();
     this.avoidWorker?.terminate?.();

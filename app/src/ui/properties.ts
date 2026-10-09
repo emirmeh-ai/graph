@@ -23,18 +23,21 @@ export type PanelModel =
   /** Two or more cells selected, at least one an edge: connector fields apply to `edges` only; `ignored` cells are left alone. */
   | { kind: 'edges'; edges: CellInfo[]; ignored: number }
   | { kind: 'vertex'; cell: CellInfo }
-  | { kind: 'edge'; cell: CellInfo };
+  | { kind: 'edge'; cell: CellInfo }
+  /** A free line, arrow or stroke: it joins nothing, so it has a label and no connector fields. */
+  | { kind: 'free'; cell: CellInfo };
 
 export function panelModel(cells: CellInfo[], selectedIds: string[]): PanelModel {
   if (selectedIds.length === 0) return { kind: 'none' };
   if (selectedIds.length > 1) {
     const byId = new Map(cells.map((c) => [c.id, c]));
-    const edges = selectedIds.map((id) => byId.get(id)).filter((c): c is CellInfo => !!c && c.kind === 'edge');
+    const edges = selectedIds.map((id) => byId.get(id)).filter((c): c is CellInfo => !!c && c.kind === 'edge' && !c.free);
     if (edges.length > 0) return { kind: 'edges', edges, ignored: selectedIds.length - edges.length };
     return { kind: 'multi', count: selectedIds.length };
   }
   const cell = cells.find((c) => c.id === selectedIds[0]);
-  return cell ? { kind: cell.kind, cell } : { kind: 'none' };
+  if (!cell) return { kind: 'none' };
+  return cell.kind === 'edge' && cell.free ? { kind: 'free', cell } : { kind: cell.kind, cell };
 }
 
 /** Attribute change for one panel field; blank removes the attribute. */

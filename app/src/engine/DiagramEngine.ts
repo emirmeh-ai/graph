@@ -5,12 +5,15 @@
 import type { IconDef } from '../icons/types';
 import type { AlignMode, DistributeAxis } from './align';
 import type { ArrangeDirection, ArrangeOptions } from './arrange';
+import type { DrawKind } from './freeDraw';
 
 export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'diamond' | 'triangle' | 'hexagon' | 'cylinder' | 'note' | 'text';
 export type EdgePreset = 'orthogonal' | 'straight' | 'curved' | 'avoid';
 /** Cable medium, kept apart from the routing preset: it sets the line look and the `connector_type` attribute. */
 export type ConnectorType = 'fibre' | 'copper' | 'wan';
-export type Tool = 'select' | 'connect';
+/** select and connect work on shapes; hand pans; line, arrow and pen draw free-standing strokes. */
+export type Tool = 'select' | 'connect' | 'hand' | 'line' | 'arrow' | 'pen';
+export type { DrawKind } from './freeDraw';
 export type { AlignMode, DistributeAxis } from './align';
 export type { ArrangeDirection, ArrangeOptions } from './arrange';
 export type Theme = 'light' | 'dark';
@@ -36,6 +39,11 @@ export interface CellInfo {
   layer?: string;
   /** Set (true) when the cell or one of its ancestors, typically its layer, is hidden. */
   hidden?: boolean;
+  /**
+   * Set (true) on a stroke drawn with the line, arrow or pen tool that is joined to no shape. Views that describe connections
+   * (the cable schedule, link speed, flows) leave these out; an imported edge that is merely unattached is not one.
+   */
+  free?: boolean;
 }
 
 /** A draw.io layer: a top-level child of the root cell. */
@@ -75,7 +83,18 @@ export type EngineEvent =
   | { type: 'selection'; ids: string[] }
   /** The view was laid out again (zoom, pan, move, re-route): edge paths from `edgePaths()` may have changed. */
   | { type: 'geometry' }
-  | { type: 'history'; canUndo: boolean; canRedo: boolean };
+  | { type: 'history'; canUndo: boolean; canRedo: boolean }
+  /** The visible part of the diagram moved (scrolled, panned or zoomed). */
+  | { type: 'viewport' };
+
+/** The visible part of the diagram in model coordinates, and the zoom. */
+export interface Viewport {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  scale: number;
+}
 
 /** An edge's drawn path as SVG path data, in the coordinate space of `overlayHost()` (view space: zoom and pan applied). */
 export interface EdgePath {
@@ -256,6 +275,15 @@ export interface DiagramEngine {
   /** True when the selection contains a pinned avoid edge. */
   hasPinnedSelection(): boolean;
 
+  /** The visible area in model coordinates; null without a canvas. */
+  viewport(): Viewport | null;
+  /** Scrolls so a model point is at the centre of the view (as far as the content allows). */
+  panTo(centre: Point): void;
+  /**
+   * Adds a free-standing edge (no terminals) through the points, in the active layer, and selects it. A line and an arrow take
+   * the first and last point; a pen stroke keeps the ones between as waypoints. Null (nothing created) under the same rules as addShape.
+   */
+  addFreeEdge(kind: DrawKind, points: Point[]): string | null;
   zoomIn(): void;
   zoomOut(): void;
   zoomReset(): void;

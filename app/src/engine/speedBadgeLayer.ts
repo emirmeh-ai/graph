@@ -119,7 +119,7 @@ export class SpeedBadgeLayer {
   private readSpeeds(): void {
     const next = new Map<string, SpeedInfo>();
     for (const cell of this.host.getCells()) {
-      if (cell.kind !== 'edge') continue;
+      if (cell.kind !== 'edge' || cell.free) continue;
       const { text } = speedOf(cell.attrs);
       if (text) next.set(cell.id, { text, label: cell.label, hidden: !!cell.hidden, flow: readFlows(cell.attrs)[0]?.color });
     }

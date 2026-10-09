@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import type { AlignMode, ArrangeDirection, ConnectorType, DiagramEngine, EdgePreset, ShapeKind } from '../engine/DiagramEngine';
+import type { AlignMode, ArrangeDirection, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Tool } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { confirmDiscard } from './confirm';
 import { Button, IconButton } from './controls';
@@ -44,8 +44,17 @@ const EXPORT_ITEMS = [
   { value: 'vsdx', label: 'VSDX (Visio)' },
 ];
 
-/** One of two mutually exclusive tools: a radio with roving tabindex; Arrow keys move the choice. The checked tool is a solid accent pill. */
-function ToolRadio({ checked, label, icon, title, onPick, other }: { checked: boolean; label: string; icon: IconName; title: string; onPick: () => void; other: () => void }) {
+const TOOLS: { tool: Tool; label: string; icon: IconName; title: string }[] = [
+  { tool: 'select', label: 'Select', icon: 'select', title: 'Select and move shapes (V when the canvas has focus)' },
+  { tool: 'hand', label: 'Hand', icon: 'hand', title: 'Hand: drag to pan the canvas (H when the canvas has focus; hold Space with any tool)' },
+  { tool: 'connect', label: 'Connect', icon: 'connect', title: 'Connect: drag from one shape to another (C when the canvas has focus)' },
+  { tool: 'line', label: 'Line', icon: 'line', title: 'Line: drag to draw a free-standing line, Shift for 45 degrees (L when the canvas has focus)' },
+  { tool: 'arrow', label: 'Arrow', icon: 'arrow', title: 'Arrow: drag to draw a free-standing arrow, Shift for 45 degrees (A when the canvas has focus)' },
+  { tool: 'pen', label: 'Pen', icon: 'pen', title: 'Pen: drag to draw freehand (P when the canvas has focus)' },
+];
+
+/** One of the mutually exclusive tools: a radio with roving tabindex; Arrow keys move the choice. The checked tool is a solid accent pill. */
+function ToolRadio({ checked, label, icon, title, onPick, onMove }: { checked: boolean; label: string; icon: IconName; title: string; onPick: () => void; onMove: (delta: 1 | -1) => void }) {
   return (
     <Button
       role="radio"
@@ -59,10 +68,10 @@ function ToolRadio({ checked, label, icon, title, onPick, other }: { checked: bo
       onKeyDown={(e) => {
         if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
           e.preventDefault();
-          other();
-          // The newly checked radio is the sibling; move focus once it has rendered its tabindex.
-          const sibling = (e.currentTarget.closest('[role=radiogroup]')?.querySelector('[role=radio]:not([aria-checked=true])') as HTMLElement | null) ?? null;
-          sibling?.focus();
+          const group = e.currentTarget.closest('[role=radiogroup]');
+          onMove(e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1);
+          // The newly checked radio has rendered its tabindex by the next frame; move focus to it.
+          requestAnimationFrame(() => (group?.querySelector('[role=radio][aria-checked=true]') as HTMLElement | null)?.focus());
         }
       }}
     >
@@ -100,6 +109,9 @@ export interface PanelToggles {
   /** View menu: draw the link speed badge on connectors (a per-user preference, not saved in the file). */
   speedBadges?: boolean;
   onToggleSpeedBadges?: () => void;
+  /** View menu: the minimap in the bottom-right corner (md and up). */
+  minimap?: boolean;
+  onToggleMinimap?: () => void;
 }
 
 const IN_DESKTOP_SHELL = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -305,9 +317,18 @@ export function Toolbar({
         {/* Top-centre pill: tool radio, insert, edge routing */}
         <FloatingCard flatBelowMd pill zone="top" role="group" aria-label="Drawing tools" className="flex shrink-0 items-center gap-1 md:h-11 md:px-2">
           <Group label="Tools">
-            <div role="radiogroup" aria-label="Pointer tool" className="flex items-center gap-1">
-              <ToolRadio checked={s.tool === 'select'} label="Select" icon="select" title="Select and move shapes (V when the canvas has focus)" onPick={() => controller.setTool('select')} other={() => controller.setTool('connect')} />
-              <ToolRadio checked={s.tool === 'connect'} label="Connect" icon="connect" title="Connect: drag from one shape to another (C when the canvas has focus)" onPick={() => controller.setTool('connect')} other={() => controller.setTool('select')} />
+            <div role="radiogroup" aria-label="Tool" className="flex items-center gap-1">
+              {TOOLS.map((t, i) => (
+                <ToolRadio
+                  key={t.tool}
+                  checked={s.tool === t.tool}
+                  label={t.label}
+                  icon={t.icon}
+                  title={t.title}
+                  onPick={() => controller.setTool(t.tool)}
+                  onMove={(d) => controller.setTool(TOOLS[(i + d + TOOLS.length) % TOOLS.length]!.tool)}
+                />
+              ))}
             </div>
           </Group>
           <Sep />
@@ -343,8 +364,9 @@ export function Toolbar({
               title="View options"
               items={[
                 { value: 'speedBadges', label: 'Show link speed', checked: !!panels.speedBadges },
+                ...(panels.onToggleMinimap ? [{ value: 'minimap', label: 'Show minimap', checked: !!panels.minimap }] : []),
               ]}
-              onSelect={() => panels.onToggleSpeedBadges?.()}
+              onSelect={(v) => (v === 'minimap' ? panels.onToggleMinimap?.() : panels.onToggleSpeedBadges?.())}
             >
               <span className="max-xl:hidden">View</span>
             </MenuButton>

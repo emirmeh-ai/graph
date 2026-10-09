@@ -155,6 +155,12 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
           )}
         </>
       )}
+      {model.kind === 'free' && (
+        <>
+          {heading(labelText(model.cell) || 'Untitled line', 'Line')}
+          {section('text', 'Text', labelField(model.cell))}
+        </>
+      )}
       {model.kind === 'edge' && (
         <>
           {heading(

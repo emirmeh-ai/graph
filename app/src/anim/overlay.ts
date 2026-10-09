@@ -154,7 +154,7 @@ export class AnimationOverlay {
     const next = new Map<string, { flow: Flow; rate: FlowRate }[]>();
     const speeds = new Map<string, string>();
     for (const cell of this.engine.getCells()) {
-      if (cell.kind !== 'edge') continue;
+      if (cell.kind !== 'edge' || cell.free) continue; // a free line joins nothing, so nothing flows along it
       const flows = readFlows(cell.attrs);
       const text = badgeText(speedOf(cell.attrs).text);
       if (flows.length && text) speeds.set(cell.id, text);

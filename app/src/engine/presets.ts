@@ -1,4 +1,4 @@
-import type { ConnectorType, EdgePreset, ShapeKind } from './DiagramEngine';
+import type { ConnectorType, DrawKind, EdgePreset, ShapeKind } from './DiagramEngine';
 
 /**
  * Presets are written into each cell's own style (not only a stylesheet default) so the saved
@@ -31,6 +31,19 @@ export const SHAPE_SIZES: Record<ShapeKind, { width: number; height: number }> =
   cylinder: { width: 80, height: 100 },
   note: { width: 120, height: 80 },
   text: { width: 100, height: 30 },
+};
+
+/** Style key marking a stroke made with the line, arrow or pen tool (draw.io ignores unknown keys). */
+export const FREE_STYLE_KEY = 'free';
+
+/**
+ * Free-standing strokes: no terminals, so nothing routes them. Plain draw.io styles plus the marker, so draw.io draws the same and
+ * the app can tell a drawn stroke from an imported edge that happens to be unattached (those are still listed as cables).
+ */
+export const FREE_EDGE_STYLES: Record<DrawKind, StyleMap> = {
+  line: { html: 1, rounded: 0, startArrow: 'none', endArrow: 'none', [FREE_STYLE_KEY]: 1 },
+  arrow: { html: 1, rounded: 0, startArrow: 'none', endArrow: 'classic', [FREE_STYLE_KEY]: 1 },
+  pen: { html: 1, rounded: 1, startArrow: 'none', endArrow: 'none', [FREE_STYLE_KEY]: 1 },
 };
 
 /** Style key marking an edge as routed by libavoid. */
