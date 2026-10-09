@@ -8,6 +8,7 @@ import { FloatingCard } from './FloatingCard';
 import { Icon, type IconName } from './Icon';
 import { ImportTextDialog, type TextImportKind } from './ImportTextDialog';
 import { MenuButton, type MenuEntry } from './MenuButton';
+import { RecoveryDialog } from './RecoveryDialog';
 import { detectSpeedsFromLabels } from '../interop/detectSpeeds';
 import { CONNECTOR_TYPES, toolbarConnectorType } from './properties';
 
@@ -101,6 +102,8 @@ export interface PanelToggles {
   onToggleSpeedBadges?: () => void;
 }
 
+const IN_DESKTOP_SHELL = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
 export function Toolbar({
   engine,
   controller,
@@ -112,6 +115,7 @@ export function Toolbar({
 }) {
   const s = useStore(controller.store);
   const [importText, setImportText] = useState<TextImportKind | null>(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
   // Phone: the tool row scrolls sideways; fade the edge that still has hidden controls so the overflow is visible.
   const scroller = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ start: false, end: false });
@@ -143,6 +147,8 @@ export function Toolbar({
     if (!controller.store.getState().notice) controller.announce(text);
   };
 
+  const loadRecovery = useCallback(() => controller.listRecovery(), [controller]);
+
   const fileItems: MenuEntry[] = [
     { value: 'new', label: 'New' },
     { value: 'open', label: 'Open…', shortcut: 'Ctrl+O' },
@@ -153,12 +159,18 @@ export function Toolbar({
     { value: 'importMermaid', label: 'Import Mermaid text…' },
     { value: 'importTerraform', label: 'Import Terraform JSON text…' },
     { value: 'importNeighbors', label: 'Import CDP/LLDP text…' },
+    { separator: true },
+    // A desktop (Tauri) window has no web address a recipient could open, so there a link would be useless.
+    { value: 'shareLink', label: 'Copy share link', disabled: IN_DESKTOP_SHELL },
+    { value: 'recover', label: s.recoveryCount > 0 ? `Recover earlier copy… (${s.recoveryCount})` : 'Recover earlier copy…', disabled: s.recoveryCount === 0 },
   ];
   const onFile = (v: string) => {
     if (v === 'new') confirmDiscard(controller) && controller.newFile();
     else if (v === 'open') confirmDiscard(controller) && void controller.open();
     else if (v === 'save') void controller.save();
     else if (v === 'saveAs') void controller.saveAs();
+    else if (v === 'shareLink') void controller.copyShareLink(location.origin + location.pathname + location.search, (t) => navigator.clipboard.writeText(t));
+    else if (v === 'recover') setRecoveryOpen(true);
     else if (confirmDiscard(controller)) {
       if (v === 'importFile') void controller.importFile();
       else setImportText(v === 'importMermaid' ? 'mermaid' : v === 'importTerraform' ? 'terraform' : 'neighbors');
@@ -383,6 +395,17 @@ export function Toolbar({
       {more.start && <span aria-hidden data-testid="toolbar-fade-start" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-raised to-transparent md:hidden" />}
       {more.end && <span aria-hidden data-testid="toolbar-fade-end" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-raised to-transparent md:hidden" />}
     </header>
+      {recoveryOpen && (
+        <RecoveryDialog
+          load={loadRecovery}
+          onOpen={async (savedAt) => {
+            if (!confirmDiscard(controller)) return false;
+            await controller.openRecovery(savedAt);
+            return true;
+          }}
+          onClose={() => setRecoveryOpen(false)}
+        />
+      )}
       {importText && (
         <ImportTextDialog
           kind={importText}

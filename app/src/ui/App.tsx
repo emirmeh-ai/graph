@@ -6,6 +6,7 @@ import { MaxGraphEngine } from '../engine/MaxGraphEngine';
 import type { DiagramEngine } from '../engine/DiagramEngine';
 import { indexedDbAutosave } from '../io/autosave';
 import { browserFiles } from '../io/files';
+import { isShareHash } from '../io/share';
 import { EditorController, createEditorStore } from '../state/editor';
 import { applyTheme, initialTheme } from '../theme';
 import { AnimationBar, type AnimationSession } from './AnimationBar';
@@ -101,6 +102,19 @@ function useStackReservesRight(stack: RefObject<HTMLElement | null>, deps: Reado
   return reserve;
 }
 
+/**
+ * Opens the diagram in a share link (`#d=v1....`) as a new untitled document, then drops the fragment from the address bar so a
+ * reload does not open it again over later edits. Unsaved work is kept as a recovery copy, but the user is asked first.
+ */
+async function openShareLink(controller: EditorController): Promise<void> {
+  const hash = location.hash;
+  if (!isShareHash(hash)) return;
+  // The address bar is cleaned once the user has answered; a link that fails to open says why in a notice.
+  const accepted = !controller.store.getState().dirty || window.confirm('This link opens a shared diagram in a new untitled document. Your unsaved changes are kept under File > Recover earlier copy. Open it?');
+  history.replaceState(null, '', location.pathname + location.search);
+  if (accepted) await controller.openShared(hash);
+}
+
 export function App() {
   const canvasRef = useRef<HTMLElement>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -193,7 +207,14 @@ export function App() {
     controller
       .restore()
       .catch(() => controller.store.setState({ notice: { kind: 'error', text: 'Could not restore the autosaved diagram.' } }))
+      .then(() => openShareLink(controller))
+      .then(() => {
+        // Only now: a link handled while restore() was still reading could be overwritten by the old autosave.
+        if (!disposed) window.addEventListener('hashchange', onHash);
+      })
       .then(() => !disposed && setSession({ engine, controller, anim: { clock, overlay } }));
+    // A link pasted into the address bar of the open tab only changes the hash; handle it like a link the page started with.
+    const onHash = () => void openShareLink(controller);
 
     // Users who ask for reduced motion get a paused animation; they can still press Play on purpose.
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -212,6 +233,7 @@ export function App() {
       delete (window as unknown as { __graph?: unknown }).__graph;
       disposed = true;
       reduce?.removeEventListener?.('change', onReduce);
+      window.removeEventListener('hashchange', onHash);
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('beforeunload', unsaved);

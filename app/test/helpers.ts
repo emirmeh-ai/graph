@@ -1,10 +1,15 @@
-import type { AutosaveRecord, AutosaveStorage } from '../src/io/autosave';
+import { pushRing, type AutosaveRecord, type AutosaveStorage, type RecoveryRecord } from '../src/io/autosave';
 import type { FileAccess, FileHandle, PickedBinary, PickedFile, SavedFile } from '../src/io/files';
 
-export function memoryAutosave(initial?: AutosaveRecord): AutosaveStorage & { record?: AutosaveRecord; writes: number } {
+export function memoryAutosave(initial?: AutosaveRecord): AutosaveStorage & { record?: AutosaveRecord; writes: number; recovery: RecoveryRecord[] } {
   const s = {
     record: initial,
     writes: 0,
+    recovery: [] as RecoveryRecord[],
+    pushRecovery: async (r: RecoveryRecord) => {
+      s.recovery = pushRing(s.recovery, r);
+    },
+    listRecovery: async () => s.recovery,
     read: async () => s.record,
     write: async (r: AutosaveRecord) => {
       s.record = r;

@@ -2,12 +2,13 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { loadIcons } from '../icons';
-import type { DrawioFile } from '@graph/drawio';
+import { parseDrawioFile, type DrawioFile } from '@graph/drawio';
 import { validateModelXml } from '../io/validateModel';
 import { newDocument, openDocument, openImported, saveDocument, type OpenDocument } from '../io/document';
 import { detectImporter, importerById, type ImportInput, type ImportKind } from '../interop/registry';
 import { ALL, buildSchedule, scheduleToCsv, selectionScope, usableScope, type ScheduleRow, type ScheduleScope } from '../schedule/schedule';
-import type { AutosaveStorage } from '../io/autosave';
+import type { AutosaveStorage, RecoveryRecord } from '../io/autosave';
+import { SHARE_MAX_BYTES, SHARE_WARN_BYTES, decodeShare, encodeShare } from '../io/share';
 import { MAX_IMPORT_BYTES, type FileAccess, type FileHandle } from '../io/files';
 
 export interface EditorState {
@@ -36,6 +37,8 @@ export interface EditorState {
   activeLayerId: string;
   /** Last user-visible message: a failure, or a note such as "Recovered from autosave". */
   notice: { kind: 'error' | 'info'; text: string } | null;
+  /** How many earlier copies are kept for File > Recover earlier copy. */
+  recoveryCount: number;
 }
 
 export type EditorStore = StoreApi<EditorState>;
@@ -66,6 +69,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     arranging: false,
     activeLayerId: '',
     notice: null,
+    recoveryCount: 0,
   }));
 }
 
@@ -80,6 +84,11 @@ export class EditorController {
   private importing = false;
   /** Counts loads and user edits (not router writes), so an import can tell the diagram changed under it. */
   private edits = 0;
+  /** Replacing the open document (share link, recovered copy) runs one at a time, so each keeps the diagram that is really open. */
+  private replacing: Promise<void> = Promise.resolve();
+  /** Orders autosave writes: a write that finished its check after a newer one was requested is dropped. */
+  private autosaveSeq = 0;
+  private autosaveSkipNoted = false;
 
   constructor(
     private readonly engine: DiagramEngine,
@@ -112,8 +121,10 @@ export class EditorController {
 
   /** Restores the last autosave if there is one. */
   async restore(): Promise<void> {
+    await this.refreshRecovery();
+    let rec: Awaited<ReturnType<AutosaveStorage['read']>>;
     try {
-      const rec = await this.autosave.read();
+      rec = await this.autosave.read();
       if (!rec) return;
       this.doc = await openDocument(this.engine, rec.text);
       this.handle = undefined;
@@ -124,7 +135,120 @@ export class EditorController {
         notice: { kind: 'info', text: `Recovered "${rec.name}" from autosave. Save it to keep it.` },
       });
     } catch (e) {
-      this.set({ notice: { kind: 'error', text: `Could not restore autosave: ${message(e)}` } });
+      // Keep the unreadable copy aside (and clear it, so it does not fail again on every start) instead of losing it.
+      let kept = false;
+      if (rec) {
+        try {
+          await this.autosave.pushRecovery({ ...rec, reason: 'Could not be opened at start' });
+          await this.autosave.clear();
+          kept = true;
+          await this.refreshRecovery();
+        } catch {
+          // Storage itself is failing; the error below is still the thing to report.
+        }
+      }
+      this.set({ notice: { kind: 'error', text: `Could not restore autosave: ${message(e)}${kept ? ' A copy was kept: File > Recover earlier copy.' : ''}` } });
+    }
+  }
+
+  private async refreshRecovery(): Promise<void> {
+    try {
+      this.set({ recoveryCount: (await this.autosave.listRecovery()).length });
+    } catch {
+      // Recovery copies are a safety net; not being able to count them must not stop the editor starting.
+    }
+  }
+
+  /** The kept earlier copies, newest first. */
+  listRecovery(): Promise<RecoveryRecord[]> {
+    return this.autosave.listRecovery();
+  }
+
+  private serial(task: () => Promise<void>): Promise<void> {
+    const run = this.replacing.then(task, task);
+    this.replacing = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Opens a kept copy as a new untitled, unsaved document. The open diagram is first kept as a copy when it has unsaved changes. */
+  openRecovery(savedAt: number): Promise<void> {
+    return this.serial(() => this.doOpenRecovery(savedAt));
+  }
+
+  private async doOpenRecovery(savedAt: number): Promise<void> {
+    try {
+      const rec = (await this.autosave.listRecovery()).find((r) => r.savedAt === savedAt);
+      if (!rec) throw new Error('that copy is no longer there');
+      const file = await parseDrawioFile(rec.text);
+      for (const page of file.pages) validateModelXml(page.modelXml);
+      await this.keepOpenDiagram('Replaced by a recovered copy');
+      this.doc = openImported(this.engine, file);
+      this.handle = undefined;
+      this.engine.zoomFit();
+      this.set({ fileName: UNTITLED, dirty: true, scheduleScope: ALL, notice: { kind: 'info', text: `Opened a recovered copy of "${rec.name}" as a new untitled document. Save it to keep it.` } });
+      this.queueAutosaveNow();
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not open the copy: ${message(e)}` } });
+    }
+  }
+
+  /**
+   * Puts the open diagram into the recovery ring when it has unsaved changes, so a replacement never destroys it. Throws when it
+   * cannot, and the caller then does not replace anything: unsaved work is never dropped silently.
+   */
+  private async keepOpenDiagram(reason: string): Promise<void> {
+    if (!this.store.getState().dirty) return;
+    // Read before any await: the record is what is open now, not what a concurrent change makes of it.
+    const record = { name: this.store.getState().fileName, text: saveDocument(this.engine, this.doc), savedAt: Date.now(), reason };
+    try {
+      await this.autosave.pushRecovery(record);
+    } catch (e) {
+      throw new Error(`your unsaved changes could not be kept first (${message(e)}), so nothing was replaced`);
+    }
+    await this.refreshRecovery();
+  }
+
+  /**
+   * Builds a share link for the open diagram (`baseUrl` plus a fragment holding the whole diagram, compressed) and hands it to
+   * `copy`. The fragment never reaches a server. Says so, and warns when the link is long; refuses past SHARE_MAX_BYTES.
+   */
+  async copyShareLink(baseUrl: string, copy: (text: string) => Promise<void>): Promise<void> {
+    try {
+      const { fragment, bytes } = encodeShare(saveDocument(this.engine, this.doc));
+      if (bytes > SHARE_MAX_BYTES) {
+        this.set({ notice: { kind: 'error', text: `This diagram is too big for a link (${Math.round(bytes / 1024)} KB, the limit is ${Math.round(SHARE_MAX_BYTES / 1024)} KB). Use Save and send the file.` } });
+        return;
+      }
+      await copy(baseUrl + fragment);
+      const long = bytes > SHARE_WARN_BYTES ? ` It is long (${Math.round(bytes / 1024)} KB): some chat apps and mail clients cut long links.` : '';
+      this.set({ notice: { kind: 'info', text: `Link copied. The whole diagram is inside the link, nothing is uploaded, and anyone with it can open it.${long}` } });
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not copy the link: ${message(e)}` } });
+    }
+  }
+
+  /**
+   * Opens the diagram inside a share fragment as a new untitled, unsaved document (like an import). Everything is read and
+   * validated first, so a bad link leaves the open diagram untouched. Unsaved work is kept as a recovery copy before it is replaced;
+   * the caller asks the user first.
+   */
+  openShared(hash: string): Promise<void> {
+    return this.serial(() => this.doOpenShared(hash));
+  }
+
+  private async doOpenShared(hash: string): Promise<void> {
+    try {
+      const file = await parseDrawioFile(decodeShare(hash));
+      if (!file.pages.length) throw new Error('the link has no diagram in it');
+      for (const page of file.pages) validateModelXml(page.modelXml);
+      await this.keepOpenDiagram('Replaced by a share link');
+      this.doc = openImported(this.engine, file);
+      this.handle = undefined;
+      this.engine.zoomFit();
+      this.set({ fileName: UNTITLED, dirty: true, scheduleScope: ALL, notice: { kind: 'info', text: 'Opened a shared diagram as a new untitled document. Save it to keep it.' } });
+      this.queueAutosaveNow();
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not open the link: ${message(e)}` } });
     }
   }
 
@@ -472,10 +596,28 @@ export class EditorController {
   }
 
   private async writeAutosave(): Promise<void> {
+    const seq = ++this.autosaveSeq;
     try {
+      const text = saveDocument(this.engine, this.doc);
+      const name = this.store.getState().fileName;
+      // Never overwrite a good autosave with text that could not be read back.
+      try {
+        const file = await parseDrawioFile(text);
+        for (const page of file.pages) validateModelXml(page.modelXml);
+      } catch (unreadable) {
+        // Said once, not on every timer tick; the user needs to know the current work is not being protected.
+        if (!this.autosaveSkipNoted) {
+          this.autosaveSkipNoted = true;
+          this.set({ notice: { kind: 'error', text: `Autosave skipped: the diagram could not be read back (${message(unreadable)}). The last good autosave is kept, but your current changes are not protected: use Save.` } });
+        }
+        return;
+      }
+      this.autosaveSkipNoted = false;
+      // A newer write was requested while this one was checking; it carries newer text, so this one must not land after it.
+      if (seq !== this.autosaveSeq) return;
       await this.autosave.write({
-        name: this.store.getState().fileName,
-        text: saveDocument(this.engine, this.doc),
+        name,
+        text,
         savedAt: Date.now(),
       });
     } catch (e) {
