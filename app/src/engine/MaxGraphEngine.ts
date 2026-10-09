@@ -1404,7 +1404,9 @@ export class MaxGraphEngine implements DiagramEngine {
       root.setAttribute('version', '1.1');
       const canvas = new ExportCanvas(root, false);
       canvas.foEnabled = false; // plain <text>: renders anywhere and converts to PDF
-      canvas.translate(Math.floor(margin * scale - bounds.x), Math.floor(margin * scale - bounds.y));
+      // Shapes call canvas.scale(view.scale) and paint in unscaled units, and the canvas applies its translate before that scale, so
+      // a translate given in output pixels would be multiplied by the view scale (the shift seen after zoomFit/zoomIn).
+      canvas.translate(Math.floor(margin * scale - bounds.x) / scale, Math.floor(margin * scale - bounds.y) / scale);
       new ImageExport().drawState(state, canvas);
       if (this.speedBadgesVisible) {
         // Same space as the cells: the canvas translate is applied to coordinates, so the badge group carries it as a transform.
