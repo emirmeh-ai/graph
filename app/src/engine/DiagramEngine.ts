@@ -6,6 +6,8 @@ import type { IconDef } from '../icons/types';
 import type { AlignMode, DistributeAxis } from './align';
 import type { ArrangeDirection, ArrangeOptions } from './arrange';
 import type { DrawKind } from './freeDraw';
+import type { Fragment } from './fragment';
+export type { Fragment } from './fragment';
 
 export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'diamond' | 'triangle' | 'hexagon' | 'cylinder' | 'note' | 'text';
 export type EdgePreset = 'orthogonal' | 'straight' | 'curved' | 'avoid';
@@ -284,6 +286,19 @@ export interface DiagramEngine {
    * the first and last point; a pen stroke keeps the ones between as waypoints. Null (nothing created) under the same rules as addShape.
    */
   addFreeEdge(kind: DrawKind, points: Point[]): string | null;
+  /**
+   * The selected cells (with what is inside selected groups, and the connectors between kept shapes) as a stand-alone piece
+   * of diagram at the origin, for saving as a stencil. Null when nothing usable is selected.
+   */
+  exportSelectionFragment(): Fragment | null;
+  /**
+   * Adds a piece made by `exportSelectionFragment` to the active layer, top-left at `at` (or near the visible centre), with
+   * new ids, and selects it. One undo step. Returns the new ids; null (nothing added) under the same rules as addShape.
+   * Throws when the piece is not a well-formed diagram.
+   */
+  insertFragment(fragmentXml: string, size: { w: number; h: number }, at?: Point): string[] | null;
+  /** A standalone SVG preview of a piece of diagram, drawn without touching the open diagram. Null when it draws nothing. */
+  renderFragmentSvg(fragmentXml: string): SvgExport | null;
   zoomIn(): void;
   zoomOut(): void;
   zoomReset(): void;

@@ -3,6 +3,7 @@ import type { ShapeKind } from '../engine/DiagramEngine';
 import { Button } from './controls';
 import { FloatingCard } from './FloatingCard';
 import { Icon, type IconName } from './Icon';
+import { StencilsSection } from './StencilsSection';
 
 /** What the left flyout shows. Layers lives in the inspector and Schedule is the bottom card, so neither has flyout content. */
 export type FlyoutPanel = 'shapes' | 'icons';
@@ -87,6 +88,7 @@ export function ShapesPanel({ controller }: { controller: EditorController }) {
           </Button>
         ))}
       </div>
+      <StencilsSection controller={controller} />
     </section>
   );
 }

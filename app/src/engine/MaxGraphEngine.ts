@@ -7,6 +7,7 @@ import {
   Cell as MxCell,
   Geometry,
   Graph,
+  GraphDataModel,
   InternalEvent,
   ImageExport,
   ModelXmlSerializer,
@@ -49,6 +50,8 @@ import { htmlToText } from './htmlText';
 import { CanvasChrome, applyHandlerTheme, resolveCanvasTokens } from './canvasTheme';
 import { polylineData, strokePathData } from './edgePath';
 import { FreeDraw } from './freeDraw';
+import { extractFragment, type Fragment } from './fragment';
+import { validateModelXml } from '../io/validateModel';
 import { speedOf } from './linkSpeed';
 import { readFlows } from '../anim/flows';
 import { SpeedBadgeLayer } from './speedBadgeLayer';
@@ -1493,6 +1496,41 @@ export class MaxGraphEngine implements DiagramEngine {
     const s = view.scale;
     c.scrollLeft = (centre.x + view.translate.x) * s - c.clientWidth / 2;
     c.scrollTop = (centre.y + view.translate.y) * s - c.clientHeight / 2;
+  }
+
+  exportSelectionFragment(): Fragment | null {
+    return extractFragment(this.serialize(), this.selectionIds(), this.modelGeometry());
+  }
+
+  insertFragment(fragmentXml: string, size: { w: number; h: number }, at?: Point): string[] | null {
+    // The loader is lenient (a loop or a dangling parent yields a wrecked model, not an error), so check first, then read into a
+    // model of its own: a piece that is not a diagram changes nothing here.
+    validateModelXml(fragmentXml);
+    const temp = new GraphDataModel();
+    new ModelXmlSerializer(temp).import(protectStyleEquals(fragmentXml));
+    restoreStyleEquals(temp.cells);
+    // Every layer of the piece lands in the active layer.
+    const cells = (temp.getRoot()?.getChildren() ?? []).flatMap((layer) => layer.getChildren());
+    if (!cells.length) throw new Error('the stencil is empty');
+    if (!this.canCreate()) return null;
+    const p = at ?? this.nextInsertPoint(size.w, size.h);
+    const graph = this.graph;
+    let added: Cell[] = [];
+    graph.batchUpdate(() => {
+      added = graph.importCells(cells, this.snap(p.x), this.snap(p.y), this.activeLayer()) as Cell[];
+    });
+    graph.setSelectionCells(added);
+    return added.map((c) => c.getId() as string);
+  }
+
+  renderFragmentSvg(fragmentXml: string): SvgExport | null {
+    const scratch = new MaxGraphEngine();
+    try {
+      scratch.load(fragmentXml);
+      return scratch.exportSvg(4);
+    } finally {
+      scratch.destroy();
+    }
   }
 
   addFreeEdge(kind: DrawKind, points: Point[]): string | null {

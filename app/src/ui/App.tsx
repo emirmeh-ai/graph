@@ -5,6 +5,7 @@ import { AnimationOverlay } from '../anim/overlay';
 import { MaxGraphEngine } from '../engine/MaxGraphEngine';
 import type { DiagramEngine, Tool } from '../engine/DiagramEngine';
 import { indexedDbAutosave } from '../io/autosave';
+import { idbStencilStore } from '../io/stencils';
 import { browserFiles } from '../io/files';
 import { isShareHash } from '../io/share';
 import { EditorController, createEditorStore } from '../state/editor';
@@ -14,6 +15,7 @@ import { confirmDiscard } from './confirm';
 import { Drawer, MD_QUERY, useBelowMd } from './Drawer';
 import { FloatingCard } from './FloatingCard';
 import { ICON_DRAG_TYPE, IconPalette } from './IconPalette';
+import { STENCIL_DRAG_TYPE } from './StencilsSection';
 import { InspectorBody, type InspectorTab } from './Inspector';
 import { LeftRail, ShapesPanel, type FlyoutPanel } from './LeftRail';
 import { SchedulePanel } from './SchedulePanel';
@@ -203,7 +205,7 @@ export function App() {
     const theme = initialTheme();
     applyTheme(theme);
     const engine = new MaxGraphEngine({ container: canvasRef.current! });
-    const controller = new EditorController(engine, browserFiles, indexedDbAutosave(), createEditorStore(theme));
+    const controller = new EditorController(engine, browserFiles, indexedDbAutosave(), createEditorStore(theme), undefined, idbStencilStore());
     const clock = new TimelineClock();
     // Non-production builds only: lets browser checks and the perf bench drive the editor.
     if (import.meta.env.MODE !== 'production') (window as unknown as { __graph?: unknown }).__graph = { engine, clock };
@@ -286,11 +288,17 @@ export function App() {
           className="absolute inset-0 min-w-0 overflow-auto outline-none"
           data-testid="canvas"
           onDragOver={(e) => {
-            if (!session || !e.dataTransfer.types.includes(ICON_DRAG_TYPE)) return;
+            if (!session || !(e.dataTransfer.types.includes(ICON_DRAG_TYPE) || e.dataTransfer.types.includes(STENCIL_DRAG_TYPE))) return;
             e.preventDefault(); // accept the drop
             e.dataTransfer.dropEffect = 'copy';
           }}
           onDrop={(e) => {
+            const stencil = e.dataTransfer.getData(STENCIL_DRAG_TYPE);
+            if (session && stencil) {
+              e.preventDefault();
+              void session.controller.insertStencil(stencil, { x: e.clientX, y: e.clientY });
+              return;
+            }
             const id = e.dataTransfer.getData(ICON_DRAG_TYPE);
             if (!session || !id) return;
             e.preventDefault();

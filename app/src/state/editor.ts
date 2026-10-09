@@ -8,6 +8,22 @@ import { newDocument, openDocument, openImported, saveDocument, type OpenDocumen
 import { detectImporter, importerById, type ImportInput, type ImportKind } from '../interop/registry';
 import { ALL, buildSchedule, scheduleToCsv, selectionScope, usableScope, type ScheduleRow, type ScheduleScope } from '../schedule/schedule';
 import type { AutosaveStorage, RecoveryRecord } from '../io/autosave';
+import {
+  MAX_FRAGMENT_CHARS,
+  MAX_STENCILS,
+  MAX_TOTAL_CHARS,
+  MAX_THUMB_CHARS,
+  cleanName,
+  memoryStencilStore,
+  parseStencilFile,
+  serializeStencilFile,
+  sizeOf,
+  summarise,
+  type Stencil,
+  type StencilStore,
+  type StencilSummary,
+} from '../io/stencils';
+import { sanitizeSvg } from '../icons/packs/sanitizeSvg';
 import { SHARE_MAX_BYTES, SHARE_WARN_BYTES, decodeShare, encodeShare } from '../io/share';
 import { MAX_IMPORT_BYTES, type FileAccess, type FileHandle } from '../io/files';
 
@@ -39,6 +55,8 @@ export interface EditorState {
   notice: { kind: 'error' | 'info'; text: string } | null;
   /** How many earlier copies are kept for File > Recover earlier copy. */
   recoveryCount: number;
+  /** The saved stencils, oldest first (the fragments stay in storage until one is inserted). */
+  stencils: StencilSummary[];
 }
 
 export type EditorStore = StoreApi<EditorState>;
@@ -70,6 +88,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     activeLayerId: '',
     notice: null,
     recoveryCount: 0,
+    stencils: [],
   }));
 }
 
@@ -89,6 +108,8 @@ export class EditorController {
   /** Orders autosave writes: a write that finished its check after a newer one was requested is dropped. */
   private autosaveSeq = 0;
   private autosaveSkipNoted = false;
+  /** Changes to the stencil store run one at a time, so the limits are checked against what is really stored. */
+  private stencilQueue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly engine: DiagramEngine,
@@ -96,6 +117,7 @@ export class EditorController {
     private readonly autosave: AutosaveStorage,
     readonly store: EditorStore,
     private readonly autosaveDelayMs = 1000,
+    private readonly stencilStore: StencilStore = memoryStencilStore(),
   ) {
     this.doc = newDocument(engine);
     engine.setTheme(store.getState().theme);
@@ -122,6 +144,7 @@ export class EditorController {
   /** Restores the last autosave if there is one. */
   async restore(): Promise<void> {
     await this.refreshRecovery();
+    await this.refreshStencils();
     let rec: Awaited<ReturnType<AutosaveStorage['read']>>;
     try {
       rec = await this.autosave.read();
@@ -148,6 +171,156 @@ export class EditorController {
         }
       }
       this.set({ notice: { kind: 'error', text: `Could not restore autosave: ${message(e)}${kept ? ' A copy was kept: File > Recover earlier copy.' : ''}` } });
+    }
+  }
+
+  private async refreshStencils(): Promise<void> {
+    try {
+      this.set({ stencils: (await this.stencilStore.list()).map(summarise) });
+    } catch {
+      // Stencils are a convenience; the editor starts without them rather than not at all.
+    }
+  }
+
+  private queueStencils<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.stencilQueue.then(task, task);
+    this.stencilQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Saves the selected shapes (and the connectors between them) as a stencil. Returns whether it was saved. */
+  saveStencil(name: string): Promise<boolean> {
+    // The selection is read now, not when the queue gets to it.
+    const piece = this.engine.exportSelectionFragment();
+    return this.queueStencils(() => this.doSaveStencil(name, piece));
+  }
+
+  private async doSaveStencil(name: string, piece: ReturnType<DiagramEngine['exportSelectionFragment']>): Promise<boolean> {
+    try {
+      const clean = cleanName(name);
+      if (!clean) {
+        this.set({ notice: { kind: 'error', text: 'Give the stencil a name.' } });
+        return false;
+      }
+      if (!piece) {
+        this.set({ notice: { kind: 'error', text: 'Select one or more shapes to save as a stencil.' } });
+        return false;
+      }
+      if (piece.xml.length > MAX_FRAGMENT_CHARS) throw new Error('the selection is too large for a stencil');
+      const existing = await this.stencilStore.list();
+      if (existing.length >= MAX_STENCILS) throw new Error(`there is room for ${MAX_STENCILS} stencils; delete one first`);
+      if (sizeOf(existing) + piece.xml.length > MAX_TOTAL_CHARS) throw new Error('the stencils use all the space set aside for them; delete one first');
+      let thumb = '';
+      try {
+        const svg = this.engine.renderFragmentSvg(piece.xml);
+        const safe = svg ? sanitizeSvg(svg.svg) : null;
+        if (safe && safe.length <= MAX_THUMB_CHARS) thumb = safe;
+      } catch {
+        // No preview is not a reason to refuse the stencil.
+      }
+      await this.stencilStore.put({ id: crypto.randomUUID(), name: clean, createdAt: Date.now(), fragment: piece.xml, w: piece.w, h: piece.h, thumb });
+      await this.refreshStencils();
+      this.set({ notice: { kind: 'info', text: `Saved the stencil "${clean}".` } });
+      return true;
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not save the stencil: ${message(e)}` } });
+      return false;
+    }
+  }
+
+  /** Adds a stencil to the active layer: at the view centre, or with its centre on `client` (a viewport point) when dropped. */
+  async insertStencil(id: string, client?: { x: number; y: number }): Promise<void> {
+    try {
+      const stencil = await this.stencilStore.get(id);
+      if (!stencil) throw new Error('that stencil is no longer there');
+      let at: { x: number; y: number } | undefined;
+      if (client) {
+        const p = this.engine.clientToGraph(client);
+        if (!p) return;
+        at = { x: p.x - stencil.w / 2, y: p.y - stencil.h / 2 };
+      }
+      if (this.engine.insertFragment(stencil.fragment, stencil, at) === null) {
+        this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
+      }
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not add the stencil: ${message(e)}` } });
+    }
+  }
+
+  deleteStencil(id: string): Promise<void> {
+    return this.queueStencils(async () => {
+      try {
+        await this.stencilStore.remove(id);
+        await this.refreshStencils();
+      } catch (e) {
+        this.set({ notice: { kind: 'error', text: `Could not delete the stencil: ${message(e)}` } });
+      }
+    });
+  }
+
+  /** Writes every stencil to a `.json` file download. */
+  async exportStencils(): Promise<void> {
+    try {
+      const all = await this.stencilStore.list();
+      if (!all.length) {
+        this.set({ notice: { kind: 'error', text: 'There are no stencils to export.' } });
+        return;
+      }
+      this.files.download(serializeStencilFile(all), 'stencils.json', 'application/json');
+      this.set({ notice: { kind: 'info', text: `Exported ${all.length} stencil${all.length === 1 ? '' : 's'}.` } });
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not export the stencils: ${message(e)}` } });
+    }
+  }
+
+  /** Picks a stencil file and adds its stencils to the ones already saved; entries that are not valid are skipped and counted. */
+  async importStencils(): Promise<void> {
+    // The picker waits for the user, so it is not inside the queue; only the reading of the store and the writes are.
+    let text: string;
+    try {
+      const picked = await this.files.openBinary();
+      if (!picked) return;
+      if (picked.bytes.byteLength > MAX_TOTAL_CHARS) throw new Error('the file is too large');
+      text = new TextDecoder().decode(picked.bytes);
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not import stencils: ${message(e)}` } });
+      return;
+    }
+    await this.queueStencils(() => this.doImportStencils(text));
+  }
+
+  private async doImportStencils(text: string): Promise<void> {
+    try {
+      const { stencils, skipped } = parseStencilFile(text);
+      const existing = await this.stencilStore.list();
+      let total = sizeOf(existing);
+      let count = existing.length;
+      const added: Stencil[] = [];
+      let refused = 0;
+      for (const s of stencils) {
+        const size = s.fragment.length + s.thumb.length;
+        if (count >= MAX_STENCILS || total + size > MAX_TOTAL_CHARS) {
+          refused++;
+          continue;
+        }
+        added.push(s);
+        count++;
+        total += size;
+      }
+      try {
+        for (const s of added) await this.stencilStore.put(s);
+      } finally {
+        await this.refreshStencils(); // part of the file may be stored even when a write fails
+      }
+      const left = skipped + refused;
+      this.set({
+        notice: {
+          kind: added.length ? 'info' : 'error',
+          text: `Imported ${added.length} stencil${added.length === 1 ? '' : 's'}${left ? `; ${left} could not be added (not valid, or no room left)` : ''}.`,
+        },
+      });
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not import stencils: ${message(e)}` } });
     }
   }
 

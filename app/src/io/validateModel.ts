@@ -4,6 +4,8 @@
  * rejected up front, while the open diagram is still untouched. Throws with a reason; returns nothing.
  */
 export function validateModelXml(modelXml: string): void {
+  // A DOCTYPE can declare entities that expand into something huge; draw.io files never carry one.
+  if (/<!(?:DOCTYPE|ENTITY)/i.test(modelXml)) throw new Error('the imported diagram has a DOCTYPE or ENTITY declaration');
   const doc = new DOMParser().parseFromString(modelXml, 'text/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('the imported diagram is not well-formed XML');
   const model = doc.documentElement;
@@ -25,5 +27,14 @@ export function validateModelXml(modelXml: string): void {
   if (!parents.some(([, p]) => p === null)) throw new Error('the imported diagram has no root cell');
   for (const [id, parent] of parents) {
     if (parent !== null && !ids.has(parent)) throw new Error(`cell "${id}" points at a missing parent "${parent}"`);
+  }
+  // A parent loop would hang or overflow anything that walks up the tree.
+  const parentOf = new Map(parents);
+  for (const [id] of parents) {
+    let at: string | null | undefined = id;
+    for (let hops = 0; at; hops++) {
+      if (hops > parents.length) throw new Error(`cell "${id}" is its own ancestor`);
+      at = parentOf.get(at);
+    }
   }
 }
