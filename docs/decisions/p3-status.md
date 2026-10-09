@@ -41,3 +41,48 @@ Real Chrome (headless, this machine, software rendering, vite dev server), 1920x
 - Memory with 300 live `ImageBitmap`s: the benchmark closed each frame; the encoder (3c-2) must do the same.
 - Causal mode and scene filters in frames (they go through the same overlay, but no test covers them).
 - Full-suite status: `npm run typecheck` clean. `npx vitest run` in `app/` on this tree: 165 failures in 13 files, all outside this work (React UI mounts fail with `act is not a function`, plus `content-colours.test.ts` expecting `#000000` and getting `#0f141c`). Other agents have uncommitted edits to `App.tsx`, `Toolbar.tsx`, `Inspector.tsx` and `overlay.ts` in the same tree, and the suite was not compared against a clean checkout. The new frame tests and `export-svg.test.ts` pass.
+
+## 3b: embed viewer
+
+Date: 2026-10-09. Branch `feature/p3-presentation`.
+
+### What is built
+
+- **Read-only engine.** `MaxGraphEngine({ readOnly: true })` installs no maxGraph plugins (no selection, cell editor, connection, panning or rubber band) and none of the editor's own pan, free-draw or escape handlers. Avoid-preset edges that already carry stored waypoints are left out of the router snapshot, so a file with stored routes never starts the routing worker; an avoid edge with no stored points still routes (iframe page only, see below).
+- **`app/src/viewer/`.** `input.ts` (all untrusted input), `viewer.ts` (engine + `AnimationOverlay` + `ScenePlayer` + buttons and keys: previous, next, play/pause, Home, arrows, space), `element.ts` (`<graph-viewer>`), `frame.ts` (iframe page logic), `stubs/elk.ts`. `app/viewer.html` is the iframe page.
+- **`<graph-viewer src="" data="" page="" theme="">`** in a shadow root (constructed stylesheet, so a host page's `style-src` does not block it). `data` is the diagram text (cap 1 MiB) and wins over `src`. Methods `play() pause() next() prev()`, property `scene`, event `graph-viewer-error`.
+- **iframe page** `viewer.html?src=...&page=&theme=&origin=`. A parent can send `postMessage`: `graph-viewer:load` (`data` or `src`, optional `page`), `graph-viewer:scene` (`index`), `graph-viewer:play`, `graph-viewer:pause`. A message is acted on only when `event.source` is the parent window, `event.origin` is this page's origin or an exact origin listed in `?origin=` (comma-separated, no wildcards, no paths), and the object has exactly an allowed shape (plain object, known type, no extra keys, bounded fields). It posts `graph-viewer:ready` to each listed origin, never with `*`.
+- **Second build** `app/vite.viewer.config.ts`, output `app/dist-viewer/` (git-ignored). `npm run build:viewer` runs `--mode lib` (IIFE `graph-viewer.js`, empties the directory) then `--mode page` (`viewer.html`, assets, `sw.js`). The page's CSP is the editor's except `connect-src https: http:` (a diagram can come from any origin whose server allows it by CORS). ELK is replaced by a stub in both passes (otherwise the IIFE inlines its 1.4 MB). The editor, React, jsPDF, mermaid and icon packs are not in either pass.
+
+### Untrusted input
+
+- **Labels** go through the existing `sanitizeLabelHtml` hook inside the engine (tested with `onerror`, `<script>`, `javascript:` in the page HTML).
+- **`src`**: http, https or relative only (relative needs an http(s) base); `javascript:`, `data:`, `blob:`, `file:`, `ftp:`, credentials in the URL, control characters, and URLs over 2048 characters are refused before any request. Fetch uses `mode: cors`, `credentials: omit`, `referrerPolicy: no-referrer`, 15 s timeout.
+- **Sizes**: file 5 MiB (declared `Content-Length` and the streamed byte count both checked), inline `data` 1 MiB, decompressed page 20 MiB (own capped inflate; the shared `parseDrawioFile` has no cap and is not used), 50,000 cells, DOCTYPE/ENTITY refused in the file and in an inflated page, then `validateModelXml`. Scenes are parsed by the existing capped `parseScenes`.
+- Errors show as one text line (`textContent`) plus the `graph-viewer-error` event; the last good diagram stays.
+
+### Size budget (measured first, then set)
+
+| file | raw | gzip -9 |
+|---|---|---|
+| `graph-viewer.js` (IIFE, measured 2026-10-09) | 585,017 B | **163,462 B** (brotli 134,155) |
+| page entry `assets/viewer-*.js` | 586,877 B | 163,618 B |
+| `assets/router.worker-*.js` (lazy) | 46,826 B | 18,001 B |
+| `assets/libavoid.wasm` (lazy) | 492,029 B | about 184 KB |
+
+**Budget: 188,000 B gzip** (measured plus about 15 percent), asserted in `app/test/viewer-build.test.ts`, which runs both Vite passes into a temp directory on every test run (about 3 s). The worker and wasm are fetched only for a diagram with avoid edges lacking stored waypoints, so they are outside the budget. maxGraph is almost all of the 163 KB.
+
+### Offline after first load
+
+The iframe page registers a Workbox service worker (`autoUpdate`, production only, scope the `dist-viewer/` directory) that precaches `viewer.html`, `graph-viewer.js`, the page script, the router worker and `libavoid.wasm` (content revision kept so a replaced wasm is picked up, as in `p5-wasm-replace.md`); navigation falls back to `viewer.html`. `viewer-build.test.ts` checks that list against the real build output; `viewer-offline.test.ts` (same trap style as `offline.test.ts`) checks that open, play, pause, scene stepping, theme and fit make no request and start no worker, and that `fetch` appears only in `input.ts`. `offline.test.ts` now skips only `viewer/input.ts` in its static scan.
+
+### Not verified
+
+- **Real browser.** Nothing here ran in Chrome: the bundle, the shadow root, the iframe page, the service worker registration and a real offline reload were not exercised. Tests are jsdom plus build-output inspection.
+- **Cross-origin worker.** A module worker must be same-origin, so `<graph-viewer>` is built with `routing: false`: edges without stored waypoints are drawn unrouted there. The iframe page routes them (same origin). The IIFE build's worker URL (`document.currentScript` / `baseURI`) is evaluated at call time and would be wrong anyway; a fix needs the engine to take the worker URL as an option.
+- The web component cannot be made offline by its own script when the host page is on another origin (a service worker is per origin); only the iframe page, or a host that serves `dist-viewer/` itself, gets that.
+- `X-Frame-Options` / `frame-ancestors` for the iframe page is a server header; a `<meta>` CSP cannot set it. Not decided who may embed.
+- Touch, keyboard-only use and screen reader of the control bar; reduced motion (starts paused, same as the editor) only by code reading; dark theme by eye.
+- Pan and zoom by the reader: a read-only engine has native scrolling only and fits the diagram to the box (a `ResizeObserver` refits); no wheel zoom.
+- Large diagrams (cell cap 50,000 was not load-tested for render time).
+- Full suite on this tree: 97 of 98 files pass, 1491 of 1492 tests; the one failure is the known `content-colours.test.ts:113`. `tsc -p .` clean.

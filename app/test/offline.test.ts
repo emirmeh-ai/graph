@@ -99,7 +99,9 @@ describe('offline invariant: source', () => {
       const p = join(dir, f);
       return statSync(p).isDirectory() ? walk(p) : [p];
     });
-  const sources = walk(join(root, 'src')).filter((f) => /\.(tsx?|css)$/.test(f));
+  // The embed viewer's input.ts is the one place that may call fetch (it downloads the diagram named by `src`); it is checked on
+  // its own in viewer-offline.test.ts. Every other file, viewer files included, is held to the rule below.
+  const sources = walk(join(root, 'src')).filter((f) => /\.(tsx?|css)$/.test(f) && !f.endsWith(join('viewer', 'input.ts')));
 
   it('finds the sources', () => expect(sources.length).toBeGreaterThan(5));
 

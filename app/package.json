@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "tsc -p . && vite build",
     "preview": "vite preview",
+    "build:viewer": "tsc -p . && vite build -c vite.viewer.config.ts --mode lib && vite build -c vite.viewer.config.ts --mode page",
     "test": "vitest run",
     "typecheck": "tsc -p .",
     "tauri": "tauri",

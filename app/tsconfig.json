@@ -12,5 +12,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node", "vite/client", "vite-plugin-pwa/client"]
   },
-  "include": ["src", "test", "vite.config.ts", "pwa.config.ts"]
+  "include": ["src", "test", "vite.config.ts", "pwa.config.ts", "vite.viewer.config.ts"]
 }

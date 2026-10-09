@@ -191,6 +191,12 @@ export interface MaxGraphEngineOptions {
   createAvoidWorker?: () => AvoidWorker | undefined;
   /** Test seam: the auto-layout used by arrange(). Defaults to ELK, loaded on first use. */
   layoutEngine?: LayoutEngine;
+  /**
+   * Viewer mode: no maxGraph interaction plugins (no selection, editing, connecting, rubber band), no panning or free-draw
+   * handlers, and avoid-preset edges that already carry stored waypoints are not sent to the router, so a file whose routes
+   * are stored never starts the routing worker. The model API still works (the viewer loads files and the overlay reads it).
+   */
+  readOnly?: boolean;
 }
 
 /**
@@ -301,13 +307,16 @@ export class MaxGraphEngine implements DiagramEngine {
   private readonly layoutEngine: LayoutEngine;
   /** Bumps on load and on every edit that is not a route write; arrange() drops its result if it changed while ELK ran. */
   private docGen = 0;
+  private readonly readOnly: boolean;
   private arranging = false;
 
-  constructor({ container, createAvoidWorker, layoutEngine }: MaxGraphEngineOptions = {}) {
+  constructor({ container, createAvoidWorker, layoutEngine, readOnly = false }: MaxGraphEngineOptions = {}) {
+    this.readOnly = readOnly;
+    const interactive = !!container && !readOnly;
     this.container = container;
     this.layoutEngine = layoutEngine ?? elkLayout;
     this.createAvoidWorker = createAvoidWorker ?? createBrowserWorker;
-    this.graph = new Graph(container, undefined, container ? [...getDefaultPlugins(), RubberBandHandler] : []);
+    this.graph = new Graph(container, undefined, interactive ? [...getDefaultPlugins(), RubberBandHandler] : []);
     const graph = this.graph;
 
     graph.setGridEnabled(true);
@@ -352,7 +361,7 @@ export class MaxGraphEngine implements DiagramEngine {
       });
     };
 
-    if (container) {
+    if (container && interactive) {
       InternalEvent.disableContextMenu(container);
       // maxGraph cancels a drag on its ESCAPE event, which only its KeyHandler fires and we do not install: fire it ourselves.
       // The cancel is SelectionHandler.reset(), so shapes and edges return to where they started and no undo entry is made.
@@ -2131,7 +2140,8 @@ export class MaxGraphEngine implements DiagramEngine {
           const from = cell.source?.getId();
           const to = cell.target?.getId();
           const style = cell.getStyle() as Record<string, unknown>;
-          if (from && to && isAvoidStyle(style) && !isPinned(style)) {
+          // A read-only viewer trusts stored waypoints, so only edges without any need the router.
+          if (from && to && isAvoidStyle(style) && !isPinned(style) && !(this.readOnly && cell.getGeometry()?.points?.length)) {
             edges.push({ id: cell.getId() as string, from, to });
           }
         } else walk(cell, ox, oy);

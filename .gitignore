@@ -6,3 +6,4 @@ dist/
 
 # review reports and screenshots are local only
 docs/reviews/
+dist-viewer/
