@@ -2,13 +2,14 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { TimelineClock } from '../anim/clock';
 import { LEGACY_FLOW_ID, MAX_FLOWS_PER_EDGE, legacyClear, migrateLegacyChange, readFlows, removeFlowChange, setFlowChange, type Flow, type FlowDirection, type FlowStyle } from '../anim/flows';
-import type { AnimationOverlay } from '../anim/overlay';
+import { MODE_ATTR, type AnimationOverlay, type FlowMode } from '../anim/overlay';
 import { FLOW_PALETTE } from '../anim/palette';
 import { effectiveFlowRate } from '../anim/rate';
 import { speedOf } from '../engine/linkSpeed';
 import type { DiagramEngine } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { Button, Input, Select } from './controls';
+import { SegmentedTabs, tabId, tabPanelId } from './SegmentedTabs';
 import { newFlowFor } from './properties';
 
 /** Length of the scrub bar in seconds; the clock itself is not limited. */
@@ -204,10 +205,41 @@ function FlowEditor({ engine, controller }: { engine: DiagramEngine; controller:
   );
 }
 
+/** Continuous (every flow plays at once) or Causal (waves cross the diagram in order). Saved with the diagram. */
+function ModeSwitch({ engine }: { engine: DiagramEngine }) {
+  const base = useId();
+  const read = (): FlowMode => (engine.documentAttr?.(MODE_ATTR) === 'causal' ? 'causal' : 'continuous');
+  const [mode, setMode] = useState<FlowMode>(read);
+  // The mode is part of the document: a load, an undo or a redo can change it from outside this control.
+  useEffect(() => {
+    setMode(read());
+    return engine.subscribe?.((e) => (e.type === 'change' || e.type === 'load') && setMode(read()));
+  }, [engine]);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-small text-text-muted">Flow</span>
+      <SegmentedTabs
+        base={base}
+        label="Flow mode"
+        value={mode}
+        tabs={[
+          { id: 'continuous', label: 'Continuous', ariaLabel: 'Continuous: every connection flows at once' },
+          { id: 'causal', label: 'Causal', ariaLabel: 'Causal: data ripples through in order' },
+        ]}
+        onChange={(id) => engine.setDocumentAttr(MODE_ATTR, id === 'causal' ? 'causal' : null)}
+      />
+      <span role="tabpanel" id={tabPanelId(base, mode)} aria-labelledby={tabId(base, mode)} className="text-small text-text-muted">
+        {mode === 'causal' ? 'Waves cross the diagram in order, then repeat.' : 'Every connection flows at once.'}
+      </span>
+    </div>
+  );
+}
+
 export function AnimationBar({ engine, controller, anim }: { engine: DiagramEngine; controller: EditorController; anim: AnimationSession }) {
   return (
     <div className="flex flex-col gap-2 border-t border-border bg-raised px-2 py-1 text-text" data-testid="animation-bar">
       <Transport anim={anim} />
+      <ModeSwitch engine={engine} />
       <FlowEditor engine={engine} controller={controller} />
     </div>
   );

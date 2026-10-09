@@ -1,6 +1,7 @@
 import type { DiagramEngine } from '../engine/DiagramEngine';
 import { applyLabelClip } from '../engine/overlayClip';
 import type { TimelineClock } from './clock';
+import { CAUSAL_PAUSE, planCausal, type CausalPlan } from './causal';
 import { readFlows, type Flow } from './flows';
 import { effectiveFlowRate, type FlowRate } from './rate';
 import { PathTable, dashOffset, labelledIndices, particleDistances } from './sampler';
@@ -25,6 +26,8 @@ interface FlowView {
   rate: FlowRate;
   /** What the sampler and dash offset read: the effective speed with the flow's start offset. */
   timing: { speed: number; offset: number };
+  /** The same speed with no start offset: in causal mode the plan decides when the wave starts, not the flow's own offset. */
+  causalTiming: { speed: number; offset: number };
   /** Particle flows own a pool of circles that grows with the path; dash flows own one or two paths (forward, reverse). */
   dots: SVGCircleElement[];
   /** Speed texts that ride on some of the dots (a pool, like `dots`). */
@@ -44,6 +47,12 @@ interface EdgeView {
   flows: FlowView[];
 }
 
+/** How the flows play: all at once for ever, or as waves that cross the diagram in order. Stored as the `anim_mode` document attribute. */
+export type FlowMode = 'continuous' | 'causal';
+export const MODE_ATTR = 'anim_mode';
+/** Seconds a wave takes to cross an edge that has no flow of its own (so it has no path to measure). */
+const DEFAULT_WAVE_SECONDS = 1;
+
 /**
  * Draws the flows of every visible edge in one SVG group above the diagram. The clock is read, never
  * written, so play, pause and scrub stay correct while edges are added, removed, re-routed or edited:
@@ -55,6 +64,14 @@ export class AnimationOverlay {
   private flowsByEdge = new Map<string, { flow: Flow; rate: FlowRate }[]>();
   /** Link speed text of each edge that has one. */
   private speedByEdge = new Map<string, string>();
+  private mode: FlowMode = 'continuous';
+  /** Every connection (flowing or not) with the shapes at its ends, for the causal order. */
+  private links: { id: string; from: string; to: string }[] = [];
+  private plan: CausalPlan | null = null;
+  private planDirty = true;
+  private waveSeconds = new Map<string, number>();
+  /** What the plan was built from, so a rebuild that finds the same input keeps the plan (and the cycle) as it is. */
+  private planKey = '';
   private labelBudget = MAX_LABELS;
   private labelled = new Set<string>();
   private geometryDirty = true;
@@ -110,15 +127,17 @@ export class AnimationOverlay {
   draw(time: number): void {
     if (this.geometryDirty) {
       this.geometryDirty = false;
+      this.planDirty = true;
       this.syncViews();
       applyLabelClip(this.root, this.engine.labelRects?.() ?? []);
     }
+    if (this.mode === 'causal' && this.planDirty) this.buildPlan();
     this.dotBudget = MAX_DOTS;
     this.labelBudget = MAX_LABELS;
     const before = this.labelled;
     this.labelled = new Set();
     for (const [id, view] of this.views) {
-      this.drawEdge(view, time, this.speedByEdge.get(id) ?? '');
+      this.drawEdge(view, this.edgeTime(id, time), this.speedByEdge.get(id) ?? '');
       if (view.flows.some((f) => f.labelsShown > 0)) this.labelled.add(id);
     }
     if (before.size !== this.labelled.size || [...before].some((id) => !this.labelled.has(id))) this.onLabelledChange?.();
@@ -150,11 +169,58 @@ export class AnimationOverlay {
     }
   }
 
+  /** The mode now in force (read from the diagram). */
+  get flowMode(): FlowMode {
+    return this.mode;
+  }
+
+  /**
+   * The time an edge draws at. Continuous: the clock. Causal: the time since its wave started in the current cycle, which is
+   * negative (nothing drawn) before it starts and past its length once it has crossed. An edge with a dash flow, or one that has
+   * no measured path, lights up whole for DEFAULT_WAVE_SECONDS; a particle flow grows from the source as a front.
+   */
+  private edgeTime(id: string, time: number): number {
+    const plan = this.plan;
+    if (this.mode !== 'causal' || !plan) return time;
+    const start = plan.start.get(id);
+    if (start === undefined) return time;
+    const into = ((time % plan.cycle) + plan.cycle) % plan.cycle - start;
+    return Number.isFinite(into) && into >= 0 && into <= (this.waveSeconds.get(id) ?? DEFAULT_WAVE_SECONDS) ? into : -1;
+  }
+
+  /** Orders the edges from the shapes they join, with the time each wave takes from the path length and the flow speed. */
+  private buildPlan(): void {
+    this.planDirty = false;
+    const waves = new Map<string, number>();
+    for (const [id, view] of this.views) {
+      const table = view.table;
+      let seconds = 0;
+      for (const fv of view.flows) {
+        if (fv.flow.style !== 'particle' || !table || !(fv.rate.speed > 0)) continue;
+        // The last dot has to leave the edge too, one gap behind the first.
+        seconds = Math.max(seconds, (table.length + fv.rate.gap) / fv.rate.speed);
+      }
+      // To a tenth of a second: dragging a shape changes lengths a little every frame, and the cycle should not jump with each.
+      if (seconds > 0) waves.set(id, Math.max(0.1, Math.round(seconds * 10) / 10));
+    }
+    const input = this.links.map((l) => ({ id: l.id, from: l.from, to: l.to, duration: waves.get(l.id) ?? DEFAULT_WAVE_SECONDS }));
+    const key = JSON.stringify(input);
+    this.waveSeconds = waves;
+    if (key === this.planKey && this.plan) return;
+    this.planKey = key;
+    this.plan = planCausal(input, CAUSAL_PAUSE);
+  }
+
   private readFlows(): void {
+    const mode: FlowMode = this.engine.documentAttr?.(MODE_ATTR) === 'causal' ? 'causal' : 'continuous';
+    this.mode = mode;
+    this.planDirty = true;
+    const links: { id: string; from: string; to: string }[] = [];
     const next = new Map<string, { flow: Flow; rate: FlowRate }[]>();
     const speeds = new Map<string, string>();
     for (const cell of this.engine.getCells()) {
       if (cell.kind !== 'edge' || cell.free) continue; // a free line joins nothing, so nothing flows along it
+      links.push({ id: cell.id, from: cell.source ?? `open-start:${cell.id}`, to: cell.target ?? `open-end:${cell.id}` });
       const flows = readFlows(cell.attrs);
       const text = badgeText(speedOf(cell.attrs).text);
       if (flows.length && text) speeds.set(cell.id, text);
@@ -162,6 +228,7 @@ export class AnimationOverlay {
     }
     this.flowsByEdge = next;
     this.speedByEdge = speeds;
+    this.links = links;
   }
 
   /** Brings the drawn views in line with the current flows and edge paths; re-samples only routes that changed. */
@@ -202,7 +269,7 @@ export class AnimationOverlay {
   }
 
   private buildFlow(view: EdgeView, flow: Flow, rate: FlowRate, d: string): FlowView {
-    const fv: FlowView = { flow, rate, timing: { speed: rate.speed, offset: flow.offset }, dots: [], labels: [], labelFill: '', labelsShown: 0, dashes: [], shown: 0 };
+    const fv: FlowView = { flow, rate, timing: { speed: rate.speed, offset: flow.offset }, causalTiming: { speed: rate.speed, offset: 0 }, dots: [], labels: [], labelFill: '', labelsShown: 0, dashes: [], shown: 0 };
     if (flow.style === 'dash') {
       const passes = flow.direction === 'both' ? 2 : 1;
       for (let i = 0; i < passes; i++) {
@@ -245,11 +312,13 @@ export class AnimationOverlay {
   private drawEdge(view: EdgeView, time: number, speedText: string): void {
     for (const fv of view.flows) {
       const { flow } = fv;
+      // The flow's own start offset is for continuous play; in causal mode the plan sets the start.
+      const timing = this.mode === 'causal' ? fv.causalTiming : fv.timing;
       if (flow.style === 'dash') {
         fv.dashes.forEach((p, i) => {
           const reverse = flow.direction === 'reverse' || (flow.direction === 'both' && i === 1);
-          p.setAttribute('stroke-dashoffset', String(dashOffset(fv.timing, time, reverse) + (i === 1 ? (DASH + GAP) / 2 : 0)));
-          p.setAttribute('visibility', time < flow.offset ? 'hidden' : 'visible');
+          p.setAttribute('stroke-dashoffset', String(dashOffset(timing, time, reverse) + (i === 1 ? (DASH + GAP) / 2 : 0)));
+          p.setAttribute('visibility', time < timing.offset ? 'hidden' : 'visible');
         });
         continue;
       }
@@ -259,13 +328,21 @@ export class AnimationOverlay {
       const textW = speedText.length * 0.6 * LABEL_FONT;
       const want = Math.min(2, Math.max(1, Math.floor(table.length / (textW + 70))));
       const minGap = textW + 40;
-      const first = particleDistances(fv.timing, table.length, time, reverse, fv.rate.gap);
+      // In causal mode the wave is a front: only the dots it has already reached are drawn. The dots come in order along the path,
+      // so what is cut is always the end of the list and the label indices stay right.
+      const reach = (list: number[], from: 'start' | 'end'): number[] => {
+        if (this.mode !== 'causal') return list;
+        const limit = time * timing.speed;
+        const k = list.findIndex((d) => (from === 'start' ? d : table.length - d) > limit);
+        return k < 0 ? list : list.slice(0, k);
+      };
+      const first = reach(particleDistances(timing, table.length, time, reverse, fv.rate.gap), reverse ? 'end' : 'start');
       let dists = first;
-      let labelAt = speedText ? labelledIndices(fv.timing, table.length, time, fv.rate.gap, want, minGap) : [];
+      let labelAt = speedText ? labelledIndices(timing, table.length, time, fv.rate.gap, want, minGap).filter((i) => i < first.length) : [];
       if (flow.direction === 'both') {
-        const back = particleDistances(fv.timing, table.length, time, true, fv.rate.gap);
+        const back = reach(particleDistances(timing, table.length, time, true, fv.rate.gap), 'end');
         dists = [...first, ...back];
-        if (speedText) labelAt = [...labelAt, ...labelledIndices(fv.timing, table.length, time, fv.rate.gap, want, minGap).map((i) => first.length + i)];
+        if (speedText) labelAt = [...labelAt, ...labelledIndices(timing, table.length, time, fv.rate.gap, want, minGap).filter((i) => i < back.length).map((i) => first.length + i)];
       }
       if (dists.length > this.dotBudget) dists = dists.slice(0, this.dotBudget);
       this.dotBudget -= dists.length;

@@ -277,6 +277,13 @@ export interface DiagramEngine {
   /** True when the selection contains a pinned avoid edge. */
   hasPinnedSelection(): boolean;
 
+  /**
+   * A setting that belongs to the whole diagram (for example `anim_mode`), kept as an attribute of the first layer so it is saved
+   * in the `.drawio` file and draw.io ignores it. Null when unset.
+   */
+  documentAttr(name: string): string | null;
+  /** Sets or (null or empty) clears a diagram-wide attribute. An undoable edit, so the document counts as changed. */
+  setDocumentAttr(name: string, value: string | null): void;
   /** The visible area in model coordinates; null without a canvas. */
   viewport(): Viewport | null;
   /** Scrolls so a model point is at the centre of the view (as far as the content allows). */

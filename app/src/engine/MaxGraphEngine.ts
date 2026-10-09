@@ -229,6 +229,9 @@ function restoreStyleEquals(cells: Record<string, Cell> | null | undefined): voi
   }
 }
 
+/** Diagram-wide settings kept as attributes of every layer (see documentAttr). */
+const DOCUMENT_ATTRS = ['anim_mode'];
+
 export class MaxGraphEngine implements DiagramEngine {
   private readonly graph: Graph;
   private readonly container?: HTMLElement;
@@ -994,11 +997,38 @@ export class MaxGraphEngine implements DiagramEngine {
   }
 
   addLayer(name = ''): string {
-    const root = this.graph.getDataModel().getRoot()!;
+    const model = this.graph.getDataModel();
+    const root = model.getRoot()!;
     const layer = new MxCell(name || `Layer ${root.getChildCount() + 1}`);
-    this.graph.getDataModel().add(root, layer, root.getChildCount());
+    const settings = this.documentSettings();
+    model.beginUpdate();
+    try {
+      model.add(root, layer, root.getChildCount());
+      this.spreadDocumentSettings(settings);
+    } finally {
+      model.endUpdate();
+    }
     this.activeLayerKey = layer.getId() as string;
     return this.activeLayerKey;
+  }
+
+  /** The diagram-wide settings kept on layers (see documentAttr), by name. */
+  private documentSettings(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const name of DOCUMENT_ATTRS) {
+      const v = this.documentAttr(name);
+      if (v) out[name] = v;
+    }
+    return out;
+  }
+
+  /** Puts the settings on every layer that lacks them, so no layer is the only keeper of one. Call inside an update. */
+  private spreadDocumentSettings(settings: Record<string, string>): void {
+    const model = this.graph.getDataModel();
+    for (const layer of this.layerCells()) {
+      const missing = Object.entries(settings).filter(([name, v]) => attrsOf(layer.getValue())[name] !== v);
+      if (missing.length) model.setValue(layer, withAttributes(layer.getValue(), Object.fromEntries(missing)));
+    }
   }
 
   renameLayer(id: string, name: string): void {
@@ -1010,7 +1040,15 @@ export class MaxGraphEngine implements DiagramEngine {
     const layer = this.layerById(id);
     if (this.layerCells().length === 1) return { ok: false, reason: 'last' };
     if (layer.getChildCount() > 0) return { ok: false, reason: 'not-empty' };
-    this.graph.getDataModel().remove(layer);
+    const model = this.graph.getDataModel();
+    const settings = this.documentSettings();
+    model.beginUpdate();
+    try {
+      model.remove(layer);
+      this.spreadDocumentSettings(settings); // the layer that goes may have been the only one that carried a setting
+    } finally {
+      model.endUpdate();
+    }
     return { ok: true };
   }
 
@@ -1479,6 +1517,29 @@ export class MaxGraphEngine implements DiagramEngine {
     this.panKeyListeners = { down, up, blur: release };
     this.scrollListener = () => this.emit({ type: 'viewport' });
     container.addEventListener('scroll', this.scrollListener, { passive: true });
+  }
+
+  // A setting for the whole diagram lives on every layer (draw.io ignores it), so removing or reordering layers cannot lose it;
+  // it is read from the first layer that has it.
+  documentAttr(name: string): string | null {
+    for (const layer of this.layerCells()) {
+      const v = attrsOf(layer.getValue())[name];
+      if (v) return v;
+    }
+    return null;
+  }
+
+  setDocumentAttr(name: string, value: string | null): void {
+    if ((this.documentAttr(name) ?? null) === (value || null)) return;
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const layer of this.layerCells()) {
+        if ((attrsOf(layer.getValue())[name] ?? null) !== (value || null)) model.setValue(layer, withAttributes(layer.getValue(), { [name]: value }));
+      }
+    } finally {
+      model.endUpdate();
+    }
   }
 
   viewport(): Viewport | null {
