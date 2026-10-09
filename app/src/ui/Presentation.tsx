@@ -18,6 +18,7 @@ export function Presentation({ engine, anim, scenes, onExit }: { engine: Diagram
   const [index, setIndex] = useState(0);
   const [count, setCount] = useState(1);
   const player = useRef<ScenePlayer | null>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const exit = useRef(onExit);
   exit.current = onExit;
 
@@ -40,25 +41,46 @@ export function Presentation({ engine, anim, scenes, onExit }: { engine: Diagram
     p.start();
 
     let entered = false;
+    let closed = false;
+    // The canvas changes size when fullscreen starts or ends and when the window is resized; fit once per frame, after layout.
+    let raf = 0;
+    const refit = () => {
+      if (closed || raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (!closed) engine.zoomFit();
+      });
+    };
     const root = document.documentElement;
     // Needs a recent click or key press; where it is refused the show runs in the window.
     root.requestFullscreen?.().then(
       () => {
+        if (closed) {
+          // The show ended before the browser answered: do not leave the page fullscreen behind.
+          void document.exitFullscreen?.().catch(() => undefined);
+          return;
+        }
         entered = true;
       },
-      () => undefined,
+      () => refit(),
     );
     const onFullscreen = () => {
-      if (document.fullscreenElement) engine.zoomFit(); // the canvas has just changed size
+      if (document.fullscreenElement) refit();
       else if (entered) exit.current();
+      else refit();
     };
     document.addEventListener('fullscreenchange', onFullscreen);
+    window.addEventListener('resize', refit);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(refit) : null;
+    observer?.observe(root);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key;
       const handled = NEXT_KEYS.has(key) || PREV_KEYS.has(key) || key === 'Escape' || key === 'Home' || key === 'End' || key === 'p' || key === 'P';
       if (!handled) return;
+      // Space and Enter on a focused control button belong to the button (it clicks itself); Escape and the other keys stay global.
+      if ((key === ' ' || key === 'Enter') && controls.current?.contains(document.activeElement)) return;
       // Stop the key here: the canvas pans on Space, and nothing else should hear it while presenting.
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -78,6 +100,10 @@ export function Presentation({ engine, anim, scenes, onExit }: { engine: Diagram
     return () => {
       window.removeEventListener('keydown', onKey, true);
       document.removeEventListener('fullscreenchange', onFullscreen);
+      window.removeEventListener('resize', refit);
+      observer?.disconnect();
+      closed = true;
+      if (raf) cancelAnimationFrame(raf);
       if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
       p.onChange = undefined;
       p.stop();
@@ -100,6 +126,7 @@ export function Presentation({ engine, anim, scenes, onExit }: { engine: Diagram
         {label}
       </div>
       <div
+        ref={controls}
         role="group"
         aria-label="Presentation controls"
         className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-pill border border-border bg-raised px-2 py-1 text-text opacity-60 shadow-float transition-opacity focus-within:opacity-100 hover:opacity-100 motion-reduce:transition-none"
