@@ -17,6 +17,8 @@ export interface OverlayState {
   dashes: { d: string; stroke: string; width: number; dash: number[]; offset: number }[];
   /** Everything above in painting order (indices into the three lists), so a dot never ends up under a later dash. */
   order: ('dot' | 'label' | 'dash')[];
+  /** Path data (even-odd) of the label-pill clip the live overlay applies, in overlay space; dots and texts hide under pills. */
+  clip?: string;
 }
 
 const num = (el: Element, name: string, fallback = 0): number => {
@@ -28,7 +30,11 @@ const num = (el: Element, name: string, fallback = 0): number => {
 export function readOverlayState(root: Element | null): OverlayState {
   const out: OverlayState = { dots: [], labels: [], dashes: [], order: [] };
   if (!root) return out;
-  for (const el of Array.from(root.querySelectorAll('circle, text, path'))) {
+  const group = root.hasAttribute('data-anim-overlay') ? root : (root.querySelector('[data-anim-overlay]') ?? root);
+  const clipD = group.querySelector(':scope > clipPath[data-label-clip] > path')?.getAttribute('d');
+  if (clipD) out.clip = clipD;
+  for (const el of Array.from(group.querySelectorAll('circle, text, path'))) {
+    if (el.closest('clipPath')) continue; // the clip's own path is geometry, not something drawn
     if (el.getAttribute('visibility') === 'hidden') continue;
     const tag = el.tagName.toLowerCase();
     if (tag === 'circle') {
@@ -58,6 +64,7 @@ export interface PaintContext {
   beginPath(): void;
   arc(x: number, y: number, r: number, a0: number, a1: number): void;
   fill(path?: unknown): void;
+  clip(path: unknown, rule?: CanvasFillRule): void;
   stroke(path?: unknown): void;
   fillText(text: string, x: number, y: number): void;
   setLineDash(segments: number[]): void;
@@ -92,6 +99,7 @@ export function placement(svg: Pick<SvgExport, 'width' | 'height' | 'view'>, wid
 export function paintOverlay(ctx: PaintContext, state: OverlayState, at: Placement, font: string, makePath: (d: string) => unknown): void {
   ctx.save();
   ctx.setTransform(at.scale, 0, 0, at.scale, at.x, at.y);
+  if (state.clip) ctx.clip(makePath(state.clip), 'evenodd');
   let di = 0;
   let li = 0;
   let pi = 0;

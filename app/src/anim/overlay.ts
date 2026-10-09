@@ -151,6 +151,11 @@ export class AnimationOverlay {
     return this.labelled.has(id);
   }
 
+  /** True when the edge's speed text rides on its particles (so a static badge next to it would draw the speed twice). */
+  drawsSpeedText(id: string): boolean {
+    return this.speedByEdge.has(id) && (this.flowsByEdge.get(id) ?? []).some((f) => f.flow.style === 'particle');
+  }
+
   /** Number of flows currently drawn. */
   flowCount(): number {
     let n = 0;

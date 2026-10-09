@@ -252,7 +252,8 @@ export interface DiagramEngine {
    * Exports always use the light palette (black strokes and text, white default fills), also in the dark theme, so a
    * printed or shared file is readable; the canvas keeps its theme. PNG adds a white background; the PDF embeds this SVG.
    */
-  exportSvg(margin?: number): SvgExport | null;
+  /** `skipBadge`: edges whose static speed badge is left out (the animation draws the speed on its dots). */
+  exportSvg(margin?: number, opts?: { skipBadge?: (id: string) => boolean }): SvgExport | null;
 
   undo(): void;
   redo(): void;

@@ -1259,7 +1259,7 @@ export class MaxGraphEngine implements DiagramEngine {
   }
 
   /** Link-speed badges for export, laid out in the same (view) space the export canvas draws cells in. */
-  private exportBadges(scale: number) {
+  private exportBadges(scale: number, skip?: (id: string) => boolean) {
     const edges: BadgeEdge[] = [];
     const cache = new BadgeCache();
     const view = this.graph.getView();
@@ -1270,9 +1270,10 @@ export class MaxGraphEngine implements DiagramEngine {
       const node = state.shape?.node as Element | undefined;
       const d = (node ? strokePathData(node) : null) ?? polylineData(state.absolutePoints);
       if (!d) continue;
-      const { text } = speedOf(attrsOf(edge.getValue()));
+      const id = edge.getId() as string;
+      const { text } = skip?.(id) ? { text: '' } : speedOf(attrsOf(edge.getValue()));
       if (text) any = true;
-      edges.push({ id: edge.getId() as string, d, text, label: labelOf(edge.getValue()), color: readFlows(attrsOf(edge.getValue()))[0]?.color ?? strokeOf(state.style) });
+      edges.push({ id, d, text, label: labelOf(edge.getValue()), color: readFlows(attrsOf(edge.getValue()))[0]?.color ?? strokeOf(state.style) });
     }
     if (!any) return [];
     return placeBadges(edges, { scale, fontPx: BADGE_FONT * scale, cache });
@@ -1392,7 +1393,7 @@ export class MaxGraphEngine implements DiagramEngine {
     this.graph.setSelectionCells(ids.map((id) => model.getCell(id)).filter((c): c is NonNullable<typeof c> => !!c));
   }
 
-  exportSvg(margin = 10): SvgExport | null {
+  exportSvg(margin = 10, opts: { skipBadge?: (id: string) => boolean } = {}): SvgExport | null {
     const graph = this.graph;
     const view = graph.getView();
     // Cells that use the default colours would come out light-on-dark in the dark theme; export in the light palette.
@@ -1420,7 +1421,7 @@ export class MaxGraphEngine implements DiagramEngine {
       if (this.speedBadgesVisible) {
         // Same space as the cells: the canvas translate is applied to coordinates, so the badge group carries it as a transform.
         // Drawn at 11 px at 100% (the export is scaled back by view.scale), light palette, after the cells so the pill breaks the line.
-        const badges = this.exportBadges(scale);
+        const badges = this.exportBadges(scale, opts.skipBadge);
         if (badges.length) {
           const g = badgesToSvg(doc, badges, 'light', BADGE_EXPORT_FONT);
           g.setAttribute('transform', `translate(${Math.floor(margin * scale - bounds.x)} ${Math.floor(margin * scale - bounds.y)})`);

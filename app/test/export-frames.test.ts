@@ -135,6 +135,30 @@ describe('frame source', () => {
     await expect(createFrameSource({ svg, overlayRoot: f.host, overlay: overlay!, clock, width: 100000, height: 10 }, recordingDeps([]))).rejects.toThrow();
   });
 
+  it('ignores the label clip path and replays it as a clip when painting', async () => {
+    const { f, clock, svg } = setup();
+    (f.engine as unknown as { labelRects: () => unknown[] }).labelRects = () => [{ x: 100, y: -10, w: 60, h: 20 }];
+    const log: string[] = [];
+    const src = await createFrameSource({ svg, overlayRoot: f.host, overlay: overlay!, clock, width: 500, height: 50 }, recordingDeps(log));
+    const state = src.stateAt(1.25);
+    expect(f.host.querySelector('clipPath[data-label-clip] path')).not.toBeNull();
+    expect(state.dashes.every((d) => !d.d.includes('H1000000'))).toBe(true);
+    expect(state.dashes.length).toBe(1);
+    expect(state.clip).toContain('M100 -10h60v20h-60Z');
+    log.length = 0;
+    await src.renderFrame(1.25);
+    expect(log.some((l) => l.includes('.clip(obj,evenodd)'))).toBe(true);
+  });
+
+  it('says which edges draw their speed on particles (so the export drops the static badge)', () => {
+    const { f } = setup();
+    f.state.cells.push(edge('c', { anim_flow_1: 'style=dash;speed=30', link_speed: '1 Gbps' }));
+    overlay!.setSceneFilter(null); // re-read the cells
+    expect(overlay!.drawsSpeedText('a')).toBe(true);
+    expect(overlay!.drawsSpeedText('b')).toBe(false); // no link speed
+    expect(overlay!.drawsSpeedText('c')).toBe(false); // dash flows carry no text
+  });
+
   it('places the overlay with the view offset, letterboxed', () => {
     const p = placement({ width: 1000, height: 100, view: { scale: 2, x: 40, y: 20 } }, 500, 100);
     expect(p.fit).toBe(0.5);

@@ -21,7 +21,7 @@ export interface AnimationExportOptions {
 
 export interface AnimationSessionLike {
   clock: FrameClock;
-  overlay: FrameOverlay;
+  overlay: FrameOverlay & { drawsSpeedText?(id: string): boolean };
 }
 
 /** Longest output side; keeps GIF and video buffers sane. */
@@ -76,7 +76,7 @@ export function describeExport(svg: Pick<SvgExport, 'width' | 'height'>, o: Anim
 export async function exportAnimation(engine: DiagramEngine, anim: AnimationSessionLike, o: AnimationExportOptions, run: ExportRun = {}): Promise<ExportResult> {
   const range = { start: o.start, duration: o.duration, fps: o.fps };
   assertRange(range);
-  const svg = engine.exportSvg();
+  const svg = engine.exportSvg(undefined, { skipBadge: (id) => anim.overlay.drawsSpeedText?.(id) ?? false });
   if (!svg) throw new Error('Nothing to export: the diagram is empty');
   const size = outputSize(svg, o.height, o.frame);
   const host = engine.overlayHost();
