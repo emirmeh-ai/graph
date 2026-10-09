@@ -39,6 +39,14 @@ const browserDeps: GifDeps = {
   },
 };
 
+/** Frees the readback canvas (a large canvas holds its pixel memory until it is collected). */
+function releaseScratch(): void {
+  if (!scratch) return;
+  scratch.canvas.width = 0;
+  scratch.canvas.height = 0;
+  scratch = null;
+}
+
 /** How many frames are sent for palette statistics. */
 export const PALETTE_SAMPLES = 8;
 /** Frames the worker may be behind by. */
@@ -138,5 +146,6 @@ export async function encodeGif(source: FrameProducer, range: TimeRange, run: Ex
     worker.onmessage = null;
     worker.onerror = null;
     worker.terminate();
+    releaseScratch();
   }
 }

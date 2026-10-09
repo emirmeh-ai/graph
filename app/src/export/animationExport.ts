@@ -1,7 +1,7 @@
 import type { DiagramEngine, SvgExport } from '../engine/DiagramEngine';
-import { createFrameSource, type FrameClock, type FrameOverlay } from './frames';
+import { createFrameSource, type FrameClock, type FrameDeps, type FrameOverlay } from './frames';
 import { encodeGif, estimateGifBytes } from './gifExport';
-import { assertRange, encodeVideo, frameCount, type ExportResult, type ExportRun } from './video';
+import { abortError, assertRange, encodeVideo, frameCount, type ExportResult, type ExportRun } from './video';
 
 /** Orchestrates an animation export: frame source, then the video or GIF encoder, then cleanup. */
 
@@ -26,6 +26,8 @@ export interface AnimationSessionLike {
 
 /** Longest output side; keeps GIF and video buffers sane. */
 export const MAX_SIDE = 4096;
+/** Most pixels in one output frame (a little under 4K UHD). */
+export const MAX_PIXELS = 8_388_608;
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
@@ -34,6 +36,8 @@ const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
  * the frame to the diagram's own shape inside the box, `wide` is the whole box with the diagram centred. Even numbers, longest side capped.
  */
 export function outputSize(svg: Pick<SvgExport, 'width' | 'height'>, height: number, frame: AnimationFrame = 'diagram'): { width: number; height: number } {
+  if (!(Number.isFinite(svg.width) && Number.isFinite(svg.height) && svg.width > 0 && svg.height > 0)) throw new Error('The diagram has no usable size');
+  if (!(Number.isFinite(height) && height > 0)) throw new Error('The resolution is not valid');
   const boxW = (height * 16) / 9;
   let w: number;
   let h: number;
@@ -49,6 +53,11 @@ export function outputSize(svg: Pick<SvgExport, 'width' | 'height'>, height: num
   if (over > 1) {
     w = even(w / over);
     h = even(h / over);
+  }
+  if (w * h > MAX_PIXELS) {
+    const k = Math.sqrt(MAX_PIXELS / (w * h));
+    w = Math.max(2, Math.floor((w * k) / 2) * 2);
+    h = Math.max(2, Math.floor((h * k) / 2) * 2);
   }
   return { width: w, height: h };
 }
@@ -73,22 +82,27 @@ export function describeExport(svg: Pick<SvgExport, 'width' | 'height'>, o: Anim
   return { ...size, frames, gif };
 }
 
-export async function exportAnimation(engine: DiagramEngine, anim: AnimationSessionLike, o: AnimationExportOptions, run: ExportRun = {}): Promise<ExportResult> {
+export async function exportAnimation(engine: DiagramEngine, anim: AnimationSessionLike, o: AnimationExportOptions, run: ExportRun = {}, frameDeps?: FrameDeps): Promise<ExportResult> {
   const range = { start: o.start, duration: o.duration, fps: o.fps };
   assertRange(range);
   const svg = engine.exportSvg(undefined, { skipBadge: (id) => anim.overlay.drawsSpeedText?.(id) ?? false });
   if (!svg) throw new Error('Nothing to export: the diagram is empty');
   const size = outputSize(svg, o.height, o.frame);
   const host = engine.overlayHost();
-  const source = await createFrameSource({
-    svg,
-    overlayRoot: host?.querySelector('[data-anim-overlay]') ?? null,
-    overlay: anim.overlay,
-    clock: anim.clock,
-    width: size.width,
-    height: size.height,
-  });
+  if (run.signal?.aborted) throw abortError();
+  const source = await createFrameSource(
+    {
+      svg,
+      overlayRoot: host?.querySelector('[data-anim-overlay]') ?? null,
+      overlay: anim.overlay,
+      clock: anim.clock,
+      width: size.width,
+      height: size.height,
+    },
+    frameDeps,
+  );
   try {
+    if (run.signal?.aborted) throw abortError();
     return o.format === 'gif' ? await encodeGif(source, range, run) : await encodeVideo(source, range, run);
   } finally {
     source.dispose();

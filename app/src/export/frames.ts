@@ -242,6 +242,7 @@ export async function createFrameSource(opts: FrameSourceOptions, deps: FrameDep
   const wasAt = opts.clock.time;
   if (wasPlaying) opts.clock.pause();
 
+  let disposed = false;
   const stateAt = (t: number): OverlayState => {
     opts.clock.seek(t);
     opts.overlay.draw(opts.clock.time);
@@ -260,9 +261,19 @@ export async function createFrameSource(opts: FrameSourceOptions, deps: FrameDep
       return deps.toBitmap(out);
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       opts.clock.seek(wasAt);
-      opts.overlay.draw(opts.clock.time);
+      try {
+        opts.overlay.draw(opts.clock.time);
+      } catch {
+        // The overlay may already be gone (the editor closed); the clock is still handed back.
+      }
       if (wasPlaying) opts.clock.play();
+      for (const c of [base, out]) {
+        c.width = 0;
+        c.height = 0;
+      }
     },
   };
 }

@@ -17,7 +17,11 @@ export interface WebmOptions {
   height: number;
   /** Written as the muxing / writing app. */
   app?: string;
+  /** Most bytes of encoded frames the muxer will hold (default 512 MB); more throws instead of exhausting memory. */
+  maxBytes?: number;
 }
+
+export const DEFAULT_MAX_BYTES = 512 * 1024 * 1024;
 
 const enc = new TextEncoder();
 
@@ -121,6 +125,7 @@ export class WebmMuxer {
   private lastEndMs = 0;
   private lastMs = -1;
   private finished = false;
+  private held = 0;
 
   constructor(private readonly opts: WebmOptions) {
     if (!(opts.width >= 1 && opts.height >= 1)) throw new Error('WebM needs a positive frame size');
@@ -132,6 +137,8 @@ export class WebmMuxer {
    */
   addChunk(data: Uint8Array, key: boolean, timestampUs: number, durationUs = 0): void {
     if (this.finished) throw new Error('The muxer is finished');
+    this.held += data.length + 12;
+    if (this.held > (this.opts.maxBytes ?? DEFAULT_MAX_BYTES)) throw new Error('The video is too large to build in memory; shorten it or lower the resolution');
     let ms = Math.round(timestampUs / 1000);
     if (ms <= this.lastMs) ms = this.lastMs + 1;
     let cluster = this.clusters[this.clusters.length - 1];

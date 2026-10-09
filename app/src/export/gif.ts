@@ -246,7 +246,11 @@ export interface GifOptions {
   height: number;
   /** Dither with Floyd-Steinberg (default true). */
   dither?: boolean;
+  /** Most bytes the finished file may reach (default 512 MB). */
+  maxBytes?: number;
 }
+
+export const DEFAULT_GIF_MAX_BYTES = 512 * 1024 * 1024;
 
 export class GifEncoder {
   private readonly hist = new Histogram();
@@ -439,6 +443,7 @@ export class GifEncoder {
     // Remember the source of this frame for the next delta. Copy: the caller may reuse the buffer.
     this.prev = new Uint32Array(px);
     this.frames++;
+    if (out.length > (this.opts.maxBytes ?? DEFAULT_GIF_MAX_BYTES)) throw new Error('The GIF is too large; shorten it, lower the resolution or the frame rate');
   }
 
   finish(): Uint8Array {

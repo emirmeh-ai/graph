@@ -92,11 +92,29 @@ export interface EncoderLike {
   addEventListener(type: 'dequeue', listener: () => void, options?: { once?: boolean }): void;
 }
 
-/** Codecs to try in order, with the WebM codec id each belongs to. */
-const CODECS: { string: string; webm: WebmCodec }[] = [
-  { string: 'vp09.00.10.08', webm: 'vp9' },
-  { string: 'vp8', webm: 'vp8' },
+/** VP9 levels: [level, max luma picture size, max bitrate in bit/s]. A level too low for the frame size is refused by encoders. */
+const VP9_LEVELS: [string, number, number][] = [
+  ['10', 36_864, 200_000],
+  ['11', 73_728, 800_000],
+  ['20', 122_880, 1_800_000],
+  ['21', 245_760, 3_600_000],
+  ['30', 552_960, 7_200_000],
+  ['31', 983_040, 12_000_000],
+  ['40', 2_228_224, 18_000_000],
+  ['41', 2_228_224, 30_000_000],
+  ['50', 8_912_896, 60_000_000],
+  ['51', 8_912_896, 120_000_000],
+  ['52', 8_912_896, 180_000_000],
+  ['60', 35_651_584, 180_000_000],
+  ['61', 35_651_584, 240_000_000],
+  ['62', 35_651_584, 480_000_000],
 ];
+
+/** The VP9 codec string (profile 0, 8 bit) with the smallest level that holds the frame size and bitrate. */
+export function vp9Codec(width: number, height: number, bitrate: number): string {
+  const level = VP9_LEVELS.find(([, pic, rate]) => width * height <= pic && Math.max(width, height) <= Math.sqrt(8 * pic) && bitrate <= rate) ?? VP9_LEVELS[VP9_LEVELS.length - 1]!;
+  return `vp09.00.${level[0]}.08`;
+}
 
 export function webCodecsApi(): CodecApi | null {
   const g = globalThis as unknown as { VideoEncoder?: unknown; VideoFrame?: unknown };
@@ -117,7 +135,11 @@ export async function encodeWebm(source: FrameProducer, range: TimeRange, run: E
   const { width, height } = source;
   const bitrate = targetBitrate(width, height, range.fps);
   let chosen: { string: string; webm: WebmCodec } | null = null;
-  for (const c of CODECS) {
+  const codecs: { string: string; webm: WebmCodec }[] = [
+    { string: vp9Codec(width, height, bitrate), webm: 'vp9' },
+    { string: 'vp8', webm: 'vp8' },
+  ];
+  for (const c of codecs) {
     const config: EncoderConfig = { codec: c.string, width, height, bitrate, framerate: range.fps };
     if ((await api.VideoEncoder.isConfigSupported(config).catch(() => ({ supported: false }))).supported) {
       chosen = c;
@@ -128,6 +150,14 @@ export async function encodeWebm(source: FrameProducer, range: TimeRange, run: E
 
   const muxer = new WebmMuxer({ codec: chosen.webm, width, height });
   let failure: Error | null = null;
+  // Rejects when the encoder fails or the signal fires, so a wait for the encoder (dequeue, flush) cannot hang past either.
+  let interrupt: (e: Error) => void = () => undefined;
+  const interrupted = new Promise<never>((_, reject) => {
+    interrupt = reject;
+  });
+  interrupted.catch(() => undefined);
+  const onAbort = () => interrupt(abortError());
+  run.signal?.addEventListener('abort', onAbort);
   const encoder = new api.VideoEncoder({
     output(chunk) {
       const data = new Uint8Array(chunk.byteLength);
@@ -136,6 +166,7 @@ export async function encodeWebm(source: FrameProducer, range: TimeRange, run: E
     },
     error(e) {
       failure = e;
+      interrupt(e);
     },
   });
   encoder.configure({ codec: chosen.string, width, height, bitrate, framerate: range.fps, latencyMode: 'quality' });
@@ -148,7 +179,7 @@ export async function encodeWebm(source: FrameProducer, range: TimeRange, run: E
       throwIfAborted(run.signal);
       if (failure) throw failure;
       while (encoder.encodeQueueSize > MAX_QUEUE) {
-        await new Promise<void>((resolve) => encoder.addEventListener('dequeue', resolve, { once: true }));
+        await Promise.race([new Promise<void>((resolve) => encoder.addEventListener('dequeue', () => resolve(), { once: true })), interrupted]);
         throwIfAborted(run.signal);
         if (failure) throw failure;
       }
@@ -165,11 +196,14 @@ export async function encodeWebm(source: FrameProducer, range: TimeRange, run: E
       }
       run.onProgress?.(i + 1, total);
     }
-    await encoder.flush();
+    const flushed = encoder.flush();
+    flushed.catch(() => undefined);
+    await Promise.race([flushed, interrupted]);
     throwIfAborted(run.signal);
     if (failure) throw failure;
     return { blob: new Blob([muxer.finish() as BlobPart], { type: 'video/webm' }), mime: 'video/webm', ext: 'webm' };
   } finally {
+    run.signal?.removeEventListener('abort', onAbort);
     if (encoder.state !== 'closed') encoder.close();
   }
 }
@@ -200,16 +234,22 @@ export async function recordWithMediaRecorder(source: FrameProducer, range: Time
   const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: targetBitrate(source.width, source.height, range.fps) });
   const parts: Blob[] = [];
   recorder.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  let failure: Error | null = null;
   const stopped = new Promise<void>((resolve, reject) => {
     recorder.onstop = () => resolve();
-    recorder.onerror = () => reject(new Error('The recorder failed'));
+    recorder.onerror = () => {
+      failure = new Error('The recorder failed');
+      reject(failure);
+    };
   });
+  stopped.catch(() => undefined); // read below; without this a failure during the loop is an unhandled rejection
   const total = frameCount(range);
   const began = performance.now();
   recorder.start();
   try {
     for (let i = 0; i < total; i++) {
       throwIfAborted(run.signal);
+      if (failure) throw failure;
       const bitmap = await source.renderFrame(range.start + i / range.fps);
       try {
         ctx.drawImage(bitmap, 0, 0);
@@ -221,6 +261,7 @@ export async function recordWithMediaRecorder(source: FrameProducer, range: Time
       const wait = began + ((i + 1) * 1000) / range.fps - performance.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     }
+    if (failure) throw failure;
     recorder.stop();
     await stopped;
     return { blob: new Blob(parts, { type: mime.split(';')[0] }), mime: mime.split(';')[0]!, ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm' };
