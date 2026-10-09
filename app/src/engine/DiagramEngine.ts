@@ -6,7 +6,7 @@ import type { IconDef } from '../icons/types';
 import type { AlignMode, DistributeAxis } from './align';
 import type { ArrangeDirection, ArrangeOptions } from './arrange';
 
-export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'diamond';
+export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'diamond' | 'triangle' | 'hexagon' | 'cylinder' | 'note' | 'text';
 export type EdgePreset = 'orthogonal' | 'straight' | 'curved' | 'avoid';
 /** Cable medium, kept apart from the routing preset: it sets the line look and the `connector_type` attribute. */
 export type ConnectorType = 'fibre' | 'copper' | 'wan';

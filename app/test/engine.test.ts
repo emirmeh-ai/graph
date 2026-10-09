@@ -27,6 +27,25 @@ describe('MaxGraphEngine (headless)', () => {
     expect(c.get(rect)!.vertex).toBe(true);
   });
 
+  it('adds the extra shape kinds with draw.io styles and round-trips them', () => {
+    engine = new MaxGraphEngine();
+    const kinds = ['triangle', 'hexagon', 'cylinder', 'note', 'text'] as const;
+    const ids = kinds.map((k, i) => engine.addShape(k, { x: i * 200, y: 0 })!);
+    const before = cells(engine);
+    expect(before.get(ids[0])!.style).toMatchObject({ shape: 'triangle', perimeter: 'trianglePerimeter' });
+    expect(before.get(ids[1])!.style).toMatchObject({ shape: 'hexagon', perimeter: 'hexagonPerimeter' });
+    expect(before.get(ids[2])!.style).toMatchObject({ shape: 'cylinder' });
+    expect(before.get(ids[3])!.style).toMatchObject({ shape: 'note' });
+    expect(before.get(ids[4])!.style).toMatchObject({ strokeColor: 'none', fillColor: 'none' });
+    expect(engine.serialize()).not.toMatch(/=(true|false)/);
+    const xml = engine.serialize();
+    engine.destroy();
+    engine = new MaxGraphEngine();
+    engine.load(xml);
+    const after = cells(engine);
+    for (const id of ids) expect(after.get(id)!.style).toEqual(before.get(id)!.style);
+  });
+
   it('writes style flags as 1/0, not true/false', () => {
     engine = new MaxGraphEngine();
     const id = engine.addShape('rounded', { x: 0, y: 0 })!;

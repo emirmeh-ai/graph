@@ -12,6 +12,11 @@ const BASIC_SHAPES: { kind: ShapeKind; label: string; icon: IconName }[] = [
   { kind: 'rounded', label: 'Rounded', icon: 'rounded' },
   { kind: 'ellipse', label: 'Ellipse', icon: 'ellipse' },
   { kind: 'diamond', label: 'Diamond', icon: 'diamond' },
+  { kind: 'triangle', label: 'Triangle', icon: 'triangle' },
+  { kind: 'hexagon', label: 'Hexagon', icon: 'hexagon' },
+  { kind: 'cylinder', label: 'Cylinder', icon: 'cylinder' },
+  { kind: 'note', label: 'Note', icon: 'note' },
+  { kind: 'text', label: 'Text', icon: 'text' },
 ];
 
 const RAIL_BUTTON = 'h-9 w-9 rounded-field px-0 pointer-coarse:h-11 pointer-coarse:w-11';

@@ -151,6 +151,7 @@ export function Toolbar({
     { separator: true },
     { value: 'importFile', label: 'Import file (Mermaid, Terraform JSON, CDP/LLDP, .vsdx)…' },
     { value: 'importMermaid', label: 'Import Mermaid text…' },
+    { value: 'importTerraform', label: 'Import Terraform JSON text…' },
     { value: 'importNeighbors', label: 'Import CDP/LLDP text…' },
   ];
   const onFile = (v: string) => {
@@ -160,7 +161,7 @@ export function Toolbar({
     else if (v === 'saveAs') void controller.saveAs();
     else if (confirmDiscard(controller)) {
       if (v === 'importFile') void controller.importFile();
-      else setImportText(v === 'importMermaid' ? 'mermaid' : 'neighbors');
+      else setImportText(v === 'importMermaid' ? 'mermaid' : v === 'importTerraform' ? 'terraform' : 'neighbors');
     }
   };
 

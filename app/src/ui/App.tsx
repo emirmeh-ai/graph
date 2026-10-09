@@ -23,6 +23,7 @@ import { Notices } from './Toast';
 import { useSpeedBadgesPref } from './speedBadgesPref';
 import { Toolbar, type PanelToggles } from './Toolbar';
 import { UpdatePrompt } from './UpdatePrompt';
+import { WelcomeNote } from './WelcomeNote';
 import { inspectorMeetsStack, useFreeArea, type Insets } from './useFreeArea';
 
 interface Session {
@@ -113,6 +114,7 @@ export function App() {
   const [animationOpen, setAnimationOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [updateShown, setUpdateShown] = useState(false);
+  const [welcomeShown, setWelcomeShown] = useState(false);
   const below = useBelowMd();
   const [speedBadges, setSpeedBadges] = useSpeedBadgesPref(session?.engine);
   const coarse = useMedia('(pointer: coarse)');
@@ -131,13 +133,13 @@ export function App() {
     if (below && scheduleOpen) setAnimationOpen(false);
   }, [below, scheduleOpen]);
 
-  const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, animationOpen, updateShown]);
+  const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, animationOpen, updateShown, welcomeShown]);
   // The canvas is full-bleed; the engine aims Fit and insert-at-centre at the area the cards leave free.
   useEffect(() => {
     session?.engine.setViewInsets?.(insets);
   }, [session, insets]);
   const stackRef = useRef<HTMLDivElement>(null);
-  const reserveRight = useStackReservesRight(stackRef, [!!session, inspectorOpen, tab, scheduleOpen, animationOpen, updateShown, rightOpen]);
+  const reserveRight = useStackReservesRight(stackRef, [!!session, inspectorOpen, tab, scheduleOpen, animationOpen, updateShown, welcomeShown, rightOpen]);
 
   const panels: PanelToggles = {
     leftOpen,
@@ -365,6 +367,9 @@ export function App() {
         >
           <div className="pointer-events-auto empty:hidden max-md:w-full">
             <UpdatePrompt onShownChange={setUpdateShown} />
+          </div>
+          <div className="pointer-events-auto empty:hidden max-md:w-full">
+            <WelcomeNote onShownChange={setWelcomeShown} />
           </div>
           {scheduleOpen && (
             <FloatingCard

@@ -91,6 +91,15 @@ const PATHS = {
   route: <path d="M6 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 5h4.5a3.5 3.5 0 0 1 0 7h-9a3.5 3.5 0 0 0 0 7H18M18 5h.01" />,
   rounded: <rect x="3" y="5" width="18" height="14" rx="7" />,
   diamond: <path d="m12 3 9 9-9 9-9-9z" />,
+  triangle: <path d="M12 4 21 20H3z" />,
+  hexagon: <path d="M7 4h10l5 8-5 8H7l-5-8z" />,
+  cylinder: (
+    <>
+      <ellipse cx="12" cy="5.5" rx="7" ry="2.5" />
+      <path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13" />
+    </>
+  ),
+  note: <path d="M5 3h10l4 4v14H5zM15 3v4h4" />,
   'panel-left': (
     <>
       <rect x="3" y="3" width="18" height="18" rx="2" />

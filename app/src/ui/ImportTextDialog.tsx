@@ -5,13 +5,18 @@ import type { ImportKind } from '../interop/registry';
 /** Longest text the box takes; the importers apply their own, stricter, caps. */
 const MAX_CHARS = 1_000_000;
 
-export type TextImportKind = Extract<ImportKind, 'mermaid' | 'neighbors'>;
+export type TextImportKind = Extract<ImportKind, 'mermaid' | 'neighbors' | 'terraform'>;
 
 const COPY: Record<TextImportKind, { title: string; hint: string; placeholder: string }> = {
   mermaid: {
     title: 'Import Mermaid flowchart',
     hint: 'Paste a flowchart or graph. Other diagram types are not supported.',
     placeholder: 'flowchart LR\n  A[Client] --> B[Gateway]\n  B --> C[(Database)]',
+  },
+  terraform: {
+    title: 'Import Terraform plan or state',
+    hint: 'Paste the JSON from "terraform show -json" (a plan file or the state). Raw .tf files are not supported.',
+    placeholder: '{\n  "format_version": "1.2",\n  "terraform_version": "1.9.0",\n  ...\n}',
   },
   neighbors: {
     title: 'Import CDP/LLDP neighbours',

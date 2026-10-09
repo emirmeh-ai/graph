@@ -12,6 +12,13 @@ export const SHAPE_STYLES: Record<ShapeKind, StyleMap> = {
   rounded: { rounded: 1, whiteSpace: 'wrap', html: 1 },
   ellipse: { shape: 'ellipse', perimeter: 'ellipsePerimeter', whiteSpace: 'wrap', html: 1 },
   diamond: { shape: 'rhombus', perimeter: 'rhombusPerimeter', whiteSpace: 'wrap', html: 1 },
+  triangle: { shape: 'triangle', perimeter: 'trianglePerimeter', whiteSpace: 'wrap', html: 1 },
+  hexagon: { shape: 'hexagon', perimeter: 'hexagonPerimeter', whiteSpace: 'wrap', html: 1 },
+  // maxGraph draws `cylinder`; draw.io's `cylinder3` stencil is not in maxGraph core, so the plain shape is the portable choice.
+  cylinder: { shape: 'cylinder', whiteSpace: 'wrap', boundedLbl: 1, html: 1 },
+  // `note` is a draw.io stencil: draw.io shows the folded corner, maxGraph draws a plain rectangle.
+  note: { shape: 'note', size: 14, whiteSpace: 'wrap', backgroundOutline: 1, darkOpacity: 0.05, fillColor: '#fff2cc', strokeColor: '#d6b656', html: 1 },
+  text: { strokeColor: 'none', fillColor: 'none', align: 'center', verticalAlign: 'middle', whiteSpace: 'wrap', html: 1 },
 };
 
 export const SHAPE_SIZES: Record<ShapeKind, { width: number; height: number }> = {
@@ -19,6 +26,11 @@ export const SHAPE_SIZES: Record<ShapeKind, { width: number; height: number }> =
   rounded: { width: 120, height: 60 },
   ellipse: { width: 120, height: 80 },
   diamond: { width: 100, height: 100 },
+  triangle: { width: 100, height: 90 },
+  hexagon: { width: 120, height: 80 },
+  cylinder: { width: 80, height: 100 },
+  note: { width: 120, height: 80 },
+  text: { width: 100, height: 30 },
 };
 
 /** Style key marking an edge as routed by libavoid. */

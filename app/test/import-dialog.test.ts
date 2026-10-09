@@ -17,19 +17,24 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-async function open(onClose = vi.fn()) {
+async function open(onClose = vi.fn(), kind: 'mermaid' | 'neighbors' | 'terraform' = 'mermaid') {
   const opener = document.body.appendChild(document.createElement('select'));
   opener.focus();
   const host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   const r = root;
   await act(async () => {
-    r.render(createElement(ImportTextDialog, { kind: 'mermaid', onImport: vi.fn(), onClose }));
+    r.render(createElement(ImportTextDialog, { kind, onImport: vi.fn(), onClose }));
   });
   return { opener, host, onClose };
 }
 
 describe('ImportTextDialog accessibility', () => {
+  it('offers a Terraform variant', async () => {
+    const { host } = await open(vi.fn(), 'terraform');
+    expect(host.querySelector('[role=dialog] h2')?.textContent).toMatch(/Terraform/);
+  });
+
   it('is labelled by its heading and focuses the textarea', async () => {
     const { host } = await open();
     const dialog = host.querySelector('[role=dialog]')!;
