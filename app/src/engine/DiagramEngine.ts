@@ -70,6 +70,11 @@ export interface SvgExport {
   /** Size in CSS px at 100% zoom, including the margin. */
   width: number;
   height: number;
+  /**
+   * Where the on-screen view sits in this SVG: a view-space point (as `edgePaths()` and the animation overlay use) lands at
+   * `((x + view.x) / view.scale, (y + view.y) / view.scale)` in SVG px. Absent for exports that never had a view.
+   */
+  view?: { scale: number; x: number; y: number };
 }
 
 /** Why a layer cannot take new or moved cells: cells there could not be selected. */
@@ -247,7 +252,8 @@ export interface DiagramEngine {
    * Exports always use the light palette (black strokes and text, white default fills), also in the dark theme, so a
    * printed or shared file is readable; the canvas keeps its theme. PNG adds a white background; the PDF embeds this SVG.
    */
-  exportSvg(margin?: number): SvgExport | null;
+  /** `skipBadge`: edges whose static speed badge is left out (the animation draws the speed on its dots). */
+  exportSvg(margin?: number, opts?: { skipBadge?: (id: string) => boolean }): SvgExport | null;
 
   undo(): void;
   redo(): void;

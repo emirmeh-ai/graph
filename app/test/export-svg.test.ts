@@ -167,3 +167,35 @@ describe('exportSvg edge label pill', () => {
     e.destroy();
   });
 });
+
+describe('exportSvg under zoom and pan', () => {
+  const xml = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="a" vertex="1" parent="1"><mxGeometry x="100" y="100" width="120" height="60" as="geometry"/></mxCell>
+<mxCell id="b" vertex="1" parent="1"><mxGeometry x="400" y="300" width="120" height="60" as="geometry"/></mxCell>
+</root></mxGraphModel>`;
+
+  // Regression: the canvas translate was given in output pixels but applied before the shapes' own scale, so any view scale
+  // other than 1 shifted the content (cropping it at the right and bottom).
+  it('puts the content at the same place, inside the viewBox, whatever the view scale and translate', () => {
+    engine = new MaxGraphEngine({ container: document.body.appendChild(document.createElement('div')) });
+    engine.load(xml);
+    const view = (engine as unknown as { graph: { getView(): { scaleAndTranslate(s: number, x: number, y: number): void } } }).graph.getView();
+    const rects = (svg: string) =>
+      [...svg.matchAll(/<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map((m) => m.slice(1, 5).map(Number) as [number, number, number, number]);
+    const margin = 10;
+    for (const [scale, tx, ty] of [[1, 0, 0], [1, 50, 30], [2, 0, 0], [2, 50, 30], [0.5, 120, -40], [1.5, -30, 80]] as const) {
+      view.scaleAndTranslate(scale, tx, ty);
+      const out = engine.exportSvg(margin)!;
+      const [a, b] = rects(out.svg);
+      const tol = 1.5 / scale; // the canvas translate is floored to whole output pixels
+      // In diagram units (viewBox px / scale) the first shape sits one margin in from the corner, the second keeps its distance.
+      expect(Math.abs(a![0] / scale - margin)).toBeLessThanOrEqual(tol);
+      expect(Math.abs(a![1] / scale - margin)).toBeLessThanOrEqual(tol);
+      expect(Math.abs((b![0] - a![0]) / scale - 300)).toBeLessThanOrEqual(tol);
+      expect(Math.abs((b![1] - a![1]) / scale - 200)).toBeLessThanOrEqual(tol);
+      // Fully inside the viewBox (width/height are the svg's displayed size, the viewBox is scale times that).
+      expect(b![0] + b![2] + margin * scale - 1).toBeLessThanOrEqual(out.width * scale + 1);
+      expect(b![1] + b![3] + margin * scale - 1).toBeLessThanOrEqual(out.height * scale + 1);
+    }
+  });
+});

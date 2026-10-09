@@ -210,7 +210,7 @@ describe('Notices (toast)', () => {
 
 describe('InspectorBody', () => {
   it('shows Properties on Design and Layers on Layers, as a tablist with arrow-key movement', async () => {
-    let tab: 'design' | 'layers' = 'design';
+    let tab: 'design' | 'layers' | 'scenes' = 'design';
     const render = () => createElement(InspectorBody, { engine, controller, tab, onTab: (t) => { tab = t; void root!.render(render()); } });
     const host = await mount(render());
     expect(host.querySelector('[role=tab][aria-selected=true]')!.textContent).toBe('Design');
@@ -221,6 +221,10 @@ describe('InspectorBody', () => {
     expect(tab).toBe('layers');
     expect(host.querySelector('[data-panel=Layers]')).not.toBeNull();
     expect(host.querySelector('[data-panel=Properties]')).toBeNull();
+    const layers = host.querySelector<HTMLElement>('#inspector-tab-layers')!;
+    await act(async () => void layers.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })));
+    expect(tab).toBe('scenes');
+    expect(host.querySelector('[data-panel=Scenes]')).not.toBeNull();
   });
 
   it('uses the shared segmented tabs: accent outline when selected, one labelled tabpanel, no nested landmarks', async () => {

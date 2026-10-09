@@ -579,6 +579,11 @@ export class EditorController {
     }
   }
 
+  /** Saves an exported animation (video or GIF) next to the other exports, named after the document. */
+  saveAnimation(blob: Blob, ext: string, mime: string): void {
+    this.files.download(blob, `${this.baseName()}.${ext}`, mime);
+  }
+
   exportSchedule(kind: 'csv'): void {
     void kind;
     const rows = this.scheduleRows();

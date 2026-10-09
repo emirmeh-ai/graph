@@ -64,6 +64,7 @@ const PATHS = {
   search: <path d="m21 21-4.3-4.3M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" />,
   close: <path d="M18 6 6 18M6 6l12 12" />,
   'chevron-down': <path d="m6 9 6 6 6-6" />,
+  'chevron-up': <path d="m18 15-6-6-6 6" />,
   'chevron-right': <path d="m9 6 6 6-6 6" />,
   check: <path d="M20 6 9 17l-5-5" />,
   // Status pill and layers

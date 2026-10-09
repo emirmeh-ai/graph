@@ -4,6 +4,7 @@ import type { TimelineClock } from './clock';
 import { CAUSAL_PAUSE, planCausal, type CausalPlan } from './causal';
 import { readFlows, type Flow } from './flows';
 import { effectiveFlowRate, type FlowRate } from './rate';
+import type { SceneFilter } from './scenes';
 import { PathTable, dashOffset, labelledIndices, particleDistances } from './sampler';
 import type { Theme } from '../engine/DiagramEngine';
 import { speedOf } from '../engine/linkSpeed';
@@ -65,6 +66,7 @@ export class AnimationOverlay {
   /** Link speed text of each edge that has one. */
   private speedByEdge = new Map<string, string>();
   private mode: FlowMode = 'continuous';
+  private sceneFilter: SceneFilter | null = null;
   /** Every connection (flowing or not) with the shapes at its ends, for the causal order. */
   private links: { id: string; from: string; to: string }[] = [];
   private plan: CausalPlan | null = null;
@@ -149,6 +151,11 @@ export class AnimationOverlay {
     return this.labelled.has(id);
   }
 
+  /** True when the edge's speed text rides on its particles (so a static badge next to it would draw the speed twice). */
+  drawsSpeedText(id: string): boolean {
+    return this.speedByEdge.has(id) && (this.flowsByEdge.get(id) ?? []).some((f) => f.flow.style === 'particle');
+  }
+
   /** Number of flows currently drawn. */
   flowCount(): number {
     let n = 0;
@@ -167,6 +174,17 @@ export class AnimationOverlay {
       this.labelled = new Set();
       this.onLabelledChange?.();
     }
+  }
+
+  /**
+   * Limits the flows drawn to those the predicate accepts (the active scene); null draws all. It only narrows what is read, so
+   * every frame stays a pure function of the clock time, the paths and this filter.
+   */
+  setSceneFilter(filter: SceneFilter | null): void {
+    this.sceneFilter = filter;
+    this.readFlows();
+    this.geometryDirty = true;
+    this.requestFrame();
   }
 
   /** The mode now in force (read from the diagram). */
@@ -221,7 +239,8 @@ export class AnimationOverlay {
     for (const cell of this.engine.getCells()) {
       if (cell.kind !== 'edge' || cell.free) continue; // a free line joins nothing, so nothing flows along it
       links.push({ id: cell.id, from: cell.source ?? `open-start:${cell.id}`, to: cell.target ?? `open-end:${cell.id}` });
-      const flows = readFlows(cell.attrs);
+      const filter = this.sceneFilter;
+      const flows = filter ? readFlows(cell.attrs).filter((f) => filter(cell.id, f.id, cell.layer)) : readFlows(cell.attrs);
       const text = badgeText(speedOf(cell.attrs).text);
       if (flows.length && text) speeds.set(cell.id, text);
       if (flows.length) next.set(cell.id, flows.map((flow) => ({ flow, rate: effectiveFlowRate(flow, cell.attrs) })));

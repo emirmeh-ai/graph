@@ -42,6 +42,34 @@ describe('sanitizeLabelHtml', () => {
     expect(out).toContain('x');
   });
 
+  it('drops styles written with CSS escapes, comments or other fetching functions', () => {
+    const payloads = [
+      'background: u\\72l(https://x.test/a.png)',
+      'background: \\75rl(https://x.test/a.png)',
+      'background: ur\\6c(https://x.test/a.png)',
+      'background: u\\000072l(https://x.test/a.png)',
+      'background: \\75 rl(https://x.test/a.png)',
+      'background-image: image-set("https://x.test/a.png" 1x)',
+      'background-image: -webkit-image-set(url(https://x.test/a.png) 1x)',
+      'background: image("https://x.test/a.png")',
+      'width: expr\\65ssion(alert(1))',
+      'width: expression(alert(1))',
+      'background: u/**/rl(https://x.test/a.png)',
+      'background: url/**/(https://x.test/a.png)',
+      'b\\61ckground: url(https://x.test/a.png)',
+      'color: red; background: u\\72l(//x.test/a.png); font-weight: bold',
+    ];
+    for (const p of payloads) {
+      const out = sanitizeLabelHtml(`<span style="${p}">x</span>`);
+      expect(out, p).not.toMatch(/\\|url|x\.test|expr|image/i);
+      expect(out).toContain('x');
+    }
+    const kept = sanitizeLabelHtml('<span style="color: red; u\\72l: 1; font-weight: bold">x</span>');
+    expect(kept).toContain('color: red');
+    expect(kept).toContain('font-weight: bold');
+    expect(sanitizeLabelHtml('<span style="background-image: linear-gradient(red, blue)">x</span>')).toContain('linear-gradient');
+  });
+
   it('leaves plain text alone', () => {
     expect(sanitizeLabelHtml('core-sw-1')).toBe('core-sw-1');
   });

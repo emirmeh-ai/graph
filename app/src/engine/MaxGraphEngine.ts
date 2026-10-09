@@ -84,8 +84,10 @@ const HOLD_TIMEOUT_MS = 1500;
 /** From this many routed shapes up, drag previews route only the dragged shapes' neighbourhood (see avoid/neighbourhood.ts). */
 export const LOCAL_PREVIEW_MIN_SHAPES = 150;
 
-function createBrowserWorker(): AvoidWorker | undefined {
+function createBrowserWorker(url?: string): AvoidWorker | undefined {
   if (typeof Worker === 'undefined') return undefined; // vitest/jsdom, very old browsers
+  // An explicit URL (the embed viewer, whose script is loaded by a host page) wins over the one the bundler worked out.
+  if (url) return new Worker(url, { type: 'module' }) as unknown as AvoidWorker;
   // Kept inline in this exact form so the bundler recognises and bundles the worker.
   return new Worker(new URL('./avoid/router.worker.ts', import.meta.url), { type: 'module' }) as unknown as AvoidWorker;
 }
@@ -189,8 +191,19 @@ export interface MaxGraphEngineOptions {
   container?: HTMLElement;
   /** Test seam: builds the routing worker. Called lazily, only once an avoid-preset edge exists, and again after a fatal worker error. */
   createAvoidWorker?: () => AvoidWorker | undefined;
+  /**
+   * Address of the routing worker script, for a bundle that cannot work it out itself (the IIFE viewer: the bundler's own
+   * address is read from `document.currentScript`, which is empty by the time a worker is needed). Must be same-origin with the page.
+   */
+  avoidWorkerUrl?: string;
   /** Test seam: the auto-layout used by arrange(). Defaults to ELK, loaded on first use. */
   layoutEngine?: LayoutEngine;
+  /**
+   * Viewer mode: no maxGraph interaction plugins (no selection, editing, connecting, rubber band), no panning or free-draw
+   * handlers, and avoid-preset edges that already carry stored waypoints are not sent to the router, so a file whose routes
+   * are stored never starts the routing worker. The model API still works (the viewer loads files and the overlay reads it).
+   */
+  readOnly?: boolean;
 }
 
 /**
@@ -230,7 +243,7 @@ function restoreStyleEquals(cells: Record<string, Cell> | null | undefined): voi
 }
 
 /** Diagram-wide settings kept as attributes of every layer (see documentAttr). */
-const DOCUMENT_ATTRS = ['anim_mode'];
+const DOCUMENT_ATTRS = ['anim_mode', 'anim_scenes'];
 
 export class MaxGraphEngine implements DiagramEngine {
   private readonly graph: Graph;
@@ -301,15 +314,20 @@ export class MaxGraphEngine implements DiagramEngine {
   private readonly layoutEngine: LayoutEngine;
   /** Bumps on load and on every edit that is not a route write; arrange() drops its result if it changed while ELK ran. */
   private docGen = 0;
+  private readonly readOnly: boolean;
   private arranging = false;
 
-  constructor({ container, createAvoidWorker, layoutEngine }: MaxGraphEngineOptions = {}) {
+  constructor({ container, createAvoidWorker, avoidWorkerUrl, layoutEngine, readOnly = false }: MaxGraphEngineOptions = {}) {
+    this.readOnly = readOnly;
+    const interactive = !!container && !readOnly;
     this.container = container;
     this.layoutEngine = layoutEngine ?? elkLayout;
-    this.createAvoidWorker = createAvoidWorker ?? createBrowserWorker;
-    this.graph = new Graph(container, undefined, container ? [...getDefaultPlugins(), RubberBandHandler] : []);
+    this.createAvoidWorker = createAvoidWorker ?? (() => createBrowserWorker(avoidWorkerUrl));
+    this.graph = new Graph(container, undefined, interactive ? [...getDefaultPlugins(), RubberBandHandler] : []);
     const graph = this.graph;
 
+    // Viewer: switch the graph's own mouse handling off as well (no plugins are installed, but nothing should react if one appears).
+    if (readOnly) graph.setEnabled(false);
     graph.setGridEnabled(true);
     graph.setGridSize(GRID);
     graph.setHtmlLabels(true);
@@ -352,7 +370,7 @@ export class MaxGraphEngine implements DiagramEngine {
       });
     };
 
-    if (container) {
+    if (container && interactive) {
       InternalEvent.disableContextMenu(container);
       // maxGraph cancels a drag on its ESCAPE event, which only its KeyHandler fires and we do not install: fire it ourselves.
       // The cancel is SelectionHandler.reset(), so shapes and edges return to where they started and no undo entry is made.
@@ -1250,7 +1268,7 @@ export class MaxGraphEngine implements DiagramEngine {
   }
 
   /** Link-speed badges for export, laid out in the same (view) space the export canvas draws cells in. */
-  private exportBadges(scale: number) {
+  private exportBadges(scale: number, skip?: (id: string) => boolean) {
     const edges: BadgeEdge[] = [];
     const cache = new BadgeCache();
     const view = this.graph.getView();
@@ -1261,9 +1279,10 @@ export class MaxGraphEngine implements DiagramEngine {
       const node = state.shape?.node as Element | undefined;
       const d = (node ? strokePathData(node) : null) ?? polylineData(state.absolutePoints);
       if (!d) continue;
-      const { text } = speedOf(attrsOf(edge.getValue()));
+      const id = edge.getId() as string;
+      const { text } = skip?.(id) ? { text: '' } : speedOf(attrsOf(edge.getValue()));
       if (text) any = true;
-      edges.push({ id: edge.getId() as string, d, text, label: labelOf(edge.getValue()), color: readFlows(attrsOf(edge.getValue()))[0]?.color ?? strokeOf(state.style) });
+      edges.push({ id, d, text, label: labelOf(edge.getValue()), color: readFlows(attrsOf(edge.getValue()))[0]?.color ?? strokeOf(state.style) });
     }
     if (!any) return [];
     return placeBadges(edges, { scale, fontPx: BADGE_FONT * scale, cache });
@@ -1383,7 +1402,7 @@ export class MaxGraphEngine implements DiagramEngine {
     this.graph.setSelectionCells(ids.map((id) => model.getCell(id)).filter((c): c is NonNullable<typeof c> => !!c));
   }
 
-  exportSvg(margin = 10): SvgExport | null {
+  exportSvg(margin = 10, opts: { skipBadge?: (id: string) => boolean } = {}): SvgExport | null {
     const graph = this.graph;
     const view = graph.getView();
     // Cells that use the default colours would come out light-on-dark in the dark theme; export in the light palette.
@@ -1404,19 +1423,26 @@ export class MaxGraphEngine implements DiagramEngine {
       root.setAttribute('version', '1.1');
       const canvas = new ExportCanvas(root, false);
       canvas.foEnabled = false; // plain <text>: renders anywhere and converts to PDF
-      canvas.translate(Math.floor(margin * scale - bounds.x), Math.floor(margin * scale - bounds.y));
+      // Shapes call canvas.scale(view.scale) and paint in unscaled units, and the canvas applies its translate before that scale, so
+      // a translate given in output pixels would be multiplied by the view scale (the shift seen after zoomFit/zoomIn).
+      canvas.translate(Math.floor(margin * scale - bounds.x) / scale, Math.floor(margin * scale - bounds.y) / scale);
       new ImageExport().drawState(state, canvas);
       if (this.speedBadgesVisible) {
         // Same space as the cells: the canvas translate is applied to coordinates, so the badge group carries it as a transform.
         // Drawn at 11 px at 100% (the export is scaled back by view.scale), light palette, after the cells so the pill breaks the line.
-        const badges = this.exportBadges(scale);
+        const badges = this.exportBadges(scale, opts.skipBadge);
         if (badges.length) {
           const g = badgesToSvg(doc, badges, 'light', BADGE_EXPORT_FONT);
           g.setAttribute('transform', `translate(${Math.floor(margin * scale - bounds.x)} ${Math.floor(margin * scale - bounds.y)})`);
           root.appendChild(g);
         }
       }
-      return { svg: new XMLSerializer().serializeToString(root), width: w / scale, height: h / scale };
+      return {
+        svg: new XMLSerializer().serializeToString(root),
+        width: w / scale,
+        height: h / scale,
+        view: { scale, x: Math.floor(margin * scale - bounds.x), y: Math.floor(margin * scale - bounds.y) },
+      };
     } finally {
       if (theme !== 'light') this.setTheme(theme);
     }
@@ -2124,7 +2150,8 @@ export class MaxGraphEngine implements DiagramEngine {
           const from = cell.source?.getId();
           const to = cell.target?.getId();
           const style = cell.getStyle() as Record<string, unknown>;
-          if (from && to && isAvoidStyle(style) && !isPinned(style)) {
+          // A read-only viewer trusts stored waypoints, so only edges without any need the router.
+          if (from && to && isAvoidStyle(style) && !isPinned(style) && !(this.readOnly && cell.getGeometry()?.points?.length)) {
             edges.push({ id: cell.getId() as string, from, to });
           }
         } else walk(cell, ox, oy);

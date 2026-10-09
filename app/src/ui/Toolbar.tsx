@@ -6,7 +6,9 @@ import { confirmDiscard } from './confirm';
 import { Button, IconButton } from './controls';
 import { FloatingCard } from './FloatingCard';
 import { Icon, type IconName } from './Icon';
+import { ExportDialog } from './ExportDialog';
 import { ImportTextDialog, type TextImportKind } from './ImportTextDialog';
+import type { AnimationSession } from './AnimationBar';
 import { MenuButton, type MenuEntry } from './MenuButton';
 import { RecoveryDialog } from './RecoveryDialog';
 import { detectSpeedsFromLabels } from '../interop/detectSpeeds';
@@ -42,6 +44,7 @@ const EXPORT_ITEMS = [
   { value: 'png', label: 'PNG' },
   { value: 'svg', label: 'SVG' },
   { value: 'vsdx', label: 'VSDX (Visio)' },
+  { value: 'animation', label: 'Animation (WebM or GIF)…' },
 ];
 
 const TOOLS: { tool: Tool; label: string; icon: IconName; title: string }[] = [
@@ -112,6 +115,8 @@ export interface PanelToggles {
   /** View menu: the minimap in the bottom-right corner (md and up). */
   minimap?: boolean;
   onToggleMinimap?: () => void;
+  /** View menu: full-screen presentation of the diagram's scenes. */
+  onPresent?: () => void;
 }
 
 const IN_DESKTOP_SHELL = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -120,14 +125,18 @@ export function Toolbar({
   engine,
   controller,
   panels,
+  anim,
 }: {
   engine: DiagramEngine;
   controller: EditorController;
   panels?: PanelToggles;
+  /** The animation clock and overlay; without it the animation export is not offered. */
+  anim?: AnimationSession;
 }) {
   const s = useStore(controller.store);
   const [importText, setImportText] = useState<TextImportKind | null>(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   // Phone: the tool row scrolls sideways; fade the edge that still has hidden controls so the overflow is visible.
   const scroller = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ start: false, end: false });
@@ -365,8 +374,9 @@ export function Toolbar({
               items={[
                 { value: 'speedBadges', label: 'Show link speed', checked: !!panels.speedBadges },
                 ...(panels.onToggleMinimap ? [{ value: 'minimap', label: 'Show minimap', checked: !!panels.minimap }] : []),
+                ...(panels.onPresent ? [{ separator: true } as const, { value: 'present', label: 'Present scenes (full screen)' }] : []),
               ]}
-              onSelect={(v) => (v === 'minimap' ? panels.onToggleMinimap?.() : panels.onToggleSpeedBadges?.())}
+              onSelect={(v) => (v === 'present' ? panels.onPresent?.() : v === 'minimap' ? panels.onToggleMinimap?.() : panels.onToggleSpeedBadges?.())}
             >
               <span className="max-xl:hidden">View</span>
             </MenuButton>
@@ -404,8 +414,9 @@ export function Toolbar({
             label="Export"
             icon="download"
             variant="primary"
-            items={EXPORT_ITEMS}
+            items={anim ? EXPORT_ITEMS : EXPORT_ITEMS.filter((i) => i.value !== 'animation')}
             onSelect={(v) => {
+              if (v === 'animation') return setExportOpen(true);
               const kind = v as 'svg' | 'png' | 'pdf' | 'vsdx';
               void controller.exportDiagram(kind).then(() => announce(`Exported ${kind.toUpperCase()}.`));
             }}
@@ -428,6 +439,7 @@ export function Toolbar({
           onClose={() => setRecoveryOpen(false)}
         />
       )}
+      {exportOpen && anim && <ExportDialog engine={engine} controller={controller} anim={anim} onClose={() => setExportOpen(false)} />}
       {importText && (
         <ImportTextDialog
           kind={importText}
