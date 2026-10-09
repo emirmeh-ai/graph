@@ -49,6 +49,9 @@ describe('scene storage', () => {
     const [s] = parseScenes(JSON.stringify([{ n: '<img src=x onerror=alert(1)>\u0000‮  hi\n', f: ['<script>alert(1)</script>'] }]));
     expect(s!.name).not.toMatch(/[<>\u0000\n]/);
     expect(s!.flows[0]).not.toMatch(/[<>]/);
+    // Invisible direction overrides and zero-width characters are removed too.
+    const [bidi] = parseScenes(JSON.stringify([{ n: 'a‮b​c⁦d﻿' }]));
+    expect(bidi!.name).toBe('abcd');
     // Writing a hostile scene back stores the same clean text.
     expect(serializeScenes([scene('<b>x</b>')])).not.toMatch(/[<>]/);
   });

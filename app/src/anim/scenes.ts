@@ -31,8 +31,11 @@ export interface Scene {
 export type SceneFilter = (edgeId: string, flowId: string, layer: string | undefined) => boolean;
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
+/** Zero-width characters and the bidirectional overrides, embeddings and isolates: invisible, but they can reorder or hide text. */
+const INVISIBLE = /[­؜᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
 /** Angle brackets are dropped from names so a name can never be mistaken for markup by anything that later prints it raw. */
-const cleanText = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(CONTROL, ' ').replace(/[<>]/g, '').trim().slice(0, max) : '');
+const cleanText = (v: unknown, max: number): string =>
+  typeof v === 'string' ? v.replace(CONTROL, ' ').replace(INVISIBLE, '').replace(/[<>]/g, '').trim().slice(0, max) : '';
 
 function cleanRefs(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
