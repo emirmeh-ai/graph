@@ -78,7 +78,7 @@ The iframe page registers a Workbox service worker (`autoUpdate`, production onl
 
 ### Not verified
 
-- **Real browser.** Nothing here ran in Chrome: the bundle, the shadow root, the iframe page, the service worker registration and a real offline reload were not exercised. Tests are jsdom plus build-output inspection.
+- **Real browser.** (Superseded: see "Chrome check" below.) When this section was written nothing had run in Chrome; tests were jsdom plus build-output inspection.
 - **Cross-origin worker.** A module worker must be same-origin with the page that creates it. Originally `<graph-viewer>` ran with `routing: false`; the review round added the worker URL option (see "Review fixes" F). A script served from another origin than the host page still cannot route: its edges stay unrouted (the iframe page routes them).
 - The web component cannot be made offline by its own script when the host page is on another origin (a service worker is per origin); only the iframe page, or a host that serves `dist-viewer/` itself, gets that.
 - `X-Frame-Options` / `frame-ancestors` for the iframe page is a server header; a `<meta>` CSP cannot set it. `docker/nginx.conf` now has a `/viewer/` location for it (see "Review fixes" G); who may embed is the operator's list, default same-origin only.
@@ -147,3 +147,54 @@ One commit per group on `feature/p3-presentation`. Each finding was re-read in t
 ### Not verified in the review round
 
 A real browser for A (the clip replay is tested with a recording canvas only), B (fullscreen and the resize observer were exercised with stubs), the worker address in a real host page (jsdom has an opaque origin, so the element test covers only the refusal path; the positive path is `resolveWorkerUrl` plus the engine test), and the nginx file.
+
+## Chrome check (2026-10-09)
+
+Run by hand in a visible Chrome through the chrome-devtools tools (not a script), against the vite dev server (editor) and a static server of a fresh `npm run build:viewer` (viewer), on this machine. After the review fixes, branch `feature/p3-presentation`.
+
+| Check | Result |
+|---|---|
+| Presentation: three scenes added in the Scenes tab, Present | Passed. Editor chrome hidden, control bar "1 / 3 Scene 1", fullscreen entered. |
+| Keys | Passed. Right then Space went 1 to 3 (one step each, no double step). Home returned to scene 1. Tab moved focus to Next, Enter stepped once (to scene 2). Tab to Exit, Space left the show, fullscreen closed, editor restored. |
+| Viewer iframe `viewer.html?src=` | Passed. Campus fixture renders, no console messages. `src=javascript:...` and `src=data:...` refused with "src must be an http or https URL". |
+| `<graph-viewer>` same origin, avoid edges without waypoints | Passed. `assets/router.worker.js` requested; both edges route around a blocking shape. |
+| `<graph-viewer>` script from another origin | Passed as designed. No worker, edges drawn straight, one console warning ("Web Workers are unavailable; avoid-preset edges will not be auto-routed"), no errors. |
+| Offline | Passed. After the service worker was active (10 precache entries) the server was stopped and the page reloaded: the viewer shell loads from the worker; the diagram file (user data, fetched live) fails with "the file could not be loaded (network error or blocked by CORS)". |
+| WebM export 10 s, 30 fps, 1080p, 16:9, network-linkspeed fixture | **6.6 s** (target 60 s), 584 KB, `<video>` 1920 x 1080 and 10 s. A decoded frame at 2.5 s shows moving dots with "1 Gbps" label, the link-speed badges and the "uplink" label pill, with no black boxes round label pills. |
+| Export dialog Esc with focus on the page body | Passed (dialog closed). |
+| SVG export at 288 % zoom | Passed. Whole diagram present and positioned correctly, not cropped. |
+| Console errors and warnings in the editor | None. |
+
+### Found and fixed in this check
+
+- **Viewer service worker took over its folder.** `navigateFallback: 'viewer.html'` had no allowlist, and a worker's scope is the folder it is served from, so any other page served beside it (a host page on the same origin, a diagram link) was answered with the viewer. A same-origin `host.html` rendered blank until the worker was unregistered. Fix (`vite.viewer.config.ts`): `navigateFallbackAllowlist: [/\/viewer\.html(?:[?#]|$)/]`. The query form is still needed because precache lookups miss `viewer.html?src=...`. `viewer-build.test.ts` pins the allowlist (verified to fail with the line removed and pass with it). Re-checked in Chrome on a fresh origin: `host.html` renders as itself under the active worker, and `viewer.html?src=` still loads offline. Behind `docker/nginx.conf` the worker lives under `/viewer/`, so its scope is that folder.
+
+### Looked at and not a defect
+
+- The campus fixture draws a line across the `edge-rtr-2` box. The editor draws the same picture from the same file, so it is not the viewer. Cause: the router-to-switch links use plain `orthogonalEdgeStyle` (no `libavoid`, no waypoints), and maxGraph's default elbow runs them along the router row through the second router. It is the fixture's geometry, not the viewer or the router.
+
+### Still not checked
+
+Cancel mid-export and GIF export in the browser (covered by unit tests and the earlier scripted run), wrong-origin `postMessage` and an over-cap file in the viewer (unit tests only), `<graph-viewer>` offline, dark theme, Firefox and Safari, a headed GPU Chrome, nginx and Docker, Tauri, WebM playback outside Chrome, a human comparison of zoomed PNG and PDF output.
+
+## Close-out
+
+**Scope delivered.** 3a scenes and presentation mode; 3b embed viewer (`<graph-viewer>`, iframe page, size budget, offline); 3c frame source, WebM, GIF, export dialog. Reviewed by `ecc:typescript-reviewer` and `ecc:security-reviewer`; the findings that held up are fixed (Review fixes above).
+
+**Exit criteria**
+
+| Criterion | State |
+|---|---|
+| Exported clips match live playback frame for frame at the chosen fps | Met at overlay level (unit) and by pixel diff in Chrome for GIF (mean abs diff 0.06 per channel) and WebM (closest to the t = 2.5 frame). WebM is lossy, so "match" means closest frame, not identical pixels. |
+| 10 s 1080p clip within the time target | Met on this machine: 6.0 s and 6.6 s against 60 s. Target hardware is still undefined, so this is one machine. |
+| Embed works offline once loaded, within a size budget | Met. Budget 188,000 B gzip, measured 164,119 B; offline reload checked in Chrome. Diagram data is fetched live, so an offline reload shows the shell and an error until the file is reachable. |
+| Presentation steps through 5+ scenes with no animation drift | Met by unit test (6 scenes, deterministic clock; the clock resets per scene). Checked by hand in Chrome with 3 scenes only. |
+
+**Open items**
+
+- No MP4 (the published muxers are deprecated; the replacement is MPL-2.0). Safari and PowerPoint want MP4.
+- Target-hardware definition (P0) and the draw.io GUI round trip are still owed, as are a dark-theme look at the green flow colour and Visio checks from earlier phases.
+- `content-colours.test.ts:113` fails (expects `#000000`, gets `#0f141c`); it was not changed by this phase and was not compared against `main`.
+- nginx: `docker/nginx.conf` has an unrun `/viewer/` block, and the Dockerfile does not copy `dist-viewer/` yet.
+- Who may embed the iframe page is the operator's choice (`graph_viewer_frame_ancestors`, default same-origin).
+- The `<graph-viewer>` script gets no offline caching from a host page on another origin.

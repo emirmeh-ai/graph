@@ -67,7 +67,7 @@ Status: **verified** = licence read from the project's own page this session; **
 | Animation scaled to link speed (log-scale velocity and density) | Neither | P2b | Own overlay |
 | Presentation mode | GravelGraph | P3 | Own |
 | Embed with live animation | GravelGraph | P3 | Own viewer bundle |
-| GIF/video export | GravelGraph | P3 | WebCodecs + encoders |
+| GIF/video export (WebM + GIF; no MP4) | GravelGraph | P3 | WebCodecs + own WebM muxer, own GIF encoder |
 | AWS/GCP/Azure/Cloudflare official icons | GravelGraph | P4 (AWS starter set in P1) | Provider kits |
 | Mermaid / Terraform import | GravelGraph | P4 | mermaid parser, own JSON parser |
 | CDP/LLDP paste-to-topology | Drawbridge | P4 | Own parser + elkjs |
@@ -177,6 +177,8 @@ Added 2026-10-02 at the user's request: animation shows only dots, which suits w
 - A 10s 1080p clip exports within a time target set in P0 (starting target: under 60s).
 - The embed works offline once loaded and meets a size budget set in P0.
 - Presentation mode steps through 5+ scenes with no animation drift.
+
+*Status (2026-10-09): code complete, reviewed and checked in a real Chrome; on `feature/p3-presentation`, not yet merged to `main`. Scenes (flow sets and layers, stored as the `anim_scenes` document attribute) and fullscreen presentation mode, the `<graph-viewer>` web component and iframe page (size budget 188,000 B gzip, measured 164,119 B; offline after first load), and WebM and GIF export with a dialog are built. A 10 s 1080p 30 fps WebM exported in 6.0 to 6.6 s on this machine (target 60 s; target hardware is still undefined). No MP4 (the published muxers are deprecated); GIF and WebM only. Open: MP4, the nginx `/viewer/` block (unrun), who may embed the iframe page, and the earlier owed items (draw.io GUI round trip, hardware definition, Visio check). The review also fixed an `exportSvg` shift under zoom that affected PNG, SVG and PDF export. See `docs/decisions/p3-status.md`.*
 
 ## Phase 4: Icons & Interop (1 dev 7-11 wks / 2-3 devs 4-7 wks)
 
