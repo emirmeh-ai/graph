@@ -19,5 +19,5 @@ export function runReview(cells: readonly CellInfo[]): ReviewResult {
   if (unknown) limitations.push(`${unknown} of ${g.nodes.size} devices have no role the check could read, so rules that depend on roles skip them. Set a role in the properties panel.`);
   const unspeeded = g.edges.filter((e) => e.bps === null).length;
   if (g.edges.length && unspeeded) limitations.push(`${unspeeded} of ${g.edges.length} links have no link speed; speed checks skip the devices around them.`);
-  return { findings, limitations, stats: { devices: g.nodes.size, links: g.edges.length } };
+  return { findings, limitations, stats: { devices: g.nodes.size, links: g.edges.length }, names: new Map([...g.nodes].map(([id, n]) => [id, n.name])) };
 }

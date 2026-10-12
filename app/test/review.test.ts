@@ -8,6 +8,8 @@ import { blastRadius } from '../src/review/blast';
 import { guessRole } from '../src/review/roles';
 import { compareDiagrams } from '../src/review/diff';
 import { reviewToCsv, reviewToMarkdown } from '../src/review/export';
+import { buildGraph, components } from '../src/review/graph';
+import { cutParts } from '../src/review/rules';
 import { runReview } from '../src/review/run';
 
 const dev = (id: string, label: string, attrs: Record<string, string> = {}): CellInfo => ({ id, kind: 'vertex', label, attrs });
@@ -299,5 +301,98 @@ describe('export escaping', () => {
     expect(csv).toContain('"\'+cmd');
     expect(csv).toContain('""q""');
     for (const p of ['=', '@', '+']) expect(csv).not.toMatch(new RegExp('(^|,|\n)' + (p === '+' ? '\+' : p) + 'cmd'));
+  });
+});
+
+describe('cut parts agree with removing each device and searching again', () => {
+  // A small deterministic generator, so a failure reproduces.
+  const rng = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  for (let seed = 1; seed <= 60; seed++) {
+    it(`random diagram ${seed}`, () => {
+      const r = rng(seed);
+      const n = 2 + Math.floor(r() * 13);
+      const cells: CellInfo[] = Array.from({ length: n }, (_, i) => dev(`n${i}`, `N${i}`));
+      const m = Math.floor(r() * n * 1.6);
+      for (let k = 0; k < m; k++) {
+        const a = Math.floor(r() * n);
+        const b = Math.floor(r() * n);
+        if (a !== b) cells.push(link(`e${k}`, `n${a}`, `n${b}`));
+      }
+      const g = buildGraph(cells);
+      const { cuts, order, componentSize } = cutParts(g);
+      const whole = components(g);
+      for (const id of g.nodes.keys()) {
+        const mine = new Set(whole.find((c) => c.includes(id)));
+        const expected = components(g, id).filter((c) => mine.has(c[0]!)).map((c) => c.length).sort((x, y) => y - x);
+        const got = cuts.get(id)?.map((p) => p.reduce((t, [x, y]) => t + (y - x), 0)).sort((x, y) => y - x);
+        expect(componentSize.get(id)).toBe(mine.size);
+        if (expected.length < 2) expect(got).toBeUndefined();
+        else expect(got).toEqual(expected);
+        // The members of every part are really in that part.
+        for (const part of cuts.get(id) ?? []) {
+          const members = part.flatMap(([x, y]) => order.slice(x, y));
+          const comp = components(g, id).find((c) => c.includes(members[0]!))!;
+          expect([...members].sort()).toEqual([...comp].sort());
+        }
+      }
+    });
+  }
+  it('finds every cut point of a 20000-device chain quickly', () => {
+    const chain: CellInfo[] = [];
+    for (let i = 0; i < 20000; i++) chain.push(dev(`n${i}`, `N${i}`, { role: 'router' }));
+    for (let i = 1; i < 20000; i++) chain.push(link(`e${i}`, `n${i - 1}`, `n${i}`));
+    const t = Date.now();
+    expect(cutParts(buildGraph(chain)).cuts.size).toBe(19998);
+    expect(Date.now() - t).toBeLessThan(2000);
+  });
+});
+
+describe('spof on a very long chain', () => {
+  it('keeps each finding small', () => {
+    const chain: CellInfo[] = [];
+    for (let i = 0; i < 3000; i++) chain.push(dev(`n${i}`, `N${i}`, { role: 'router' }));
+    for (let i = 1; i < 3000; i++) chain.push(link(`e${i}`, `n${i - 1}`, `n${i}`));
+    const t = Date.now();
+    const f = ids(chain, 'spof');
+    expect(f).toHaveLength(2998);
+    expect(Math.max(...f.map((x) => x.cellIds.length))).toBeLessThanOrEqual(200);
+    expect(Date.now() - t).toBeLessThan(5000);
+  });
+});
+
+describe('rule gaps', () => {
+  it('rates a hub by how much of its diagram it strands', () => {
+    // 1 router strands 4 of 5 others (high); a plain switch that strands 2 of 9 is low.
+    const hub = [dev('h', 'Hub', { role: 'router' }), ...['a', 'b', 'c', 'd', 'e'].map((x) => dev(x, x.toUpperCase())), ...['a', 'b', 'c', 'd', 'e'].map((x) => link('l' + x, 'h', x))];
+    expect(ids(hub, 'spof')[0]).toMatchObject({ id: 'spof:h', severity: 'high' });
+    const small = [dev('s', 'S1'), dev('a', 'A'), dev('b', 'B'), dev('c', 'C'), link('1', 's', 'a'), link('2', 's', 'b'), link('3', 's', 'c'), ...['x', 'y', 'z', 'w', 'v', 'u'].flatMap((n, i) => [dev(n, n), link('m' + n, i % 2 ? 'a' : 'x', n)])];
+    expect(ids(small, 'spof').find((f) => f.id === 'spof:s')?.severity).not.toBe('high');
+  });
+  it('matches snmp v1 and v2c as cleartext, not v3', () => {
+    const mk = (l: string) => [dev('a', 'A'), dev('b', 'B'), link('1', 'a', 'b', {}, l)];
+    expect(ids(mk('SNMPv2c'), 'cleartext')).toHaveLength(1);
+    expect(ids(mk('SNMPv1'), 'cleartext')).toHaveLength(1);
+    expect(ids(mk('SNMPv3'), 'cleartext')).toEqual([]);
+  });
+  it('clears a server only when every path from outside passes a firewall', () => {
+    const cells = [dev('w', 'Internet'), dev('f', 'Firewall'), dev('r', 'Router'), dev('s', 'App Server'), link('1', 'w', 'f'), link('2', 'f', 's'), link('3', 'w', 'r'), link('4', 'r', 's')];
+    expect(ids(cells, 'exposed-server')).toHaveLength(1);
+    expect(ids(cells.filter((c) => c.id !== '3'), 'exposed-server')).toEqual([]);
+  });
+  it('checks every outside device, not only the first', () => {
+    const cells = [dev('w1', 'Internet'), dev('w2', 'WAN link'), dev('f', 'Firewall'), dev('s', 'App Server'), link('1', 'w1', 'f'), link('2', 'f', 's'), link('3', 'w2', 's')];
+    expect(ids(cells, 'exposed-server')).toHaveLength(1);
+  });
+  it('flags a port speed that disagrees with the link speed', () => {
+    const cells = [dev('a', 'A'), dev('b', 'B'), link('1', 'a', 'b', { port_a: 'Te1/0/1', port_b: 'Te1/0/2', link_speed: '1 Gbps' })];
+    const f = ids(cells, 'speed-conflict');
+    expect(f).toHaveLength(1);
+    expect(f[0]!.evidence.join(' ')).toMatch(/10 Gbps/);
+  });
+  it('writes the report without a comparison, and says when nothing differs', () => {
+    const r = runReview([dev('a', 'A'), dev('b', 'B'), link('1', 'a', 'b')]);
+    expect(reviewToMarkdown(r, 't')).not.toContain('## Compared with');
+    const same = compareDiagrams([dev('a', 'A')], [dev('a', 'A')]);
+    expect(reviewToMarkdown(r, 't', { baselineName: 'b.drawio', diff: same })).toContain('No differences in devices or links.');
   });
 });

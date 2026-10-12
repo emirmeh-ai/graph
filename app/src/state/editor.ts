@@ -98,6 +98,14 @@ export function createEditorStore(theme: Theme): EditorStore {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Wires the engine, the open document, file access and autosave to the store the UI reads. */
+/** A diagram file read for comparison: its first page's cells now, any other page's on request. */
+export interface Baseline {
+  name: string;
+  pageNames: string[];
+  cells: CellInfo[];
+  cellsOf(page: number): CellInfo[];
+}
+
 export class EditorController {
   private doc: OpenDocument;
   private handle?: FileHandle;
@@ -138,7 +146,8 @@ export class EditorController {
       } else if (e.type === 'refused') this.set({ notice: { kind: 'error', text: e.text } });
       else if (e.type === 'load') {
         this.edits++;
-        this.set({ revision: this.store.getState().revision + 1, activeLayerId: engine.activeLayerId() });
+        // A new document leaves the design check card describing one that is gone: close it (its baseline and blast result with it).
+        this.set({ revision: this.store.getState().revision + 1, activeLayerId: engine.activeLayerId(), reviewOpen: false });
       } else if (e.type === 'history') this.set({ canUndo: e.canUndo, canRedo: e.canRedo });
       else if (e.type === 'selection') this.set({ selectionCount: e.ids.length, selectedIds: e.ids, hasPinnedSelection: engine.hasPinnedSelection() });
     });
@@ -602,15 +611,15 @@ export class EditorController {
    * Reads a diagram file to compare against. It is parsed in a scratch engine, so the open diagram, its autosave and its
    * file handle are not touched. Null when the user cancels or the file cannot be read (a notice says why).
    */
-  async readBaseline(): Promise<{ name: string; cells: CellInfo[]; pages: number } | null> {
+  async readBaseline(): Promise<Baseline | null> {
     try {
       const picked = await this.files.open();
       if (!picked) return null;
       if (picked.text.length > MAX_IMPORT_BYTES) throw new Error(`the file is larger than ${MAX_IMPORT_BYTES / 1024 / 1024} MB`);
       const file = await parseDrawioFile(picked.text);
       if (!file.pages.length) throw new Error('the file has no pages');
-      // Like opening a file, only the first page is read; `pages` lets the panel say so.
-      return { name: picked.name, cells: this.engine.cellsOfModel(file.pages[0]!.modelXml), pages: file.pages.length };
+      const cellsOf = (page: number) => this.engine.cellsOfModel(file.pages[page]!.modelXml);
+      return { name: picked.name, pageNames: file.pages.map((p, i) => p.name || `Page ${i + 1}`), cells: cellsOf(0), cellsOf };
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not read the baseline file: ${message(e)}` } });
       return null;

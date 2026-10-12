@@ -425,7 +425,9 @@ describe('design check baseline limits', () => {
     setup({ files });
     files.next = { name: 'multi.drawio', text: fixture('multipage-compressed.drawio') };
     const got = await controller.readBaseline();
-    expect(got?.pages).toBeGreaterThan(1);
+    expect(got?.pageNames.length).toBeGreaterThan(1);
+    // The other pages are read on request, still without touching the open diagram.
+    expect(got!.cellsOf(1).length).toBeGreaterThan(0);
   });
   it('refuses a file over the size limit before parsing it', async () => {
     const files = fakeFiles();
@@ -433,5 +435,17 @@ describe('design check baseline limits', () => {
     files.next = { name: 'big.drawio', text: 'x'.repeat(50 * 1024 * 1024 + 1) };
     expect(await controller.readBaseline()).toBeNull();
     expect(state().notice?.text).toMatch(/larger than/);
+  });
+});
+
+describe('design check card and documents', () => {
+  it('closes when a document is opened, so it never describes one that is gone', async () => {
+    const files = fakeFiles();
+    const { state } = setup({ files });
+    files.next = { name: 'a.drawio', text: fixture('network-branch.drawio') };
+    controller.toggleReview(true);
+    expect(state().reviewOpen).toBe(true);
+    await controller.open();
+    expect(state().reviewOpen).toBe(false);
   });
 });
