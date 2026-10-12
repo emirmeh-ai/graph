@@ -15,9 +15,22 @@ export function tint(hex: string, amount: number): string {
   return `#${to((n >> 16) & 255)}${to((n >> 8) & 255)}${to(n & 255)}`;
 }
 
-/** A shape color: a light tinted fill with the full color as its outline. An authored font color is dropped so the ink follows the new fill. */
-export function nodeColorPatch(hex: string): StylePatch {
-  return { fillColor: tint(hex, 0.15), strokeColor: hex, fontColor: null };
+/**
+ * A shape color: a light tinted fill with the full color as its outline. An authored font color is dropped so the ink follows the new fill.
+ * Icon nodes (`shape=image`) ignore fill and stroke, so they get the image background and border keys as well.
+ */
+export function nodeColorPatch(hex: string, style?: Record<string, string>): StylePatch {
+  const patch: StylePatch = { fillColor: tint(hex, 0.15), strokeColor: hex, fontColor: null };
+  if (style?.shape === 'image') {
+    patch.imageBackground = tint(hex, 0.15);
+    patch.imageBorder = hex;
+  }
+  return patch;
+}
+
+/** The outline color a node shows, for the color field. */
+export function nodeColorOf(style: Record<string, string> | undefined): string | undefined {
+  return style?.shape === 'image' ? style.imageBorder : style?.strokeColor;
 }
 
 /** Keys a shape kind owns; cleared before another kind is applied. */

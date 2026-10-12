@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { normalize } from '@graph/drawio/diff';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
-import { BRANCHES, NODE_COLORS, PROTOCOLS, branchOf, branchPatch, nodeColorPatch, shapeOf, shapePatch, tint } from '../src/ui/styling';
+import { BRANCHES, NODE_COLORS, PROTOCOLS, branchOf, branchPatch, nodeColorOf, nodeColorPatch, shapeOf, shapePatch, tint } from '../src/ui/styling';
 
 let engine: MaxGraphEngine;
 afterEach(() => engine?.destroy());
@@ -33,6 +33,13 @@ describe('styling helpers', () => {
 
   it('node color patch sets a tinted fill and a full-color stroke', () => {
     expect(nodeColorPatch('#22d3ee')).toEqual({ fillColor: tint('#22d3ee', 0.15), strokeColor: '#22d3ee', fontColor: null });
+  });
+
+  it('icon nodes (shape=image) also get the image background and border', () => {
+    const p = nodeColorPatch('#f472b6', { shape: 'image' });
+    expect(p).toMatchObject({ imageBorder: '#f472b6', imageBackground: tint('#f472b6', 0.15) });
+    expect(nodeColorPatch('#f472b6')).not.toHaveProperty('imageBorder');
+    expect(nodeColorOf({ shape: 'image', imageBorder: '#f472b6', strokeColor: '#000000' })).toBe('#f472b6');
   });
 
   it('shape patch clears the keys of the old shape', () => {
