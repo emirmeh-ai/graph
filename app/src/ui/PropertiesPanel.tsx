@@ -81,7 +81,7 @@ function SelectField({
 }
 
 /** Row of toggle buttons, one pressed; clicking one commits it. */
-function ChoiceRow<T extends string>({ label, value, choices, onCommit }: { label: string; value: T; choices: { value: T; label: string }[]; onCommit: (v: T) => void }) {
+function ChoiceRow<T extends string>({ label, value, choices, onCommit }: { label: string; value: T | null; choices: { value: T; label: string }[]; onCommit: (v: T) => void }) {
   return (
     <div className="text-small text-text-muted">
       <span className="block">{label}</span>
@@ -225,7 +225,7 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
                 key={`${model.cell.id}:shape:${shapeOf(model.cell.style)}`}
                 label="Shape"
                 value={shapeOf(model.cell.style)}
-                options={SHAPE_CHOICES}
+                options={shapeOf(model.cell.style) === 'other' ? [{ value: 'other', label: 'Other' }, ...SHAPE_CHOICES] : SHAPE_CHOICES}
                 allowNone={false}
                 onCommit={(v) => engine.styleSelection(shapePatch(v as ShapeKind), 'vertex')}
               />
@@ -280,7 +280,7 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
               />
               <ChoiceRow
                 label="Branch"
-                value={branchOf(model.cell.style)}
+                value={branchOf(model.cell.style, (connectorTypeOf(model.cell) || null) as ConnectorType | null)}
                 choices={BRANCH_CHOICES}
                 onCommit={(v) => engine.styleSelection(branchPatch(v, (connectorTypeOf(model.cell) || null) as ConnectorType | null), 'edge')}
               />

@@ -21,7 +21,7 @@ export function nodeColorPatch(hex: string): StylePatch {
 }
 
 /** Keys a shape kind owns; cleared before another kind is applied. */
-const SHAPE_KEYS = ['shape', 'perimeter', 'rounded', 'size', 'backgroundOutline', 'darkOpacity', 'boundedLbl'];
+const SHAPE_KEYS = ['shape', 'perimeter', 'rounded', 'size', 'backgroundOutline', 'darkOpacity', 'boundedLbl', 'direction', 'arcSize', 'aspect', 'fixedSize'];
 
 export function shapePatch(kind: ShapeKind): StylePatch {
   const patch: StylePatch = {};
@@ -44,12 +44,12 @@ export const SHAPE_CHOICES: { value: ShapeKind; label: string }[] = [
   { value: 'cylinder', label: 'Cylinder' },
 ];
 
-/** Which shape kind a style describes, for showing the current choice. */
-export function shapeOf(style: Record<string, string> | undefined): ShapeKind {
+/** Which shape kind a style describes, for showing the current choice; 'other' is a shape the panel does not offer (note, swimlane, image...). */
+export function shapeOf(style: Record<string, string> | undefined): ShapeKind | 'other' {
   const shape = style?.shape;
+  if (shape === undefined) return style?.rounded === '1' ? 'rounded' : 'rectangle';
   if (shape === 'ellipse' || shape === 'triangle' || shape === 'hexagon' || shape === 'cylinder') return shape;
-  if (shape === 'rhombus') return 'diamond';
-  return style?.rounded === '1' ? 'rounded' : 'rectangle';
+  return shape === 'rhombus' ? 'diamond' : 'other';
 }
 
 export type Branch = 'none' | 'success' | 'error';
@@ -66,9 +66,13 @@ export function branchPatch(branch: Branch, type: ConnectorType | null): StylePa
   return { strokeColor: type ? CONNECTOR_STYLES[type].strokeColor : null };
 }
 
-export function branchOf(style: Record<string, string> | undefined): Branch {
+/** The branch a connector's stroke shows; null when it has a custom color (a protocol chip, a hand-picked one), so "None" can still be clicked to clear it. */
+export function branchOf(style: Record<string, string> | undefined, type: ConnectorType | null): Branch | null {
   const c = style?.strokeColor?.toLowerCase();
-  return c === BRANCHES.success ? 'success' : c === BRANCHES.error ? 'error' : 'none';
+  if (c === BRANCHES.success) return 'success';
+  if (c === BRANCHES.error) return 'error';
+  if (c === undefined || (type && c === CONNECTOR_STYLES[type].strokeColor)) return 'none';
+  return null;
 }
 
 /** Protocol chips: one click writes the label and a matching stroke color. */

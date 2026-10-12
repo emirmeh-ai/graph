@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { normalize } from '@graph/drawio/diff';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
-import { BRANCHES, NODE_COLORS, PROTOCOLS, branchPatch, nodeColorPatch, shapePatch, tint } from '../src/ui/styling';
+import { BRANCHES, NODE_COLORS, PROTOCOLS, branchOf, branchPatch, nodeColorPatch, shapeOf, shapePatch, tint } from '../src/ui/styling';
 
 let engine: MaxGraphEngine;
 afterEach(() => engine?.destroy());
@@ -48,6 +48,20 @@ describe('styling helpers', () => {
     expect(branchPatch('error', 'wan')).toEqual({ strokeColor: BRANCHES.error });
     expect(branchPatch('none', null)).toEqual({ strokeColor: null });
     expect(branchPatch('none', 'copper')).toMatchObject({ strokeColor: '#2e7d32' });
+  });
+
+  it('shapeOf reports shapes the panel does not offer as other', () => {
+    expect(shapeOf({ shape: 'note' })).toBe('other');
+    expect(shapeOf({ shape: 'rhombus' })).toBe('diamond');
+    expect(shapeOf({ rounded: '1' })).toBe('rounded');
+    expect(shapeOf(undefined)).toBe('rectangle');
+  });
+
+  it('branchOf is null for a custom stroke so None stays clickable', () => {
+    expect(branchOf(undefined, null)).toBe('none');
+    expect(branchOf({ strokeColor: '#2e7d32' }, 'copper')).toBe('none');
+    expect(branchOf({ strokeColor: BRANCHES.error }, null)).toBe('error');
+    expect(branchOf({ strokeColor: PROTOCOLS[0].color }, 'copper')).toBeNull();
   });
 
   it('protocols carry a label and a stroke color', () => {
