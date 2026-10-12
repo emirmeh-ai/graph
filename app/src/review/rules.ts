@@ -25,17 +25,45 @@ const tierOf = (n: GNode): number | undefined => TIER[n.guess.role];
 const noun = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const lower = (a: Level, b: Level): Level => (a === 'low' || b === 'low' ? 'low' : a === 'medium' || b === 'medium' ? 'medium' : 'high');
 
-/** Devices whose removal splits the diagram (iterative Tarjan, so a long chain cannot overflow the stack). */
-function cutVertices(g: Graph): Set<string> {
+/** A run of positions in the DFS discovery order: `[from, to)`. */
+type Span = [number, number];
+
+interface CutParts {
+  /** Devices in discovery order, so a DFS subtree is one `Span` and no list of members is ever copied. */
+  order: string[];
+  /** For each device whose removal splits its diagram: the parts that are left, each as the spans it covers. */
+  cuts: Map<string, Span[][]>;
+  /** Size of the diagram each device belongs to. */
+  componentSize: Map<string, number>;
+}
+
+/**
+ * Devices whose removal splits their diagram, and the parts they leave, in one pass (iterative Tarjan, so a long chain
+ * cannot overflow the stack; subtree sizes give each part without removing the device and searching again).
+ */
+export function cutParts(g: Graph): CutParts {
   const disc = new Map<string, number>();
   const low = new Map<string, number>();
-  const cuts = new Set<string>();
-  let time = 0;
+  const size = new Map<string, number>();
+  const split = new Map<string, string[]>();
+  const joined = new Map<string, string[]>();
+  const order: string[] = [];
+  const cuts = new Map<string, Span[][]>();
+  const componentSize = new Map<string, number>();
+  const visit = (id: string) => {
+    disc.set(id, order.length);
+    low.set(id, order.length);
+    size.set(id, 1);
+    split.set(id, []);
+    joined.set(id, []);
+    order.push(id);
+  };
+  const span = (id: string): Span => [disc.get(id)!, disc.get(id)! + size.get(id)!];
+
   for (const root of g.nodes.keys()) {
     if (disc.has(root)) continue;
-    let rootChildren = 0;
-    disc.set(root, ++time);
-    low.set(root, time);
+    const from = order.length;
+    visit(root);
     const stack: { id: string; parent: string | null; i: number }[] = [{ id: root, parent: null, i: 0 }];
     while (stack.length) {
       const top = stack[stack.length - 1]!;
@@ -45,40 +73,56 @@ function cutVertices(g: Graph): Set<string> {
         if (other === top.parent) continue;
         if (disc.has(other)) low.set(top.id, Math.min(low.get(top.id)!, disc.get(other)!));
         else {
-          disc.set(other, ++time);
-          low.set(other, time);
-          if (top.id === root) rootChildren++;
+          visit(other);
           stack.push({ id: other, parent: top.id, i: 0 });
         }
       } else {
         stack.pop();
         const parent = stack[stack.length - 1];
-        if (parent) {
-          low.set(parent.id, Math.min(low.get(parent.id)!, low.get(top.id)!));
-          if (parent.id !== root && low.get(top.id)! >= disc.get(parent.id)!) cuts.add(parent.id);
-        }
+        if (!parent) continue;
+        size.set(parent.id, size.get(parent.id)! + size.get(top.id)!);
+        low.set(parent.id, Math.min(low.get(parent.id)!, low.get(top.id)!));
+        (low.get(top.id)! >= disc.get(parent.id)! ? split : joined).get(parent.id)!.push(top.id);
       }
     }
-    if (rootChildren > 1) cuts.add(root);
+    const to = order.length;
+    for (let k = from; k < to; k++) {
+      const id = order[k]!;
+      componentSize.set(id, to - from);
+      const isRoot = k === from;
+      const apart = split.get(id)!;
+      if (isRoot ? apart.length < 2 : apart.length === 0) continue;
+      const parts: Span[][] = apart.map((c) => [span(c)]);
+      // Everything else in the diagram stays joined to the rest: before and after this device's subtree, and the subtrees
+      // of its children that have another way round.
+      const [s0, s1] = span(id);
+      const rest: Span[] = [[from, s0], [s1, to], ...joined.get(id)!.map(span)];
+      if (rest.some(([x, y]) => y > x)) parts.push(rest.filter(([x, y]) => y > x));
+      cuts.set(id, parts);
+    }
   }
-  return cuts;
+  return { order, cuts, componentSize };
 }
 
 const BACKBONE: ReadonlySet<Role> = new Set(['core', 'distribution', 'firewall', 'router', 'wan']);
 
+const MAX_FOCUS = 200;
+
 export const singlePointOfFailure: Rule = (g) => {
   const out: Finding[] = [];
-  const whole = components(g);
-  for (const id of cutVertices(g)) {
+  const { order, cuts, componentSize } = cutParts(g);
+  const count = (spans: Span[]) => spans.reduce((n, [x, y]) => n + (y - x), 0);
+  for (const [id, parts] of cuts) {
     const n = g.nodes.get(id)!;
-    // Only the diagram this device is part of: other islands and loose devices are not stranded by it.
-    const mine = new Set(whole.find((c) => c.includes(id)));
-    const parts = components(g, id).filter((c) => mine.has(c[0]!));
-    const stranded = parts.slice(1).reduce((s, c) => s + c.length, 0);
+    // Biggest part first (the one the diagram carries on in), ties by where they sit in the drawing order.
+    parts.sort((a, b) => count(b) - count(a) || a[0]![0] - b[0]![0]);
+    const stranded = parts.slice(1).reduce((t, part) => t + count(part), 0);
     // A switch that only strands a couple of end devices is how access layers look; say nothing unless it matters.
     if (stranded < 2 && !BACKBONE.has(n.guess.role)) continue;
-    const share = stranded / Math.max(1, mine.size - 1);
+    const share = stranded / Math.max(1, componentSize.get(id)! - 1);
     const severity: Level = BACKBONE.has(n.guess.role) && (share >= 0.25 || stranded >= 5) ? 'high' : share >= 0.25 ? 'medium' : 'low';
+    // Focus selects these; past a few hundred a selection is no use, and a long chain would otherwise copy the diagram per device.
+    const cellIds = [id, ...parts.slice(1).flatMap((part) => part.flatMap(([x, y]) => order.slice(x, Math.min(y, x + MAX_FOCUS))))].slice(0, MAX_FOCUS);
     const f = finding(
       'spof',
       'reliability',
@@ -87,7 +131,7 @@ export const singlePointOfFailure: Rule = (g) => {
       `${n.name} is a single point of failure`,
       `Every path to ${noun(stranded, 'device')} runs through ${n.name}. If it fails, ${stranded === 1 ? 'that device is' : 'those devices are'} cut off from the rest of the diagram.`,
       'Check whether a second device or path exists that this diagram does not show, and whether one is needed.',
-      [id, ...parts.slice(1).flat()],
+      cellIds,
       [roleNote(n), `Removing it leaves ${noun(parts.length, 'separate part')}; ${noun(stranded, 'device')} outside the largest.`],
     );
     // Keyed by the device alone: the stranded list would make the id as long as the diagram.

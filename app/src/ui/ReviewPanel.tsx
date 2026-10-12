@@ -4,11 +4,10 @@ import type { CellInfo, DiagramEngine } from '../engine/DiagramEngine';
 import { blastRadius, type BlastMode } from '../review/blast';
 import { compareDiagrams, type Change } from '../review/diff';
 import { reviewToCsv, reviewToMarkdown } from '../review/export';
-import { buildGraph } from '../review/graph';
 import { runReview } from '../review/run';
 import { LENSES, type Finding, type Lens, type Level } from '../review/types';
-import type { EditorController } from '../state/editor';
-import { Button } from './controls';
+import type { Baseline, EditorController } from '../state/editor';
+import { Button, Select } from './controls';
 import { SegmentedTabs, tabId, tabPanelId } from './SegmentedTabs';
 
 type TabId = 'overview' | Lens;
@@ -68,7 +67,7 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
   // Deferred so a drag stays smooth while the panel is open: the check catches up between frames.
   const cells = useDeferredValue(live);
   const result = useMemo(() => runReview(cells), [cells]);
-  const names = useMemo(() => new Map([...buildGraph(cells).nodes].map(([id, n]) => [id, n.name])), [cells]);
+  const names = result.names;
 
   const [tab, setTab] = useState<TabId>('overview');
   const [mode, setMode] = useState<BlastMode>('downstream');
@@ -77,15 +76,15 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
   const base = useId();
   const radioName = useId();
   const compareId = useId();
-  const [baseline, setBaseline] = useState<{ name: string; cells: CellInfo[]; pages: number } | null>(null);
-  const diff = useMemo(() => (baseline ? compareDiagrams(baseline.cells, cells) : null), [baseline, cells]);
+  const [baseline, setBaseline] = useState<(Baseline & { page: number; pageCells: CellInfo[] }) | null>(null);
+  const diff = useMemo(() => (baseline ? compareDiagrams(baseline.pageCells, cells) : null), [baseline, cells]);
 
   // A result describes the diagram it was computed from; after an edit it would show stale or deleted devices.
   useEffect(() => setBlast(null), [cells]);
 
   const byLens = (lens: Lens) => result.findings.filter((f) => f.lens === lens);
   const count = (l: Level) => result.findings.filter((f) => f.severity === l).length;
-  const tabs = [{ id: 'overview', label: 'Overview' }, ...LENSES.map((l) => ({ id: l.id, label: `${l.label} (${byLens(l.id).length})` }))];
+  const tabs = [{ id: 'overview', label: 'Overview' }, ...LENSES.map((l) => ({ id: l.id, label: `${l.label} (${byLens(l.id).length})`, ariaLabel: l.label }))];
   const focus = (f: Finding) => engine.select(f.cellIds);
 
   const analyse = () => {
@@ -152,14 +151,26 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
             variant="outline"
             onClick={async () => {
               const picked = await controller.readBaseline();
-              if (picked) setBaseline(picked);
+              if (picked) setBaseline({ ...picked, page: 0, pageCells: picked.cells });
             }}
           >
             {baseline ? 'Pick another file' : 'Compare with a file'}
           </Button>
           {baseline && (
             <>
-              <span className="text-small text-text-muted">Baseline: {baseline.name}{baseline.pages > 1 ? ` (page 1 of ${baseline.pages})` : ''}</span>
+              <span className="text-small text-text-muted">Baseline: {baseline.name}</span>
+              {baseline.pageNames.length > 1 && (
+                <label className="flex items-center gap-1 text-small text-text">
+                  Page
+                  <Select value={baseline.page} onChange={(e) => setBaseline({ ...baseline, page: Number(e.target.value), pageCells: baseline.cellsOf(Number(e.target.value)) })}>
+                    {baseline.pageNames.map((n, i) => (
+                      <option key={i} value={i}>
+                        {n}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              )}
               <Button variant="outline" onClick={() => setBaseline(null)}>
                 Stop comparing
               </Button>

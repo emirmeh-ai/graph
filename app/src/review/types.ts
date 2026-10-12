@@ -25,6 +25,8 @@ export interface ReviewResult {
   /** Why the findings cannot be taken as proof; always shown with them. */
   limitations: string[];
   stats: { devices: number; links: number };
+  /** Device id to the name shown for it, so views need no second pass over the diagram. */
+  names: Map<string, string>;
 }
 
 export const LENSES: { id: Lens; label: string }[] = [
