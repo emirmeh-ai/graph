@@ -6,6 +6,7 @@ import { confirmDiscard } from './confirm';
 import { Button, IconButton } from './controls';
 import { FloatingCard } from './FloatingCard';
 import { Icon, type IconName } from './Icon';
+import { focusCanvas } from './focusCanvas';
 import { ExportDialog } from './ExportDialog';
 import { ImportTextDialog, type TextImportKind } from './ImportTextDialog';
 import type { AnimationSession } from './AnimationBar';
@@ -353,7 +354,7 @@ export function Toolbar({
           <Sep />
           <Group label="Add shape">
             {INSERT.map(({ kind, label, icon }) => (
-              <IconButton key={kind} label={`Add ${label}`} icon={icon} className="h-8 w-8 rounded-pill" onClick={() => controller.addShape(kind)} title={`Add ${label}`} />
+              <IconButton key={kind} label={`Add ${label}`} icon={icon} className="h-8 w-8 rounded-pill" onClick={() => (controller.addShape(kind), focusCanvas())} title={`Add ${label}`} />
             ))}
           </Group>
           <Sep />

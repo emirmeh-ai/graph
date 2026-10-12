@@ -12,6 +12,7 @@ import { idbPackStore, type PackStore } from '../icons/packs/store';
 import type { EditorController } from '../state/editor';
 import { Button, Input } from './controls';
 import { Icon } from './Icon';
+import { focusCanvas } from './focusCanvas';
 import { Section, useSectionState } from './Section';
 import { Tile } from './Tile';
 
@@ -137,6 +138,7 @@ function PackSection({
                     selected={icon.id === selectedId}
                     onClick={() => {
                       controller.addIcon(icon);
+                      focusCanvas();
                       onAdded(icon);
                     }}
                   />
@@ -247,6 +249,7 @@ export function IconPalette({
   const searching = query.trim() !== '';
   const add = (icon: IconDef) => {
     controller.addIcon(icon);
+    focusCanvas();
     setLastAdded(icon.id);
   };
 

@@ -8,6 +8,7 @@ import { runReview } from '../review/run';
 import { LENSES, type Finding, type Lens, type Level } from '../review/types';
 import type { Baseline, EditorController } from '../state/editor';
 import { Button, Select } from './controls';
+import { focusCanvas } from './focusCanvas';
 import { SegmentedTabs, tabId, tabPanelId } from './SegmentedTabs';
 
 type TabId = 'overview' | Lens;
@@ -85,7 +86,12 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
   const byLens = (lens: Lens) => result.findings.filter((f) => f.lens === lens);
   const count = (l: Level) => result.findings.filter((f) => f.severity === l).length;
   const tabs = [{ id: 'overview', label: 'Overview' }, ...LENSES.map((l) => ({ id: l.id, label: `${l.label} (${byLens(l.id).length})`, ariaLabel: l.label }))];
-  const focus = (f: Finding) => engine.select(f.cellIds);
+  // Selecting from a button must leave focus on the canvas, or Delete would be ignored (see focusCanvas).
+  const selectOnCanvas = (ids: string[]) => {
+    engine.select(ids);
+    focusCanvas();
+  };
+  const focus = (f: Finding) => selectOnCanvas(f.cellIds);
 
   const analyse = () => {
     const r = blastRadius(cells, selectedIds, mode, ignoreDirection);
@@ -182,7 +188,7 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
             {diff.added.length} added, {diff.removed.length} removed, {diff.changed.length} changed; {diff.newFindings.length} new and {diff.resolvedFindings.length} resolved findings.
           </p>
         )}
-        {diff && <DiffView diff={diff} onFocus={(ids) => engine.select(ids)} />}
+        {diff && <DiffView diff={diff} onFocus={selectOnCanvas} />}
       </section>
 
       <details className="rounded-card border border-border p-3 text-small text-text-muted" open>
@@ -232,7 +238,7 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
                     </li>
                   ))}
                 </ul>
-                <Button variant="outline" className="mt-2" onClick={() => engine.select([...blast.from, ...blast.reached.map(([id]) => id)])}>
+                <Button variant="outline" className="mt-2" onClick={() => selectOnCanvas([...blast.from, ...blast.reached.map(([id]) => id)])}>
                   Select what is reached
                 </Button>
               </>

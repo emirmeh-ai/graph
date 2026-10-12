@@ -53,6 +53,19 @@ describe('ReviewPanel', () => {
     expect(select).toHaveBeenCalledWith(expect.arrayContaining(['w', 'r', 's']));
   });
 
+  it('hands keyboard focus to the canvas after selecting, so Delete reaches the selection', async () => {
+    const canvas = document.body.appendChild(document.createElement('main'));
+    canvas.id = 'diagram-canvas';
+    canvas.tabIndex = 0;
+    const { host } = await mount();
+    await click(Array.from(host.querySelectorAll<HTMLElement>('[role=tab]')).find((t) => t.textContent?.startsWith('Security'))!);
+    const focusAffected = button(host, 'Focus affected');
+    focusAffected.focus();
+    expect(document.activeElement).toBe(focusAffected);
+    await click(focusAffected);
+    expect(document.activeElement).toBe(canvas);
+  });
+
   it('Analyse stays off until something is selected, then lists what is reached', async () => {
     const { host, store } = await mount();
     expect(button(host, 'Analyse').disabled).toBe(true);
