@@ -102,6 +102,12 @@ function isPinned(style: Record<string, unknown> | undefined | null): boolean {
   return String(style?.[PIN_STYLE_KEY]) === '1';
 }
 
+/** A cell style as plain `key -> text`, so views read it without touching maxGraph; nothing for an unstyled cell. */
+function styleField(style: unknown): { style?: Record<string, string> } {
+  const entries = Object.entries((style as Record<string, unknown> | null) ?? {});
+  return entries.length ? { style: Object.fromEntries(entries.map(([key, value]) => [key, String(value)])) } : {};
+}
+
 /** Space kept around the diagram by Fit, in px. */
 const FIT_BORDER = 16;
 /** Fit never magnifies past 200%, so one or two small shapes are centred at a readable size (maxGraph's own FitPlugin default of 8x gave 500%+ in the G re-run, finding N2). */
@@ -1300,6 +1306,7 @@ export class MaxGraphEngine implements DiagramEngine {
             source: child.source?.getId() ?? undefined,
             target: child.target?.getId() ?? undefined,
             attrs: attrsOf(child.getValue()),
+            ...styleField(child.getStyle()),
             parent: cell.getId() as string,
             layer,
             ...(this.isHidden(child) ? { hidden: true } : {}),
@@ -1670,8 +1677,28 @@ export class MaxGraphEngine implements DiagramEngine {
     this.chrome.setTokens(tokens);
   }
 
-  setEdgePreset(preset: EdgePreset): void {
-    this.edgePreset = preset;
+  styleSelection(patch: Record<string, string | number | null>, kind: 'vertex' | 'edge', options?: { label?: string }): void {
+    const cells = this.graph.getSelectionCells().filter((c) => (kind === 'edge' ? c.isEdge() && !this.isFreeStroke(c) : c.isVertex()));
+    if (!cells.length) return;
+    const model = this.graph.getDataModel();
+    model.beginUpdate();
+    try {
+      for (const cell of cells) {
+        const style: Record<string, unknown> = { ...((cell.getStyle() as Record<string, unknown> | null) ?? {}) };
+        for (const [key, value] of Object.entries(patch)) {
+          if (value === null) delete style[key];
+          else style[key] = value;
+        }
+        model.setStyle(cell, style as CellStyle);
+        if (options?.label !== undefined) this.setLabelText(cell.getId() as string, options.label);
+      }
+    } finally {
+      model.endUpdate();
+    }
+  }
+
+  setEdgePreset(preset: EdgePreset, options?: { selectionOnly?: boolean }): void {
+    if (!options?.selectionOnly) this.edgePreset = preset;
     if (preset === 'avoid') {
       this.gaveUp = false;
       this.respawns = 0;
