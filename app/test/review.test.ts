@@ -6,6 +6,8 @@ import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
 import { openDocument } from '../src/io/document';
 import { blastRadius } from '../src/review/blast';
 import { guessRole } from '../src/review/roles';
+import { compareDiagrams } from '../src/review/diff';
+import { reviewToCsv, reviewToMarkdown } from '../src/review/export';
 import { runReview } from '../src/review/run';
 
 const dev = (id: string, label: string, attrs: Record<string, string> = {}): CellInfo => ({ id, kind: 'vertex', label, attrs });
@@ -204,5 +206,54 @@ describe('review fixes', () => {
     const r = blastRadius(cells, ['a', 'b'], 'downstream');
     expect([...r.reached.keys()].sort()).toEqual(['c', 'd']);
     expect([...r.links].sort()).toEqual(['1', '2', '3', '4']);
+  });
+});
+
+describe('compare', () => {
+  const base = [dev('c', 'Core', { role: 'core' }), dev('a', 'Access', { role: 'access' }), dev('p', 'PC'), link('1', 'c', 'a', { link_speed: '1 Gbps' }), link('2', 'a', 'p')];
+
+  it('sees nothing when the diagram is the same, even with every id different', () => {
+    const renamed = [dev('x1', 'Core', { role: 'core' }), dev('x2', 'Access', { role: 'access' }), dev('x3', 'PC'), link('y1', 'x1', 'x2', { link_speed: '1 Gbps' }), link('y2', 'x2', 'x3')];
+    const d = compareDiagrams(base, renamed);
+    expect([d.added, d.removed, d.changed, d.newFindings, d.resolvedFindings].map((x) => x.length)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('reports added, removed and changed devices and links, and the findings that follow', () => {
+    const now = [dev('c', 'Core', { role: 'core' }), dev('a', 'Access', { role: 'access', vlan: '10' }), dev('s', 'DB Server'), dev('w', 'Internet'), link('1', 'c', 'a', { link_speed: '10 Gbps' }), link('3', 'w', 'c'), link('4', 'c', 's')];
+    const d = compareDiagrams(base, now);
+    expect(d.added.map((x) => x.name).sort()).toEqual(['DB Server', 'Internet', 'Internet to Core', 'Core to DB Server'].sort());
+    expect(d.removed.map((x) => x.name).sort()).toEqual(['Access to PC', 'PC']);
+    expect(d.changed.find((x) => x.kind === 'link')!.what).toEqual(['speed 1 Gbps to 10 Gbps']);
+    expect(d.changed.find((x) => x.name === 'Access')!.what).toEqual(['vlan none to 10']);
+    expect(d.newFindings.some((f) => f.ruleId === 'exposed-server')).toBe(true);
+  });
+
+  it('does not match two devices that share a name on either side', () => {
+    const twin = [dev('a', 'PC'), dev('b', 'PC'), link('1', 'a', 'b')];
+    const d = compareDiagrams(twin, [dev('x', 'PC'), dev('y', 'PC'), link('1', 'x', 'y')]);
+    expect(d.added.filter((x) => x.kind === 'device')).toHaveLength(2);
+    expect(d.removed.filter((x) => x.kind === 'device')).toHaveLength(2);
+  });
+});
+
+describe('export', () => {
+  const cells = [dev('w', 'Internet'), dev('s', '=HYPERLINK("x") Server *bold*'), link('1', 'w', 's')];
+  it('writes a Markdown report with the limitations, escaping what the file supplied', () => {
+    const md = reviewToMarkdown(runReview(cells), 'my_diagram.drawio');
+    expect(md).toContain('# Design check: my\\_diagram.drawio');
+    expect(md).toContain('## Evidence limitations');
+    expect(md).toContain('\\*bold\\*');
+    expect(md).not.toContain('*bold*');
+  });
+  it('includes the comparison when given', () => {
+    const diff = compareDiagrams([dev('a', 'A')], [dev('a', 'A'), dev('b', 'B')]);
+    expect(reviewToMarkdown(runReview(cells), 't', { baselineName: 'old.drawio', diff })).toContain('## Compared with old.drawio');
+  });
+  it('writes one CSV row per finding and defuses formulas', () => {
+    const csv = reviewToCsv(runReview(cells));
+    const lines = csv.split(/\r?\n/).filter(Boolean);
+    expect(lines[0]).toBe('Lens,Severity,Confidence,Title,Detail,Investigate,Evidence');
+    expect(lines).toHaveLength(1 + runReview(cells).findings.length);
+    expect(csv).not.toMatch(/(^|,)=HYPERLINK/m);
   });
 });

@@ -1627,6 +1627,16 @@ export class MaxGraphEngine implements DiagramEngine {
     }
   }
 
+  cellsOfModel(modelXml: string): CellInfo[] {
+    const scratch = new MaxGraphEngine();
+    try {
+      scratch.load(modelXml);
+      return scratch.getCells();
+    } finally {
+      scratch.destroy();
+    }
+  }
+
   addFreeEdge(kind: DrawKind, points: Point[]): string | null {
     if (!this.canCreate() || points.length < 2) return null;
     const graph = this.graph;

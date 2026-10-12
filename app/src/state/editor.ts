@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
+import type { CellInfo, AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { loadIcons } from '../icons';
 import { parseDrawioFile, type DrawioFile } from '@graph/drawio';
@@ -591,6 +591,27 @@ export class EditorController {
     void kind;
     const rows = this.scheduleRows();
     this.files.download(scheduleToCsv(rows), `${this.baseName()}-cable-schedule.csv`, 'text/csv');
+  }
+
+  /** Hands the user the design check as a Markdown or CSV file. The text is built by the caller from what the panel shows. */
+  exportReview(format: 'md' | 'csv', text: string): void {
+    this.files.download(text, `${this.baseName()}-design-check.${format}`, format === 'md' ? 'text/markdown' : 'text/csv');
+  }
+
+  /**
+   * Reads a diagram file to compare against. It is parsed in a scratch engine, so the open diagram, its autosave and its
+   * file handle are not touched. Null when the user cancels or the file cannot be read (a notice says why).
+   */
+  async readBaseline(): Promise<{ name: string; cells: CellInfo[] } | null> {
+    try {
+      const picked = await this.files.open();
+      if (!picked) return null;
+      const file = await parseDrawioFile(picked.text);
+      return { name: picked.name, cells: this.engine.cellsOfModel(file.pages[0]!.modelXml) };
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not read the baseline file: ${message(e)}` } });
+      return null;
+    }
   }
 
   /** The schedule in the current scope: what the panel shows and what CSV and PDF export. */

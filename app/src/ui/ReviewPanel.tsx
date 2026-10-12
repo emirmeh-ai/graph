@@ -1,7 +1,9 @@
 import { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
-import type { DiagramEngine } from '../engine/DiagramEngine';
+import type { CellInfo, DiagramEngine } from '../engine/DiagramEngine';
 import { blastRadius, type BlastMode } from '../review/blast';
+import { compareDiagrams, type Change } from '../review/diff';
+import { reviewToCsv, reviewToMarkdown } from '../review/export';
 import { buildGraph } from '../review/graph';
 import { runReview } from '../review/run';
 import { LENSES, type Finding, type Lens, type Level } from '../review/types';
@@ -74,6 +76,8 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
   const [blast, setBlast] = useState<{ from: string[]; reached: [string, number][] } | null>(null);
   const base = useId();
   const radioName = useId();
+  const [baseline, setBaseline] = useState<{ name: string; cells: CellInfo[] } | null>(null);
+  const diff = useMemo(() => (baseline ? compareDiagrams(baseline.cells, cells) : null), [baseline, cells]);
 
   // A result describes the diagram it was computed from; after an edit it would show stale or deleted devices.
   useEffect(() => setBlast(null), [cells]);
@@ -99,9 +103,14 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
         <span className="text-small text-text-muted">
           {result.stats.devices} devices, {result.stats.links} links
         </span>
+        <Button variant="outline" className="ml-auto" onClick={() => controller.exportReview('md', reviewToMarkdown(result, controller.store.getState().fileName, baseline && diff ? { baselineName: baseline.name, diff } : undefined))} title="Save the findings, and the comparison when one is shown, as a Markdown report">
+          Export Markdown
+        </Button>
+        <Button variant="outline" disabled={result.findings.length === 0} onClick={() => controller.exportReview('csv', reviewToCsv(result))} title="Save one row per finding as CSV">
+          Export CSV
+        </Button>
         <Button
           variant="outline"
-          className="ml-auto"
           onClick={() => {
             controller.toggleReview(false);
             // The card is gone with this button; put focus back on the control that opened it.
@@ -131,6 +140,31 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
           </ul>
         )}
       </div>
+
+      <section aria-label="Compare" className="rounded-card border border-border p-3">
+        <h3 className="text-body font-semibold text-text">Compare</h3>
+        <p className="text-small text-text-muted">Pick an earlier or proposed diagram file. It is read in memory; your open diagram and its autosave are not touched.</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={async () => {
+              const picked = await controller.readBaseline();
+              if (picked) setBaseline(picked);
+            }}
+          >
+            {baseline ? 'Pick another file' : 'Compare with a file'}
+          </Button>
+          {baseline && (
+            <>
+              <span className="text-small text-text-muted">Baseline: {baseline.name}</span>
+              <Button variant="outline" onClick={() => setBaseline(null)}>
+                Stop comparing
+              </Button>
+            </>
+          )}
+        </div>
+        <div aria-live="polite">{diff && <DiffView diff={diff} onFocus={(ids) => engine.select(ids)} />}</div>
+      </section>
 
       <details className="rounded-card border border-border p-3 text-small text-text-muted" open>
         <summary className="cursor-pointer font-medium text-text">Evidence limitations</summary>
@@ -186,6 +220,63 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
             ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+function ChangeList({ title, items, onFocus, canFocus }: { title: string; items: Change[]; onFocus: (ids: string[]) => void; canFocus: boolean }) {
+  if (!items.length) return null;
+  return (
+    <div className="mt-2">
+      <h4 className="text-small font-semibold text-text">
+        {title} ({items.length})
+      </h4>
+      <ul className="max-h-32 list-disc overflow-auto pl-5 text-small text-text">
+        {items.map((c) => (
+          <li key={`${c.kind}-${c.id}`}>
+            {c.kind === 'link' ? 'Link' : 'Device'} {c.name}
+            {c.what.length > 0 && <span className="text-text-muted">: {c.what.join('; ')}</span>}{' '}
+            {canFocus && (
+              <button type="button" className="underline" onClick={() => onFocus([c.id])}>
+                Focus
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function DiffView({ diff, onFocus }: { diff: ReturnType<typeof compareDiagrams>; onFocus: (ids: string[]) => void }) {
+  const none = !diff.added.length && !diff.removed.length && !diff.changed.length;
+  return (
+    <div className="mt-2 text-body text-text">
+      {none ? <p>No differences in devices or links.</p> : null}
+      <ChangeList title="Added" items={diff.added} onFocus={onFocus} canFocus />
+      <ChangeList title="Changed" items={diff.changed} onFocus={onFocus} canFocus />
+      {/* A removed item exists only in the baseline, so there is nothing on the canvas to focus. */}
+      <ChangeList title="Removed" items={diff.removed} onFocus={onFocus} canFocus={false} />
+      {diff.newFindings.length > 0 && (
+        <div className="mt-2">
+          <h4 className="text-small font-semibold text-text">New findings ({diff.newFindings.length})</h4>
+          <ul className="list-disc pl-5 text-small">
+            {diff.newFindings.map((f) => (
+              <li key={f.id}>{f.title}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {diff.resolvedFindings.length > 0 && (
+        <div className="mt-2">
+          <h4 className="text-small font-semibold text-text">Resolved findings ({diff.resolvedFindings.length})</h4>
+          <ul className="list-disc pl-5 text-small">
+            {diff.resolvedFindings.map((f) => (
+              <li key={f.id}>{f.title}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
