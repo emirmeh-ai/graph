@@ -100,7 +100,11 @@ export function ColorField({
                 type="button"
                 aria-label={s}
                 aria-pressed={on}
-                onClick={() => commit(s)}
+                onClick={() => {
+                  // Always committed, even when it equals `value`: a field showing a fallback color has nothing stored yet.
+                  setDraft(s);
+                  onCommit(s);
+                }}
                 style={{ backgroundColor: s }}
                 className={`h-6 w-6 rounded-control border border-border-strong pointer-coarse:h-11 pointer-coarse:w-11 ${on ? 'ring-2 ring-accent-text ring-offset-1 ring-offset-raised' : ''}`}
               />

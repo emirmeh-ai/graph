@@ -24,7 +24,8 @@ describe('MaxGraphEngine cell data', () => {
   it('getCells lists vertices and edges with labels, ends and attributes', () => {
     engine = new MaxGraphEngine();
     engine.load(OBJECTS);
-    expect(engine.getCells()).toEqual([
+    // The style field has its own tests (node-styling.test.ts); this one is about ids, labels, ends and attributes.
+    expect(engine.getCells().map(({ style: _style, ...rest }) => rest)).toEqual([
       { id: 'a', kind: 'vertex', label: 'core-1', source: undefined, target: undefined, parent: '1', layer: '1', attrs: { hostname: 'core-1', role: 'core' } },
       { id: 'b', kind: 'vertex', label: 'plain', source: undefined, target: undefined, parent: '1', layer: '1', attrs: {} },
       { id: 'e', kind: 'edge', label: '', source: 'a', target: 'b', parent: '1', layer: '1', attrs: { link_type: 'fiber', port_a: 'Te1/0/1' } },

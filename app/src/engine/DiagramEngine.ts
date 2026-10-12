@@ -35,6 +35,8 @@ export interface CellInfo {
   target?: string;
   /** Custom attributes (draw.io `<object>` attributes), without `id` and `label`. */
   attrs: Record<string, string>;
+  /** The cell's style keys (draw.io `key=value`), for views that show its look. */
+  style?: Record<string, string>;
   /** Id of the parent cell: the layer, or the group the cell is in. */
   parent?: string;
   /** Id of the layer (top-level child of the root) the cell is on. */
@@ -262,8 +264,13 @@ export interface DiagramEngine {
 
   setTool(tool: Tool): void;
   setTheme(theme: Theme): void;
-  /** Applies to the selected edges and becomes the style of edges created from now on. */
-  setEdgePreset(preset: EdgePreset): void;
+  /** Applies to the selected edges and, unless `selectionOnly`, becomes the style of edges created from now on. */
+  setEdgePreset(preset: EdgePreset, options?: { selectionOnly?: boolean }): void;
+  /**
+   * Merges `patch` into the style of the selected cells of `kind` (a value sets the key, `null` removes it); free strokes are skipped.
+   * `label` also replaces their label text. One undo step.
+   */
+  styleSelection(patch: Record<string, string | number | null>, kind: 'vertex' | 'edge', options?: { label?: string }): void;
   /**
    * Applies a connector type (`null` clears it) to the selected edges; it overwrites their strokeColor/strokeWidth/dashed/dashPattern.
    * Edges already at that type, and (for `null`) edges without one, are skipped, so a hand-styled untyped edge is never touched.

@@ -1,14 +1,16 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import type { CellInfo, ConnectorType, DiagramEngine } from '../engine/DiagramEngine';
+import type { CellInfo, ConnectorType, DiagramEngine, ShapeKind } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { speedChange, speedOf } from '../engine/linkSpeed';
+import { ColorField, normalizeHex } from './ColorField';
 import { Button, Input, Select } from './controls';
 import { Icon } from './Icon';
 import { CONNECTOR_TYPES, ROLES, attrChange, bulkAnimateChanges, bulkSpeedChanges, connectorTypeOf, labelText, panelModel, sharedSpeed, shouldCommit } from './properties';
 import { composing } from './scheduleKeys';
 import { Section, useSectionState } from './Section';
 import { SpeedField } from './SpeedField';
+import { BRANCH_CHOICES, NODE_COLORS, PROTOCOLS, ROUTING_CHOICES, SHAPE_CHOICES, branchOf, branchPatch, nodeColorPatch, routingOf, shapeOf, shapePatch } from './styling';
 
 /** Commits on blur or Enter, reverts on Escape; never per keystroke, so one edit is one undo step. */
 function TextField({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {
@@ -49,11 +51,14 @@ function SelectField({
   value,
   options,
   onCommit,
+  allowNone = true,
 }: {
   label: string;
   value: string;
   options: { value: string; label: string }[];
   onCommit: (v: string) => void;
+  /** Offer an empty "None" choice (a role may be unset; a shape always has a kind). */
+  allowNone?: boolean;
 }) {
   // A role we do not list (from an imported file) stays visible instead of silently blanking.
   const id = useId();
@@ -64,7 +69,7 @@ function SelectField({
         {label}
       </label>
       <Select id={id} value={value} onChange={(e) => onCommit(e.target.value)} className="w-full">
-        <option value="">None</option>
+        {allowNone && <option value="">None</option>}
         {shown.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -75,7 +80,59 @@ function SelectField({
   );
 }
 
-const ROLE_OPTIONS = ROLES.map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1) }));
+/** Row of toggle buttons, one pressed; clicking one commits it. */
+function ChoiceRow<T extends string>({ label, value, choices, onCommit }: { label: string; value: T | null; choices: { value: T; label: string }[]; onCommit: (v: T) => void }) {
+  return (
+    <div className="text-small text-text-muted">
+      <span className="block">{label}</span>
+      <div role="group" aria-label={label} className="mt-1 flex flex-wrap gap-1">
+        {choices.map((c) => (
+          <Button key={c.value} variant="outline" active={c.value === value} onClick={() => c.value !== value && onCommit(c.value)} className="flex-1">
+            {c.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Line weight in px; commits on blur or Enter, reverts on Escape or text that is not a positive number. */
+function WeightField({ value, onCommit }: { value: string; onCommit: (px: number) => void }) {
+  const [draft, setDraft] = useState(value);
+  const cancelled = useRef(false);
+  const id = useId();
+  return (
+    <div className="text-small text-text-muted">
+      <label htmlFor={id} className="block">
+        Line weight (px)
+      </label>
+      <Input
+        id={id}
+        type="number"
+        min={0.5}
+        step={0.5}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          const n = Number(draft);
+          if (!cancelled.current && draft.trim() !== '' && Number.isFinite(n) && n > 0 && String(n) !== value) onCommit(n);
+          else setDraft(value);
+          cancelled.current = false;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') {
+            cancelled.current = true;
+            e.currentTarget.blur();
+          }
+        }}
+        className="w-full"
+      />
+    </div>
+  );
+}
+
+const ROLE_OPTIONS =ROLES.map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1) }));
 const SECTION_KEY = 'graph.inspector.sections';
 const openByDefault = () => true;
 
@@ -153,6 +210,27 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
               {text(model.cell, 'Circuit', 'circuit')}
             </>,
           )}
+          {section(
+            'style',
+            'Style',
+            <>
+              <ColorField
+                key={`${model.cell.id}:color:${model.cell.style?.strokeColor ?? ''}`}
+                label="Color"
+                value={normalizeHex(model.cell.style?.strokeColor ?? '') ?? NODE_COLORS[8]}
+                swatches={NODE_COLORS}
+                onCommit={(hex) => engine.styleSelection(nodeColorPatch(hex), 'vertex')}
+              />
+              <SelectField
+                key={`${model.cell.id}:shape:${shapeOf(model.cell.style)}`}
+                label="Shape"
+                value={shapeOf(model.cell.style)}
+                options={shapeOf(model.cell.style) === 'other' ? [{ value: 'other', label: 'Other' }, ...SHAPE_CHOICES] : SHAPE_CHOICES}
+                allowNone={false}
+                onCommit={(v) => engine.styleSelection(shapePatch(v as ShapeKind), 'vertex')}
+              />
+            </>,
+          )}
         </>
       )}
       {model.kind === 'free' && (
@@ -188,6 +266,43 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
               />
               {text(model.cell, 'Circuit', 'circuit')}
               {text(model.cell, 'VLAN', 'vlan')}
+            </>,
+          )}
+          {section(
+            'style',
+            'Style',
+            <>
+              <ChoiceRow
+                label="Routing"
+                value={routingOf(model.cell.style)}
+                choices={[...ROUTING_CHOICES]}
+                onCommit={(v) => engine.setEdgePreset(v, { selectionOnly: true })}
+              />
+              <ChoiceRow
+                label="Branch"
+                value={branchOf(model.cell.style, (connectorTypeOf(model.cell) || null) as ConnectorType | null)}
+                choices={BRANCH_CHOICES}
+                onCommit={(v) => engine.styleSelection(branchPatch(v, (connectorTypeOf(model.cell) || null) as ConnectorType | null), 'edge')}
+              />
+              <WeightField
+                key={`${model.cell.id}:weight:${model.cell.style?.strokeWidth ?? ''}`}
+                value={model.cell.style?.strokeWidth ?? '1'}
+                onCommit={(px) => engine.styleSelection({ strokeWidth: px }, 'edge')}
+              />
+              <div className="text-small text-text-muted">
+                <span className="block">Protocol</span>
+                <div role="group" aria-label="Protocol" className="mt-1 flex flex-wrap gap-1">
+                  {PROTOCOLS.map((p) => (
+                    <Button
+                      key={p.label}
+                      variant="outline"
+                      onClick={() => engine.styleSelection({ strokeColor: p.color }, 'edge', { label: p.label })}
+                    >
+                      {p.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
             </>,
           )}
         </>
