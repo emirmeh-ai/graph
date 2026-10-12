@@ -32,10 +32,11 @@ export function blastRadius(cells: readonly CellInfo[], selected: readonly strin
     for (const { edge, other } of g.adj.get(id)!) {
       const forward = edge.source === id;
       const allowed = ignoreDirection || mode === 'both' || (mode === 'downstream' ? forward : !forward);
-      if (!allowed || dist.has(other)) continue;
+      if (!allowed) continue;
+      links.add(edge.id);
+      if (dist.has(other)) continue;
       dist.set(other, dist.get(id)! + 1);
       reached.set(other, dist.get(id)! + 1);
-      links.add(edge.id);
       queue.push(other);
     }
   }

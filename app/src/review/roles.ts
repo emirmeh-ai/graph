@@ -20,11 +20,13 @@ const WORDS: ReadonlyArray<[Role, RegExp]> = [
   ['core', /\bcore\b|\bspine\b|backbone/],
   ['distribution', /distribution|aggregat|\bdist\b|\bagg\b/],
   ['access', /\baccess\b|\bleaf\b|\btor\b|\bedge switch\b/],
-  ['wan', /\bwan\b|internet|\bisp\b|\bexternal\b|\bpublic\b|\bcloud\b/],
+  // A device word beats a place word: "Public Web Server" is a server, "Cloud Storage" is storage.
+  ['server', /server|\bsrv\b|database|\bdb\b|storage|\bnas\b|\bsan\b|vmware|esxi/],
+  ['wan', /\bwan\b|internet|\bisp\b/],
   ['router', /router|\brtr\b|gateway/],
   ['switch', /switch|\bsw\b/],
-  ['server', /server|\bsrv\b|database|\bdb\b|storage|\bnas\b|\bsan\b|vmware|esxi/],
   ['workstation', /\bpc\b|workstation|laptop|desktop|printer|\bphone\b/],
+  ['wan', /\bexternal\b|\bpublic\b|\bcloud\b/],
 ];
 
 function match(text: string): Role | null {

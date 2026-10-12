@@ -68,27 +68,30 @@ const BACKBONE: ReadonlySet<Role> = new Set(['core', 'distribution', 'firewall',
 
 export const singlePointOfFailure: Rule = (g) => {
   const out: Finding[] = [];
+  const whole = components(g);
   for (const id of cutVertices(g)) {
     const n = g.nodes.get(id)!;
-    const parts = components(g, id);
+    // Only the diagram this device is part of: other islands and loose devices are not stranded by it.
+    const mine = new Set(whole.find((c) => c.includes(id)));
+    const parts = components(g, id).filter((c) => mine.has(c[0]!));
     const stranded = parts.slice(1).reduce((s, c) => s + c.length, 0);
     // A switch that only strands a couple of end devices is how access layers look; say nothing unless it matters.
     if (stranded < 2 && !BACKBONE.has(n.guess.role)) continue;
-    const share = stranded / Math.max(1, g.nodes.size - 1);
+    const share = stranded / Math.max(1, mine.size - 1);
     const severity: Level = BACKBONE.has(n.guess.role) && (share >= 0.25 || stranded >= 5) ? 'high' : share >= 0.25 ? 'medium' : 'low';
-    out.push(
-      finding(
-        'spof',
-        'reliability',
-        severity,
-        n.guess.confidence === 'high' ? 'medium' : 'low',
-        `${n.name} is a single point of failure`,
-        `Every path to ${noun(stranded, 'device')} runs through ${n.name}. If it fails, ${stranded === 1 ? 'that device is' : 'those devices are'} cut off from the rest of the diagram.`,
-        'Check whether a second device or path exists that this diagram does not show, and whether one is needed.',
-        [id, ...parts.slice(1).flat()],
-        [roleNote(n), `Removing it leaves ${noun(parts.length, 'separate part')}; ${noun(stranded, 'device')} outside the largest.`],
-      ),
+    const f = finding(
+      'spof',
+      'reliability',
+      severity,
+      n.guess.confidence === 'high' ? 'medium' : 'low',
+      `${n.name} is a single point of failure`,
+      `Every path to ${noun(stranded, 'device')} runs through ${n.name}. If it fails, ${stranded === 1 ? 'that device is' : 'those devices are'} cut off from the rest of the diagram.`,
+      'Check whether a second device or path exists that this diagram does not show, and whether one is needed.',
+      [id, ...parts.slice(1).flat()],
+      [roleNote(n), `Removing it leaves ${noun(parts.length, 'separate part')}; ${noun(stranded, 'device')} outside the largest.`],
     );
+    // Keyed by the device alone: the stranded list would make the id as long as the diagram.
+    out.push({ ...f, id: `spof:${id}` });
   }
   return out;
 };
@@ -162,7 +165,14 @@ export const oversubscription: Rule = (g) => {
     const up = uplinks(g, n);
     if (!up.size) continue;
     const upLinks = [...up.values()].flat();
-    const downLinks = (g.adj.get(n.id) ?? []).filter((a) => !up.has(a.other)).map((a) => a.edge);
+    // Links to peers on the same tier (core to core) are neither up nor down.
+    const mine = tierOf(n)!;
+    const downLinks = (g.adj.get(n.id) ?? [])
+      .filter((a) => {
+        const t = tierOf(g.nodes.get(a.other)!);
+        return !up.has(a.other) && (t === undefined || t > mine);
+      })
+      .map((a) => a.edge);
     if (!downLinks.length || [...upLinks, ...downLinks].some((l) => l.bps === null)) continue;
     const upBps = upLinks.reduce((s, l) => s + l.bps!, 0);
     const downBps = downLinks.reduce((s, l) => s + l.bps!, 0);
@@ -232,7 +242,19 @@ export const missingSpeed: Rule = (g) => {
   ];
 };
 
-const VLAN_SPLIT = /[\s,;]+/;
+const MAX_VLAN = 4094;
+
+/** VLAN numbers in a free-text value ("10, 20", "VLAN 30", "100-110"); null when it says all/trunk or holds no number. */
+function vlanSet(text: string): Set<number> | null {
+  if (/\b(all|any|trunk)\b/i.test(text)) return null;
+  const set = new Set<number>();
+  for (const m of text.matchAll(/(\d{1,4})\s*-\s*(\d{1,4})|(\d{1,4})/g)) {
+    const lo = Number(m[1] ?? m[3]);
+    const hi = m[2] === undefined ? lo : Math.min(Number(m[2]), MAX_VLAN);
+    for (let v = lo; v <= hi && set.size < MAX_VLAN; v++) set.add(v);
+  }
+  return set.size ? set : null;
+}
 
 export const vlanMismatch: Rule = (g) => {
   const out: Finding[] = [];
@@ -242,8 +264,9 @@ export const vlanMismatch: Rule = (g) => {
     const va = (a.cell.attrs.vlan ?? '').trim();
     const vb = (b.cell.attrs.vlan ?? '').trim();
     if (!va || !vb || e.cell.attrs.vlan) continue;
-    const sa = new Set(va.split(VLAN_SPLIT));
-    if (vb.split(VLAN_SPLIT).some((v) => sa.has(v))) continue;
+    const sa = vlanSet(va);
+    const sb = vlanSet(vb);
+    if (!sa || !sb || [...sb].some((v) => sa.has(v))) continue;
     out.push(
       finding(
         'vlan-mismatch',

@@ -284,6 +284,14 @@ describe('EditorController', () => {
     expect(state().scheduleOpen).toBe(true);
     controller.toggleSchedule(false);
     expect(state().scheduleOpen).toBe(false);
+    // The schedule and the design check are both tall bottom cards: opening one closes the other.
+    controller.toggleSchedule(true);
+    controller.toggleReview();
+    expect(state()).toMatchObject({ reviewOpen: true, scheduleOpen: false });
+    controller.toggleSchedule();
+    expect(state()).toMatchObject({ reviewOpen: false, scheduleOpen: true });
+    controller.toggleReview(false);
+    expect(state().scheduleOpen).toBe(true);
   });
 });
 

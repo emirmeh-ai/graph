@@ -165,3 +165,44 @@ describe('fixtures', () => {
     });
   }
 });
+
+describe('review fixes', () => {
+  it('counts only the diagram a device belongs to, and keys the finding by the device', () => {
+    const cells = [dev('x', 'Hub', { role: 'router' }), dev('a', 'A'), dev('b', 'B'), link('1', 'x', 'a'), link('2', 'x', 'b'), dev('i', 'Loose')];
+    const [f] = ids(cells, 'spof');
+    expect(f!.id).toBe('spof:x');
+    expect(f!.cellIds).not.toContain('i');
+    // Two stranded devices out of the three others in its own diagram, not out of every device drawn.
+    const inIsland = [dev('p', 'P'), dev('q', 'Q'), dev('r', 'R'), dev('s', 'S'), link('1', 'p', 'q'), link('2', 'q', 'r'), link('7', 'q', 's'), dev('m1', 'M1'), dev('m2', 'M2'), dev('m3', 'M3'), dev('m4', 'M4'), dev('m5', 'M5'), link('3', 'm1', 'm2'), link('4', 'm2', 'm3'), link('5', 'm3', 'm4'), link('6', 'm4', 'm5')];
+    expect(ids(inIsland, 'spof').find((x) => x.id === 'spof:q')).toBeDefined();
+    expect(ids(inIsland, 'spof').find((x) => x.id === 'spof:q')!.cellIds.some((c) => c.startsWith('m'))).toBe(false);
+  });
+
+  it('puts a device word before a place word', () => {
+    expect(guessRole(dev('a', 'Public Web Server'), 'Public Web Server').role).toBe('server');
+    expect(guessRole(dev('a', 'Cloud Storage'), 'Cloud Storage').role).toBe('server');
+    expect(guessRole(dev('a', 'Internet'), 'Internet').role).toBe('wan');
+    expect(guessRole(dev('a', 'Public Cloud'), 'Public Cloud').role).toBe('wan');
+  });
+
+  it('reads vlan numbers, not words, and skips ranges and trunks it cannot compare', () => {
+    const mk = (a: string, b: string) => [dev('a', 'A', { vlan: a }), dev('b', 'B', { vlan: b }), link('1', 'a', 'b')];
+    expect(ids(mk('VLAN 10', 'VLAN 20'), 'vlan-mismatch')).toHaveLength(1);
+    expect(ids(mk('10-20', '15'), 'vlan-mismatch')).toEqual([]);
+    expect(ids(mk('trunk', '15'), 'vlan-mismatch')).toEqual([]);
+    expect(ids(mk('all', '15'), 'vlan-mismatch')).toEqual([]);
+  });
+
+  it('does not count a same-tier peer link as a downlink', () => {
+    const sp = { link_speed: '1 Gbps' };
+    const cells = [dev('w', 'Internet'), dev('c1', 'Core 1', { role: 'core' }), dev('c2', 'Core 2', { role: 'core' }), link('1', 'w', 'c1', sp), link('2', 'c1', 'c2', { link_speed: '100 Gbps' })];
+    expect(ids(cells, 'oversubscription')).toEqual([]);
+  });
+
+  it('blast radius from several devices, and every link walked is reported', () => {
+    const cells = [dev('a', 'A'), dev('b', 'B'), dev('c', 'C'), dev('d', 'D'), link('1', 'a', 'c'), link('2', 'b', 'c'), link('3', 'c', 'd'), link('4', 'a', 'd')];
+    const r = blastRadius(cells, ['a', 'b'], 'downstream');
+    expect([...r.reached.keys()].sort()).toEqual(['c', 'd']);
+    expect([...r.links].sort()).toEqual(['1', '2', '3', '4']);
+  });
+});

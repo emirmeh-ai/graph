@@ -162,8 +162,8 @@ export function App() {
 
   // Opening the schedule on a phone replaces the animation card (the toolbar's Animate button does the reverse).
   useEffect(() => {
-    if (below && scheduleOpen) setAnimationOpen(false);
-  }, [below, scheduleOpen]);
+    if (below && (scheduleOpen || reviewOpen)) setAnimationOpen(false);
+  }, [below, scheduleOpen, reviewOpen]);
 
   const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, reviewOpen, animationOpen, updateShown, welcomeShown, minimap]);
   // The canvas is full-bleed; the engine aims Fit and insert-at-centre at the area the cards leave free.
