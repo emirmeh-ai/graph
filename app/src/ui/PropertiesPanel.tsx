@@ -87,7 +87,7 @@ function ChoiceRow<T extends string>({ label, value, choices, onCommit }: { labe
       <span className="block">{label}</span>
       <div role="group" aria-label={label} className="mt-1 flex flex-wrap gap-1">
         {choices.map((c) => (
-          <Button key={c.value} variant="outline" active={c.value === value} onClick={() => onCommit(c.value)} className="flex-1">
+          <Button key={c.value} variant="outline" active={c.value === value} onClick={() => c.value !== value && onCommit(c.value)} className="flex-1">
             {c.label}
           </Button>
         ))}

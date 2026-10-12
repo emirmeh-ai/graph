@@ -32,7 +32,7 @@ describe('styling helpers', () => {
   });
 
   it('node color patch sets a tinted fill and a full-color stroke', () => {
-    expect(nodeColorPatch('#22d3ee')).toEqual({ fillColor: tint('#22d3ee', 0.15), strokeColor: '#22d3ee' });
+    expect(nodeColorPatch('#22d3ee')).toEqual({ fillColor: tint('#22d3ee', 0.15), strokeColor: '#22d3ee', fontColor: null });
   });
 
   it('shape patch clears the keys of the old shape', () => {
@@ -108,6 +108,13 @@ describe('engine.styleSelection', () => {
     engine.undo();
     expect(cell('a').style.strokeColor).toBeUndefined();
     expect(cell('b').style.strokeColor).toBeUndefined();
+  });
+
+  it('a patch that changes nothing adds no undo step', () => {
+    load();
+    engine.select(['a']);
+    engine.styleSelection({ rounded: 1 }, 'vertex');
+    expect(engine.canUndo()).toBe(false);
   });
 
   it('exposes the style on getCells for the panel', () => {

@@ -1689,7 +1689,9 @@ export class MaxGraphEngine implements DiagramEngine {
           if (value === null) delete style[key];
           else style[key] = value;
         }
-        model.setStyle(cell, style as CellStyle);
+        const before = (cell.getStyle() as Record<string, unknown> | null) ?? {};
+        const unchanged = Object.keys(style).length === Object.keys(before).length && Object.entries(style).every(([k, v]) => before[k] === v);
+        if (!unchanged) model.setStyle(cell, style as CellStyle); // an identical style would only add an empty undo step
         if (options?.label !== undefined) this.setLabelText(cell.getId() as string, options.label);
       }
     } finally {

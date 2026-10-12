@@ -15,9 +15,9 @@ export function tint(hex: string, amount: number): string {
   return `#${to((n >> 16) & 255)}${to((n >> 8) & 255)}${to(n & 255)}`;
 }
 
-/** A shape color: a light tinted fill with the full color as its outline. */
+/** A shape color: a light tinted fill with the full color as its outline. An authored font color is dropped so the ink follows the new fill. */
 export function nodeColorPatch(hex: string): StylePatch {
-  return { fillColor: tint(hex, 0.15), strokeColor: hex };
+  return { fillColor: tint(hex, 0.15), strokeColor: hex, fontColor: null };
 }
 
 /** Keys a shape kind owns; cleared before another kind is applied. */
