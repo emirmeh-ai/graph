@@ -76,7 +76,8 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
   const [blast, setBlast] = useState<{ from: string[]; reached: [string, number][] } | null>(null);
   const base = useId();
   const radioName = useId();
-  const [baseline, setBaseline] = useState<{ name: string; cells: CellInfo[] } | null>(null);
+  const compareId = useId();
+  const [baseline, setBaseline] = useState<{ name: string; cells: CellInfo[]; pages: number } | null>(null);
   const diff = useMemo(() => (baseline ? compareDiagrams(baseline.cells, cells) : null), [baseline, cells]);
 
   // A result describes the diagram it was computed from; after an edit it would show stale or deleted devices.
@@ -141,8 +142,10 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
         )}
       </div>
 
-      <section aria-label="Compare" className="rounded-card border border-border p-3">
-        <h3 className="text-body font-semibold text-text">Compare</h3>
+      <section aria-labelledby={compareId} className="rounded-card border border-border p-3">
+        <h3 id={compareId} className="text-body font-semibold text-text">
+          Compare
+        </h3>
         <p className="text-small text-text-muted">Pick an earlier or proposed diagram file. It is read in memory; your open diagram and its autosave are not touched.</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button
@@ -156,14 +159,19 @@ export function ReviewPanel({ engine, controller }: { engine: DiagramEngine; con
           </Button>
           {baseline && (
             <>
-              <span className="text-small text-text-muted">Baseline: {baseline.name}</span>
+              <span className="text-small text-text-muted">Baseline: {baseline.name}{baseline.pages > 1 ? ` (page 1 of ${baseline.pages})` : ''}</span>
               <Button variant="outline" onClick={() => setBaseline(null)}>
                 Stop comparing
               </Button>
             </>
           )}
         </div>
-        <div aria-live="polite">{diff && <DiffView diff={diff} onFocus={(ids) => engine.select(ids)} />}</div>
+        {diff && (
+          <p role="status" className="mt-2 text-body text-text">
+            {diff.added.length} added, {diff.removed.length} removed, {diff.changed.length} changed; {diff.newFindings.length} new and {diff.resolvedFindings.length} resolved findings.
+          </p>
+        )}
+        {diff && <DiffView diff={diff} onFocus={(ids) => engine.select(ids)} />}
       </section>
 
       <details className="rounded-card border border-border p-3 text-small text-text-muted" open>
@@ -237,7 +245,7 @@ function ChangeList({ title, items, onFocus, canFocus }: { title: string; items:
             {c.kind === 'link' ? 'Link' : 'Device'} {c.name}
             {c.what.length > 0 && <span className="text-text-muted">: {c.what.join('; ')}</span>}{' '}
             {canFocus && (
-              <button type="button" className="underline" onClick={() => onFocus([c.id])}>
+              <button type="button" className="underline" aria-label={`Focus ${c.name}`} onClick={() => onFocus([c.id])}>
                 Focus
               </button>
             )}

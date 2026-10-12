@@ -46,14 +46,17 @@ export function compareDiagrams(baseline: readonly CellInfo[], current: readonly
   /** Baseline device id -> current device id. */
   const map = new Map<string, string>();
   const used = new Set<string>();
+  // Names first: files drawn apart often number their cells alike, so a shared id alone proves nothing.
   for (const n of b.nodes.values()) {
-    if (c.nodes.has(n.id) && !used.has(n.id)) (map.set(n.id, n.id), used.add(n.id));
-  }
-  for (const n of b.nodes.values()) {
-    if (map.has(n.id)) continue;
     const bs = bNames.get(n.name) ?? [];
-    const cs = (cNames.get(n.name) ?? []).filter((id) => !used.has(id));
+    const cs = cNames.get(n.name) ?? [];
     if (bs.length === 1 && cs.length === 1) (map.set(n.id, cs[0]!), used.add(cs[0]!));
+  }
+  // Then the same id, but only for a device whose name the other side lacks and whose role is unchanged (a rename).
+  for (const n of b.nodes.values()) {
+    if (map.has(n.id) || used.has(n.id)) continue;
+    const other = c.nodes.get(n.id);
+    if (other && other.guess.role === n.guess.role && !bNames.has(other.name) && !cNames.has(n.name)) (map.set(n.id, n.id), used.add(n.id));
   }
 
   const added: Change[] = [];
@@ -86,19 +89,31 @@ export function compareDiagrams(baseline: readonly CellInfo[], current: readonly
   const cLinks = new Map<string, typeof c.edges>();
   for (const e of c.edges) cLinks.set(pair(e.source, e.target), [...(cLinks.get(pair(e.source, e.target)) ?? []), e]);
 
+  const sig = (e: { bps: number | null; label: string; cell: CellInfo }) => `${e.bps ?? ''}|${e.label.trim()}|${(e.cell.attrs.vlan ?? '').trim()}`;
   for (const [key, es] of cLinks) {
-    const old = bLinks.get(key) ?? [];
-    es.forEach((e, i) => {
+    const old = [...(bLinks.get(key) ?? [])];
+    // Parallel links: pair identical ones first, so deleting or reordering one does not blame its neighbour.
+    const pairs = new Map<(typeof es)[number], (typeof old)[number] | undefined>();
+    for (const e of es) {
+      const i = old.findIndex((o) => sig(o) === sig(e));
+      if (i >= 0) pairs.set(e, old.splice(i, 1)[0]);
+    }
+    for (const e of es) if (!pairs.has(e)) pairs.set(e, old.shift());
+    for (const [e, was] of pairs) {
       const name = linkName(c, e.source, e.target);
-      const was = old[i];
-      if (!was) return added.push({ id: e.id, name, kind: 'link', what: [] });
+      if (!was) {
+        added.push({ id: e.id, name, kind: 'link', what: [] });
+        continue;
+      }
       const what: string[] = [];
       if (was.bps !== e.bps) what.push(`speed ${was.cell.attrs.link_speed || 'none'} to ${e.cell.attrs.link_speed || 'none'}`);
-      if (was.label !== e.label) what.push(`label "${was.label}" to "${e.label}"`);
-      if ((was.cell.attrs.vlan ?? '') !== (e.cell.attrs.vlan ?? '')) what.push(`vlan ${was.cell.attrs.vlan || 'none'} to ${e.cell.attrs.vlan || 'none'}`);
+      if (was.label.trim() !== e.label.trim()) what.push(`label "${was.label}" to "${e.label}"`);
+      const wv = (was.cell.attrs.vlan ?? '').trim();
+      const ev = (e.cell.attrs.vlan ?? '').trim();
+      if (wv !== ev) what.push(`vlan ${wv || 'none'} to ${ev || 'none'}`);
       if (what.length) changed.push({ id: e.id, name, kind: 'link', what });
-    });
-    for (const was of old.slice(es.length)) removed.push({ id: was.id, name: linkName(b, was.source, was.target), kind: 'link', what: [] });
+    }
+    for (const was of old) removed.push({ id: was.id, name: linkName(b, was.source, was.target), kind: 'link', what: [] });
   }
   for (const [key, es] of bLinks) {
     if (cLinks.has(key)) continue;

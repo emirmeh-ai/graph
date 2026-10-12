@@ -2,40 +2,56 @@ feature,area,priority,original,clone,notes
 Animated data-flow playback (play/pause),animation,must,yes,yes,Phase 2 done
 Link speed on edges + speed-scaled dots/labels,animation,must,yes,yes,calibrated to reference
 Flow mode: Continuous (every edge flows),animation,should,yes,partial,current behaviour; no mode switch UI
-Flow mode: Causal (ripples in order),animation,should,yes,no,needs edge ordering from source nodes
-Flow mode: Scenario (narrated steps),animation,should,yes,no,same as Phase 3 scenes
-Presentation / full-screen playback,present,must,yes,no,Phase 3a not started
-Embed live animated diagram,share,should,yes,no,Phase 3b not started
-Shareable link (diagram in URL fragment),share,must,yes,no,easy win; compress + base64 in #hash
-Animated GIF export,export,should,yes,no,Phase 3c
-Video export,export,should,yes,no,Phase 3c; WebCodecs
+Flow mode: Causal (ripples in order),animation,should,yes,yes,anim/causal.ts
+Flow mode: Scenario (narrated steps),animation,should,yes,partial,scenes + present exist; match to their Scenario mode unverified
+Presentation / full-screen playback,present,must,yes,yes,Phase 3a merged 2026-10-09
+Embed live animated diagram,share,should,yes,partial,viewer built; no Copy embed code menu entry
+Shareable link (diagram in URL fragment),share,must,yes,yes,io/share.ts
+Animated GIF export,export,should,yes,yes,Phase 3c
+Video export,export,should,yes,partial,"WebM only, no MP4"
 PNG / SVG / PDF export,export,must,yes,yes,
 VSDX export + import,export,could,no,yes,we lead
 Mermaid import,import,must,yes,yes,
-Terraform import,import,must,yes,partial,works; no Import-menu entry
+Terraform import,import,must,yes,yes,
 CDP/LLDP import,import,could,no,yes,we lead
 Cable schedule,network,could,no,yes,we lead
 Orthogonal auto-routing + line hops,editing,should,partial,yes,we lead
 Official AWS/GCP/Azure/Cloudflare icons built in,icons,must,yes,partial,user-imported packs by design + cloud/infra/kit sets added; counts far below 805/238/638/9
 Built-in component catalog with search,icons,must,yes,partial,check palette search + category coverage
 Databases/data/devops/SaaS logo sets,icons,should,yes,partial,2b099ec added infra/kit sets; compare coverage
-Basic shapes (rect round ellipse diamond triangle hexagon cylinder text),editing,must,yes,partial,no hexagon/triangle/diamond check
-Group / Note shapes,editing,should,yes,partial,group yes; note unverified
-Freehand pen tool,editing,could,yes,no,
-Freestanding line / arrow tools,editing,could,yes,no,
-Hand (pan) tool,editing,should,yes,no,we have select/connect only
-Minimap,editing,should,yes,no,
-Zoom in/out/fit buttons,editing,should,yes,partial,fit exists; verify on-canvas buttons
-Reusable stencils (save selection; import/export json),editing,should,yes,no,
-Compare architecture (before/after),analysis,could,yes,no,unknown behaviour; need to open it
-Insights panel,analysis,could,yes,no,unknown behaviour; privacy page mentions it
+Basic shapes (rect round ellipse diamond triangle hexagon cylinder text),editing,must,yes,yes,LeftRail presets
+Group / Note shapes,editing,should,yes,yes,
+Freehand pen tool,editing,could,yes,yes,Tool type pen
+Freestanding line / arrow tools,editing,could,yes,yes,
+Hand (pan) tool,editing,should,yes,yes,
+Minimap,editing,should,yes,yes,ui/Minimap.tsx
+Zoom in/out/fit buttons,editing,should,yes,yes,
+Reusable stencils (save selection; import/export json),editing,should,yes,yes,io/stencils.ts
+Compare architecture (before/after),analysis,could,yes,yes,Compare with a file inside Design check; first page only
+Insights panel,analysis,could,yes,yes,is the Design check panel
 Native file save (own format),io,must,yes,yes,.drawio vs .gravel; .gravel import dropped
 .drawio compatibility,io,must,no,yes,we lead
-Autosave local + corruption recovery copies (3),io,should,yes,partial,autosave yes; recovery copies no
+Autosave local + corruption recovery copies (3),io,should,yes,yes,MAX_RECOVERY=3
 Offline installable PWA,platform,must,yes,yes,
 Desktop (Tauri) + Docker,platform,could,no,yes,we lead; uncompiled per notes
 Light/dark theme,ui,should,yes,yes,
-Help: shortcuts / about,ui,should,yes,partial,verify
-First-run welcome + storage note,ui,could,yes,no,
+Help: shortcuts / about,ui,should,yes,no,They have a shortcut dialog; none found here
+First-run welcome + storage note,ui,could,yes,yes,WelcomeNote.tsx
 No login / no server,privacy,must,yes,yes,
 Live collaboration,share,could,no,no,neither
+Architecture review: findings with confidence (SPOF etc),analysis,should,yes,yes,"Design check, feature/design-check 2026-10-12; own rules, own name"
+Blast radius (downstream/upstream/both),analysis,could,yes,yes,selects the reached devices
+Export review,analysis,could,yes,yes,Markdown and CSV
+New from template,io,should,yes,no,template list unseen
+Replay a trace,animation,could,yes,no,behaviour unseen
+Import infrastructure,import,could,yes,no,unseen; we have CDP/LLDP
+Insert image,editing,should,yes,no,
+Copy embed code (File menu),share,should,yes,no,viewer exists
+Portable HTML export (offline interactive viewer),export,should,yes,no,reuse embed viewer
+Record screen export,export,could,yes,no,getDisplayMedia
+Terraform/OpenTofu export (beta scaffold),export,could,yes,no,
+Canvas background styles + snap to grid,ui,could,yes,no,Dots/Lines/Cross/None
+Edge animation Pulse style + density,animation,could,yes,no,we have particle and dash
+Laser pointer in Present (L),present,could,yes,no,
+Duplicate Ctrl+D / Fit F shortcuts,editing,could,yes,no,
+Repository kit,io,could,yes,no,unseen

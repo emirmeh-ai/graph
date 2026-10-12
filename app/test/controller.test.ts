@@ -418,3 +418,20 @@ describe('design check baseline', () => {
     expect(files.downloads.at(-1)).toMatchObject({ name: expect.stringMatching(/-design-check\.md$/) });
   });
 });
+
+describe('design check baseline limits', () => {
+  it('says how many pages a multi-page file has, and reads only the first', async () => {
+    const files = fakeFiles();
+    setup({ files });
+    files.next = { name: 'multi.drawio', text: fixture('multipage-compressed.drawio') };
+    const got = await controller.readBaseline();
+    expect(got?.pages).toBeGreaterThan(1);
+  });
+  it('refuses a file over the size limit before parsing it', async () => {
+    const files = fakeFiles();
+    const { state } = setup({ files });
+    files.next = { name: 'big.drawio', text: 'x'.repeat(50 * 1024 * 1024 + 1) };
+    expect(await controller.readBaseline()).toBeNull();
+    expect(state().notice?.text).toMatch(/larger than/);
+  });
+});

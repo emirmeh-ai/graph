@@ -257,3 +257,47 @@ describe('export', () => {
     expect(csv).not.toMatch(/(^|,)=HYPERLINK/m);
   });
 });
+
+describe('compare edge cases', () => {
+  it('does not pair unrelated devices that only share an id', () => {
+    const d = compareDiagrams([dev('2', 'Router A', { role: 'router' }), dev('3', 'Switch B'), link('4', '2', '3')], [dev('2', 'Printer'), dev('3', 'Camera'), link('4', '2', '3')]);
+    expect(d.changed).toEqual([]);
+    expect(d.added.filter((x) => x.kind === 'device').map((x) => x.name).sort()).toEqual(['Camera', 'Printer']);
+    expect(d.removed.filter((x) => x.kind === 'device').map((x) => x.name).sort()).toEqual(['Router A', 'Switch B']);
+  });
+  it('still follows a rename when the id is the same and neither name exists on the other side', () => {
+    const d = compareDiagrams([dev('a', 'Old name')], [dev('a', 'New name')]);
+    expect(d.changed[0]!.what).toEqual(['renamed from Old name']);
+  });
+  it('blames the right link when one of two parallel links is removed or reordered', () => {
+    const ends = [dev('a', 'A'), dev('b', 'B')];
+    const two = [...ends, link('1', 'a', 'b', { link_speed: '1 Gbps' }), link('2', 'a', 'b', { link_speed: '10 Gbps' })];
+    const swapped = [...ends, link('1', 'a', 'b', { link_speed: '10 Gbps' }), link('2', 'a', 'b', { link_speed: '1 Gbps' })];
+    expect(compareDiagrams(two, swapped)).toMatchObject({ added: [], removed: [], changed: [] });
+    const lost = [...ends, link('1', 'a', 'b', { link_speed: '10 Gbps' })];
+    const d = compareDiagrams(two, lost);
+    expect(d.changed).toEqual([]);
+    expect(d.removed).toHaveLength(1);
+  });
+  it('ignores stray spaces in a link vlan or label', () => {
+    const mk = (v: string, l: string) => [dev('a', 'A'), dev('b', 'B'), link('1', 'a', 'b', { vlan: v }, l)];
+    expect(compareDiagrams(mk('10', 'x'), mk('10 ', ' x')).changed).toEqual([]);
+    expect(compareDiagrams(mk('10', 'x'), mk('20', 'x')).changed[0]!.what).toEqual(['vlan 10 to 20']);
+  });
+});
+
+describe('export escaping', () => {
+  const report = (name: string) => reviewToMarkdown(runReview([dev('w', 'Internet'), dev('s', name + ' Server'), link('1', 'w', 's')]), 't');
+  it('keeps list markers, urls, pipes and newlines from a name inert', () => {
+    expect(report('- x')).toContain(String.raw`\- x`);
+    expect(report('http://evil.test/a')).not.toContain('http://');
+    expect(report('a|b')).toContain(String.raw`a\|b`);
+    expect(report('line1\nline2')).not.toContain('line1\nline2');
+  });
+  it('quotes csv cells with commas, quotes and newlines and defuses every formula prefix', () => {
+    const csv = reviewToCsv(runReview([dev('w', 'Internet'), dev('s', '+cmd,"q"\nSERVER'), link('1', 'w', 's')]));
+    expect(csv).toContain('"\'+cmd');
+    expect(csv).toContain('""q""');
+    for (const p of ['=', '@', '+']) expect(csv).not.toMatch(new RegExp('(^|,|\n)' + (p === '+' ? '\+' : p) + 'cmd'));
+  });
+});

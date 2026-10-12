@@ -4,7 +4,13 @@ import type { ReviewResult } from './types';
 import { LENSES } from './types';
 
 /** Device names and findings come from the user's file, so anything that could be read as Markdown syntax is escaped. */
-const md = (s: string): string => s.replace(/[\\`*_{}[\]<>|#]/g, '\\$&').replace(/\r?\n/g, ' ');
+const md = (s: string): string =>
+  s
+    .replace(/\r?\n/g, ' ')
+    .replace(/[\\`*_{}[\]<>|#~!&]/g, '\\$&')
+    // A name that starts like a list item, rule or ordered list, or holds a bare URL, must stay plain text.
+    .replace(/^(\s*)([-+=]|\d+\.)/, '$1\\$2')
+    .replace(/:\/\//g, ':\\//');
 
 const LENS_LABEL = new Map(LENSES.map((l) => [l.id, l.label]));
 

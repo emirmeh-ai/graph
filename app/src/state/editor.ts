@@ -602,12 +602,15 @@ export class EditorController {
    * Reads a diagram file to compare against. It is parsed in a scratch engine, so the open diagram, its autosave and its
    * file handle are not touched. Null when the user cancels or the file cannot be read (a notice says why).
    */
-  async readBaseline(): Promise<{ name: string; cells: CellInfo[] } | null> {
+  async readBaseline(): Promise<{ name: string; cells: CellInfo[]; pages: number } | null> {
     try {
       const picked = await this.files.open();
       if (!picked) return null;
+      if (picked.text.length > MAX_IMPORT_BYTES) throw new Error(`the file is larger than ${MAX_IMPORT_BYTES / 1024 / 1024} MB`);
       const file = await parseDrawioFile(picked.text);
-      return { name: picked.name, cells: this.engine.cellsOfModel(file.pages[0]!.modelXml) };
+      if (!file.pages.length) throw new Error('the file has no pages');
+      // Like opening a file, only the first page is read; `pages` lets the panel say so.
+      return { name: picked.name, cells: this.engine.cellsOfModel(file.pages[0]!.modelXml), pages: file.pages.length };
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not read the baseline file: ${message(e)}` } });
       return null;
