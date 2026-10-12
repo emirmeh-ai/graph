@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
+import { LABEL_TEXT_LIGHT, MaxGraphEngine } from '../src/engine/MaxGraphEngine';
 import { autoInk, luminanceOf } from '../src/engine/contentColors';
 import { openDocument } from '../src/io/document';
 import type { Theme } from '../src/engine/DiagramEngine';
@@ -110,7 +110,8 @@ describe('light theme ink on authored fills', () => {
     expect(contrast('#000000', '#dae8fc')).toBeGreaterThanOrEqual(4.5);
     expect(s.get('own')!.fontColor).toBe('#ff0000');
     expect(s.get('plain')!.fontColor).toBe('#000000');
-    expect(s.get('e')!.fontColor).toBe('#000000');
+    // Connector labels use the GravelGraph pill ink in the light theme, not plain black.
+    expect(s.get('e')!.fontColor).toBe(LABEL_TEXT_LIGHT);
   });
 
   it('screen ink matches in light and dark for the same authored fill', () => {

@@ -56,6 +56,8 @@ export default defineConfig({
   },
   test: {
     include: ['test/**/*.test.ts'],
+    // React's production build has no `act`; a shell with NODE_ENV=production would fail every UI test.
+    env: { NODE_ENV: 'test' },
     // jsdom globals are installed by hand: vitest's own jsdom environment blocks node:fs.
     setupFiles: ['../packages/drawio/test/setup-dom.ts'],
   },
