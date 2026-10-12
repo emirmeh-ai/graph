@@ -7,6 +7,9 @@ export type StylePatch = Record<string, string | number | null>;
 /** Accent swatches for shapes. Content colors, never themed. */
 export const NODE_COLORS = ['#22d3ee', '#38bdf8', '#818cf8', '#a78bfa', '#f472b6', '#fb7185', '#fbbf24', '#34d399', '#94a3b8'];
 
+/** How far a shape's fill is mixed toward white: 0.85 leaves a 15% wash of the chosen color. */
+export const FILL_TINT = 0.85;
+
 /** "#rrggbb" mixed toward white by `amount` (0 = the color, 1 = white). */
 export function tint(hex: string, amount: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -35,14 +38,14 @@ export function recolorIconImage(image: string | undefined, hex: string): string
  * Icon nodes (`shape=image`) ignore fill and stroke: a built-in icon gets its tile recolored, other artwork gets the image background and border.
  */
 export function nodeColorPatch(hex: string, style?: Record<string, string>): StylePatch {
-  const patch: StylePatch = { fillColor: tint(hex, 0.15), strokeColor: hex, fontColor: null };
+  const patch: StylePatch = { fillColor: tint(hex, FILL_TINT), strokeColor: hex, fontColor: null };
   if (style?.shape === 'image') {
     const image = recolorIconImage(style.image, hex);
     if (image) {
       patch.image = image;
       patch.imageBorder = hex; // read back by nodeColorOf, so the swatch shows the chosen color
     } else {
-      patch.imageBackground = tint(hex, 0.15);
+      patch.imageBackground = tint(hex, FILL_TINT);
       patch.imageBorder = hex;
     }
   }
