@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { normalize } from '@graph/drawio/diff';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
-import { BRANCHES, NODE_COLORS, PROTOCOLS, branchOf, branchPatch, nodeColorOf, nodeColorPatch, shapeOf, shapePatch, tint } from '../src/ui/styling';
+import { BRANCHES, NODE_COLORS, PROTOCOLS, branchOf, branchPatch, nodeColorOf, nodeColorPatch, recolorIconImage, shapeOf, shapePatch, tint } from '../src/ui/styling';
 
 let engine: MaxGraphEngine;
 afterEach(() => engine?.destroy());
@@ -35,9 +35,23 @@ describe('styling helpers', () => {
     expect(nodeColorPatch('#22d3ee')).toEqual({ fillColor: tint('#22d3ee', 0.15), strokeColor: '#22d3ee', fontColor: null });
   });
 
-  it('icon nodes (shape=image) also get the image background and border', () => {
-    const p = nodeColorPatch('#f472b6', { shape: 'image' });
-    expect(p).toMatchObject({ imageBorder: '#f472b6', imageBackground: tint('#f472b6', 0.15) });
+  it('recolors the tile of a built-in icon image and leaves other art alone', () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="48" height="48" rx="11" fill="#2f6fed"/></svg>';
+    const uri = `data:image/svg+xml,${btoa(svg)}`;
+    const out = recolorIconImage(uri, '#f472b6')!;
+    expect(atob(out.slice('data:image/svg+xml,'.length))).toContain('fill="#f472b6"');
+    expect(recolorIconImage(`data:image/svg+xml,${btoa('<svg/>')}`, '#f472b6')).toBeNull();
+    expect(recolorIconImage('https://x/y.png', '#f472b6')).toBeNull();
+    expect(recolorIconImage(undefined, '#f472b6')).toBeNull();
+  });
+
+  it('icon nodes (shape=image) get the tile recolored, or a background and border for other art', () => {
+    const svg = '<svg><rect width="48" height="48" rx="11" fill="#2f6fed"/></svg>';
+    const built = nodeColorPatch('#f472b6', { shape: 'image', image: `data:image/svg+xml,${btoa(svg)}` });
+    expect(built.image).toBeTruthy();
+    expect(built).not.toHaveProperty('imageBackground');
+    const other = nodeColorPatch('#f472b6', { shape: 'image', image: 'https://x/y.png' });
+    expect(other).toMatchObject({ imageBorder: '#f472b6', imageBackground: tint('#f472b6', 0.15) });
     expect(nodeColorPatch('#f472b6')).not.toHaveProperty('imageBorder');
     expect(nodeColorOf({ shape: 'image', imageBorder: '#f472b6', strokeColor: '#000000' })).toBe('#f472b6');
   });
