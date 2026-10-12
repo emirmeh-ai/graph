@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { normalize } from '@graph/drawio/diff';
 import { MaxGraphEngine } from '../src/engine/MaxGraphEngine';
-import { BRANCHES, NODE_COLORS, PROTOCOLS, branchOf, branchPatch, nodeColorOf, nodeColorPatch, recolorIconImage, shapeOf, shapePatch, tint } from '../src/ui/styling';
+import { BRANCHES, FILL_TINT, NODE_COLORS, PROTOCOLS, branchOf, branchPatch, nodeColorOf, nodeColorPatch, recolorIconImage, shapeOf, shapePatch, tint } from '../src/ui/styling';
 
 let engine: MaxGraphEngine;
 afterEach(() => engine?.destroy());
@@ -32,7 +32,7 @@ describe('styling helpers', () => {
   });
 
   it('node color patch sets a tinted fill and a full-color stroke', () => {
-    expect(nodeColorPatch('#22d3ee')).toEqual({ fillColor: tint('#22d3ee', 0.15), strokeColor: '#22d3ee', fontColor: null });
+    expect(nodeColorPatch('#22d3ee')).toEqual({ fillColor: tint('#22d3ee', FILL_TINT), strokeColor: '#22d3ee', fontColor: null });
   });
 
   it('recolors the tile of a built-in icon image and leaves other art alone', () => {
@@ -51,7 +51,7 @@ describe('styling helpers', () => {
     expect(built.image).toBeTruthy();
     expect(built).not.toHaveProperty('imageBackground');
     const other = nodeColorPatch('#f472b6', { shape: 'image', image: 'https://x/y.png' });
-    expect(other).toMatchObject({ imageBorder: '#f472b6', imageBackground: tint('#f472b6', 0.15) });
+    expect(other).toMatchObject({ imageBorder: '#f472b6', imageBackground: tint('#f472b6', FILL_TINT) });
     expect(nodeColorPatch('#f472b6')).not.toHaveProperty('imageBorder');
     expect(nodeColorOf({ shape: 'image', imageBorder: '#f472b6', strokeColor: '#000000' })).toBe('#f472b6');
   });
@@ -97,7 +97,7 @@ describe('engine.styleSelection', () => {
     engine.select(['a']);
     engine.styleSelection(nodeColorPatch('#22d3ee'), 'vertex');
     expect(cell('a').style).toMatchObject({ strokeColor: '#22d3ee', rounded: '1' });
-    expect(cell('a').style.fillColor).toBe(tint('#22d3ee', 0.15));
+    expect(cell('a').style.fillColor).toBe(tint('#22d3ee', FILL_TINT));
     expect(cell('b').style.strokeColor).toBeUndefined();
   });
 
