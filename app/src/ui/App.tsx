@@ -20,6 +20,7 @@ import { STENCIL_DRAG_TYPE } from './StencilsSection';
 import { InspectorBody, type InspectorTab } from './Inspector';
 import { LeftRail, ShapesPanel, type FlyoutPanel } from './LeftRail';
 import { SchedulePanel } from './SchedulePanel';
+import { ReviewPanel } from './ReviewPanel';
 import { SegmentedTabs, tabId, tabPanelId } from './SegmentedTabs';
 import { EmptyState } from './EmptyState';
 import { StatusPill } from './StatusPill';
@@ -136,6 +137,7 @@ export function App() {
   const [tab, setTab] = useState<InspectorTab>('design');
   const [animationOpen, setAnimationOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   // The scenes being shown full screen; null while editing. The editor chrome is not rendered during a show.
   const [presenting, setPresenting] = useState<Scene[] | null>(null);
   const [updateShown, setUpdateShown] = useState(false);
@@ -151,7 +153,11 @@ export function App() {
     if (!session) return;
     const store = session.controller.store;
     setScheduleOpen(store.getState().scheduleOpen);
-    return store.subscribe((s) => setScheduleOpen(s.scheduleOpen));
+    setReviewOpen(store.getState().reviewOpen);
+    return store.subscribe((s) => {
+      setScheduleOpen(s.scheduleOpen);
+      setReviewOpen(s.reviewOpen);
+    });
   }, [session]);
 
   // Opening the schedule on a phone replaces the animation card (the toolbar's Animate button does the reverse).
@@ -159,13 +165,13 @@ export function App() {
     if (below && scheduleOpen) setAnimationOpen(false);
   }, [below, scheduleOpen]);
 
-  const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, animationOpen, updateShown, welcomeShown, minimap]);
+  const insets = useFreeArea(canvasRef, [!!session, railVisible, flyout, inspectorOpen, scheduleOpen, reviewOpen, animationOpen, updateShown, welcomeShown, minimap]);
   // The canvas is full-bleed; the engine aims Fit and insert-at-centre at the area the cards leave free.
   useEffect(() => {
     session?.engine.setViewInsets?.(insets);
   }, [session, insets]);
   const stackRef = useRef<HTMLDivElement>(null);
-  const reserveRight = useStackReservesRight(stackRef, [!!session, inspectorOpen, tab, scheduleOpen, animationOpen, updateShown, welcomeShown, minimap, rightOpen]);
+  const reserveRight = useStackReservesRight(stackRef, [!!session, inspectorOpen, tab, scheduleOpen, reviewOpen, animationOpen, updateShown, welcomeShown, minimap, rightOpen]);
 
   const panels: PanelToggles = {
     leftOpen,
@@ -337,6 +343,7 @@ export function App() {
                 flyout={flyout}
                 layersOpen={inspectorOpen && tab === 'layers'}
                 scheduleOpen={scheduleOpen}
+                reviewOpen={reviewOpen}
                 onFlyout={(p) => setFlyout((f) => (f === p ? null : p))}
                 onLayers={() => {
                   if (inspectorOpen && tab === 'layers') setInspectorOpen(false);
@@ -346,6 +353,7 @@ export function App() {
                   }
                 }}
                 onSchedule={() => session.controller.toggleSchedule()}
+                onReview={() => session.controller.toggleReview()}
               />
             )}
             <Drawer
@@ -424,6 +432,18 @@ export function App() {
               className="w-full max-w-5xl overflow-hidden max-md:rounded-none max-md:border-x-0 max-md:shadow-none [&>section]:border-t-0 [&>section]:bg-transparent"
             >
               <SchedulePanel engine={session.engine} controller={session.controller} />
+            </FloatingCard>
+          )}
+          {reviewOpen && (
+            <FloatingCard
+              id="review-card"
+              role="region"
+              aria-label="Design check"
+              data-stack-wide
+              zone="bottom"
+              className="max-h-[45vh] w-full max-w-5xl overflow-auto max-md:rounded-none max-md:border-x-0 max-md:shadow-none"
+            >
+              <ReviewPanel engine={session.engine} controller={session.controller} />
             </FloatingCard>
           )}
           {animationOpen && (

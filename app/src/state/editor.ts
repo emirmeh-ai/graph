@@ -45,6 +45,8 @@ export interface EditorState {
   /** Bumps on every edit and every load; views that read the diagram recompute when it changes. */
   revision: number;
   scheduleOpen: boolean;
+  /** The design check panel is open. */
+  reviewOpen: boolean;
   /** Which cables the schedule panel, its CSV and the PDF list. Back to all on open and new. */
   scheduleScope: ScheduleScope;
   /** An arrange is running (ELK is loading or laying out); the Arrange control is disabled meanwhile. */
@@ -83,6 +85,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     hasPinnedSelection: false,
     revision: 0,
     scheduleOpen: false,
+    reviewOpen: false,
     scheduleScope: ALL,
     arranging: false,
     activeLayerId: '',
@@ -615,7 +618,12 @@ export class EditorController {
   }
 
   toggleSchedule(open = !this.store.getState().scheduleOpen): void {
-    this.set({ scheduleOpen: open });
+    // The schedule and the design check are both tall bottom cards: one at a time.
+    this.set(open ? { scheduleOpen: true, reviewOpen: false } : { scheduleOpen: false });
+  }
+
+  toggleReview(open = !this.store.getState().reviewOpen): void {
+    this.set(open ? { reviewOpen: true, scheduleOpen: false } : { reviewOpen: false });
   }
 
   setTool(tool: Tool): void {

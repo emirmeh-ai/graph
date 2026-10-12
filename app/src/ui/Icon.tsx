@@ -60,6 +60,12 @@ const PATHS = {
       <path d="M16 2v4M8 2v4M3 10h18" />
     </>
   ),
+  review: (
+    <>
+      <path d="M12 3 4 6v5c0 4.5 3.2 8.2 8 10 4.8-1.8 8-5.5 8-10V6z" />
+      <path d="m9 12 2.2 2.2L15.5 10" />
+    </>
+  ),
   // Fields and disclosure
   search: <path d="m21 21-4.3-4.3M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" />,
   close: <path d="M18 6 6 18M6 6l12 12" />,
