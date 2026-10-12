@@ -30,16 +30,20 @@ export function LeftRail({
   flyout,
   layersOpen,
   scheduleOpen,
+  reviewOpen,
   onFlyout,
   onLayers,
   onSchedule,
+  onReview,
 }: {
   flyout: FlyoutPanel | null;
   layersOpen: boolean;
   scheduleOpen: boolean;
+  reviewOpen: boolean;
   onFlyout: (panel: FlyoutPanel) => void;
   onLayers: () => void;
   onSchedule: () => void;
+  onReview: () => void;
 }) {
   return (
     // The nav is a zero-size landmark wrapper (hidden below md with the rail); the absolute card positions itself against the same ancestor as before.
@@ -61,6 +65,9 @@ export function LeftRail({
       </Button>
       <Button tooltipSide="right" className={RAIL_BUTTON} aria-label="Schedule" title="Cable schedule" active={scheduleOpen} aria-pressed={undefined} aria-expanded={scheduleOpen} aria-controls={scheduleOpen ? 'schedule-card' : undefined} onClick={onSchedule}>
         <Icon name="schedule" size={18} />
+      </Button>
+      <Button tooltipSide="right" className={RAIL_BUTTON} aria-label="Design check" title="Design check" active={reviewOpen} aria-pressed={undefined} aria-expanded={reviewOpen} aria-controls={reviewOpen ? 'review-card' : undefined} onClick={onReview}>
+        <Icon name="review" size={18} />
       </Button>
     </FloatingCard>
     </nav>

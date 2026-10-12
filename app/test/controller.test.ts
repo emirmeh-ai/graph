@@ -284,6 +284,14 @@ describe('EditorController', () => {
     expect(state().scheduleOpen).toBe(true);
     controller.toggleSchedule(false);
     expect(state().scheduleOpen).toBe(false);
+    // The schedule and the design check are both tall bottom cards: opening one closes the other.
+    controller.toggleSchedule(true);
+    controller.toggleReview();
+    expect(state()).toMatchObject({ reviewOpen: true, scheduleOpen: false });
+    controller.toggleSchedule();
+    expect(state()).toMatchObject({ reviewOpen: false, scheduleOpen: true });
+    controller.toggleReview(false);
+    expect(state().scheduleOpen).toBe(true);
   });
 });
 
@@ -381,5 +389,49 @@ describe('arrange fits the view', () => {
     const fit = build(0);
     await controller.arrange('DOWN');
     expect(fit).not.toHaveBeenCalled();
+  });
+});
+
+describe('design check baseline', () => {
+  it('reads a file into cells without touching the open diagram, its name or its history', async () => {
+    const files = fakeFiles();
+    const { state } = setup({ files });
+    await controller.open().catch(() => undefined);
+    const before = { name: state().fileName, rev: state().revision, cells: engine.getCells().length };
+    files.next = { name: 'old.drawio', text: fixture('network-branch.drawio') };
+    const got = await controller.readBaseline();
+    expect(got?.name).toBe('old.drawio');
+    expect(got!.cells.filter((c) => c.kind === 'vertex').length).toBeGreaterThan(0);
+    expect({ name: state().fileName, rev: state().revision, cells: engine.getCells().length }).toEqual(before);
+  });
+  it('says so, and returns null, for a file that is not a diagram', async () => {
+    const files = fakeFiles();
+    const { state } = setup({ files });
+    files.next = { name: 'x.drawio', text: 'not xml at all' };
+    expect(await controller.readBaseline()).toBeNull();
+    expect(state().notice?.kind).toBe('error');
+  });
+  it('exports the review as a download named after the file', () => {
+    const files = fakeFiles();
+    setup({ files });
+    controller.exportReview('md', '# x');
+    expect(files.downloads.at(-1)).toMatchObject({ name: expect.stringMatching(/-design-check\.md$/) });
+  });
+});
+
+describe('design check baseline limits', () => {
+  it('says how many pages a multi-page file has, and reads only the first', async () => {
+    const files = fakeFiles();
+    setup({ files });
+    files.next = { name: 'multi.drawio', text: fixture('multipage-compressed.drawio') };
+    const got = await controller.readBaseline();
+    expect(got?.pages).toBeGreaterThan(1);
+  });
+  it('refuses a file over the size limit before parsing it', async () => {
+    const files = fakeFiles();
+    const { state } = setup({ files });
+    files.next = { name: 'big.drawio', text: 'x'.repeat(50 * 1024 * 1024 + 1) };
+    expect(await controller.readBaseline()).toBeNull();
+    expect(state().notice?.text).toMatch(/larger than/);
   });
 });

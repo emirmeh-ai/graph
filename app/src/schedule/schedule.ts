@@ -257,9 +257,9 @@ export function assignCableIds(rows: ScheduleRow[], prefix = 'C-', width = 3): A
  * A value a spreadsheet would run as a formula gets a leading apostrophe so it opens as text. A leading '-' is a
  * formula too ("-2+3+cmd|..."), unless the whole value is a plain number.
  */
-const guard = (v: string) => (/^[=+@\t\r]/.test(v) || (v.startsWith('-') && !/^-\d+(\.\d+)?$/.test(v)) ? `'${v}` : v);
+export const guard = (v: string) => (/^[=+@\t\r]/.test(v) || (v.startsWith('-') && !/^-\d+(\.\d+)?$/.test(v)) ? `'${v}` : v);
 
-const quote = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+export const quote = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 /**
  * Ordering of two rows by speed: parsed speeds ascending, then unparseable text (by text), then blanks last.

@@ -319,6 +319,8 @@ export interface DiagramEngine {
   insertFragment(fragmentXml: string, size: { w: number; h: number }, at?: Point): string[] | null;
   /** A standalone SVG preview of a piece of diagram, drawn without touching the open diagram. Null when it draws nothing. */
   renderFragmentSvg(fragmentXml: string): SvgExport | null;
+  /** The cells of a model, read in a scratch engine so this diagram, its selection and its history stay untouched. */
+  cellsOfModel(modelXml: string): CellInfo[];
   zoomIn(): void;
   zoomOut(): void;
   zoomReset(): void;

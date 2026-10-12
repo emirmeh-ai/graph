@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
+import type { CellInfo, AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { loadIcons } from '../icons';
 import { parseDrawioFile, type DrawioFile } from '@graph/drawio';
@@ -45,6 +45,8 @@ export interface EditorState {
   /** Bumps on every edit and every load; views that read the diagram recompute when it changes. */
   revision: number;
   scheduleOpen: boolean;
+  /** The design check panel is open. */
+  reviewOpen: boolean;
   /** Which cables the schedule panel, its CSV and the PDF list. Back to all on open and new. */
   scheduleScope: ScheduleScope;
   /** An arrange is running (ELK is loading or laying out); the Arrange control is disabled meanwhile. */
@@ -83,6 +85,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     hasPinnedSelection: false,
     revision: 0,
     scheduleOpen: false,
+    reviewOpen: false,
     scheduleScope: ALL,
     arranging: false,
     activeLayerId: '',
@@ -590,6 +593,30 @@ export class EditorController {
     this.files.download(scheduleToCsv(rows), `${this.baseName()}-cable-schedule.csv`, 'text/csv');
   }
 
+  /** Hands the user the design check as a Markdown or CSV file. The text is built by the caller from what the panel shows. */
+  exportReview(format: 'md' | 'csv', text: string): void {
+    this.files.download(text, `${this.baseName()}-design-check.${format}`, format === 'md' ? 'text/markdown' : 'text/csv');
+  }
+
+  /**
+   * Reads a diagram file to compare against. It is parsed in a scratch engine, so the open diagram, its autosave and its
+   * file handle are not touched. Null when the user cancels or the file cannot be read (a notice says why).
+   */
+  async readBaseline(): Promise<{ name: string; cells: CellInfo[]; pages: number } | null> {
+    try {
+      const picked = await this.files.open();
+      if (!picked) return null;
+      if (picked.text.length > MAX_IMPORT_BYTES) throw new Error(`the file is larger than ${MAX_IMPORT_BYTES / 1024 / 1024} MB`);
+      const file = await parseDrawioFile(picked.text);
+      if (!file.pages.length) throw new Error('the file has no pages');
+      // Like opening a file, only the first page is read; `pages` lets the panel say so.
+      return { name: picked.name, cells: this.engine.cellsOfModel(file.pages[0]!.modelXml), pages: file.pages.length };
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not read the baseline file: ${message(e)}` } });
+      return null;
+    }
+  }
+
   /** The schedule in the current scope: what the panel shows and what CSV and PDF export. */
   scheduleRows(): ScheduleRow[] {
     return buildSchedule(this.engine.getCells(), this.scheduleScope());
@@ -615,7 +642,12 @@ export class EditorController {
   }
 
   toggleSchedule(open = !this.store.getState().scheduleOpen): void {
-    this.set({ scheduleOpen: open });
+    // The schedule and the design check are both tall bottom cards: one at a time.
+    this.set(open ? { scheduleOpen: true, reviewOpen: false } : { scheduleOpen: false });
+  }
+
+  toggleReview(open = !this.store.getState().reviewOpen): void {
+    this.set(open ? { reviewOpen: true, scheduleOpen: false } : { reviewOpen: false });
   }
 
   setTool(tool: Tool): void {

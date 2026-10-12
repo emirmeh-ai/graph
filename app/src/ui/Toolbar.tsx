@@ -279,6 +279,16 @@ export function Toolbar({
             >
               Schedule
             </Button>
+            <Button
+              active={s.reviewOpen}
+              aria-pressed={undefined}
+              aria-expanded={s.reviewOpen}
+              aria-controls={s.reviewOpen ? 'review-card' : undefined}
+              onClick={() => controller.toggleReview()}
+              title="Design check"
+            >
+              Check
+            </Button>
             <Sep />
           </div>
         )}
