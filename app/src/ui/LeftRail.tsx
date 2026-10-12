@@ -3,6 +3,7 @@ import type { ShapeKind } from '../engine/DiagramEngine';
 import { Button } from './controls';
 import { FloatingCard } from './FloatingCard';
 import { Icon, type IconName } from './Icon';
+import { focusCanvas } from './focusCanvas';
 import { StencilsSection } from './StencilsSection';
 
 /** What the left flyout shows. Layers lives in the inspector and Schedule is the bottom card, so neither has flyout content. */
@@ -88,7 +89,7 @@ export function ShapesPanel({ controller }: { controller: EditorController }) {
             className="h-16 w-full flex-col gap-1 rounded-field border border-border px-1 text-small"
             title={`Add ${label.toLowerCase()}`}
             aria-label={`Add ${label.toLowerCase()}`}
-            onClick={() => controller.addShape(kind)}
+            onClick={() => (controller.addShape(kind), focusCanvas())}
           >
             <Icon name={icon} size={22} />
             {label}

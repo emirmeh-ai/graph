@@ -21,6 +21,7 @@ import { InspectorBody, type InspectorTab } from './Inspector';
 import { LeftRail, ShapesPanel, type FlyoutPanel } from './LeftRail';
 import { SchedulePanel } from './SchedulePanel';
 import { ReviewPanel } from './ReviewPanel';
+import { focusCanvas } from './focusCanvas';
 import { SegmentedTabs, tabId, tabPanelId } from './SegmentedTabs';
 import { EmptyState } from './EmptyState';
 import { StatusPill } from './StatusPill';
@@ -480,8 +481,6 @@ function LoadingHint() {
     </div>
   );
 }
-
-const focusCanvas = () => document.getElementById('diagram-canvas')?.focus({ preventScroll: true });
 
 /** Shown over an empty canvas, centred in the free area between the cards; it never takes pointer events, so drawing and dropping still reach the canvas. */
 function EmptyHint({

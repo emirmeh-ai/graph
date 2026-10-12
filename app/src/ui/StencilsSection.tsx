@@ -4,6 +4,7 @@ import { iconImgSrc } from '../icons';
 import type { EditorController } from '../state/editor';
 import { Button, IconButton, Input } from './controls';
 import { Icon } from './Icon';
+import { focusCanvas } from './focusCanvas';
 import { Tile } from './Tile';
 
 /** Drag type of a stencil tile; the canvas drop handler looks for it. */
@@ -92,7 +93,7 @@ export function StencilsSection({ controller }: { controller: EditorController }
               <Tile
                 label={s.name}
                 action={`Add stencil ${s.name}`}
-                onClick={() => void controller.insertStencil(s.id)}
+                onClick={() => void controller.insertStencil(s.id).then(focusCanvas)}
                 draggable
                 onDragStart={(e) => {
                   e.dataTransfer.setData(STENCIL_DRAG_TYPE, s.id);
