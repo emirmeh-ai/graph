@@ -10,7 +10,7 @@ import { CONNECTOR_TYPES, ROLES, attrChange, bulkAnimateChanges, bulkSpeedChange
 import { composing } from './scheduleKeys';
 import { Section, useSectionState } from './Section';
 import { SpeedField } from './SpeedField';
-import { BRANCH_CHOICES, NODE_COLORS, PROTOCOLS, ROUTING_CHOICES, SHAPE_CHOICES, branchOf, branchPatch, nodeColorPatch, routingOf, shapeOf, shapePatch } from './styling';
+import { BRANCH_CHOICES, NODE_COLORS, PROTOCOLS, ROUTING_CHOICES, SHAPE_CHOICES, branchOf, branchPatch, nodeColorOf, nodeColorPatch, routingOf, shapeOf, shapePatch } from './styling';
 
 /** Commits on blur or Enter, reverts on Escape; never per keystroke, so one edit is one undo step. */
 function TextField({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {
@@ -215,11 +215,11 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
             'Style',
             <>
               <ColorField
-                key={`${model.cell.id}:color:${model.cell.style?.strokeColor ?? ''}`}
+                key={`${model.cell.id}:color:${nodeColorOf(model.cell.style) ?? ''}`}
                 label="Color"
-                value={normalizeHex(model.cell.style?.strokeColor ?? '') ?? NODE_COLORS[8]}
+                value={normalizeHex(nodeColorOf(model.cell.style) ?? '') ?? NODE_COLORS[8]}
                 swatches={NODE_COLORS}
-                onCommit={(hex) => engine.styleSelection(nodeColorPatch(hex), 'vertex')}
+                onCommit={(hex) => engine.styleSelection(nodeColorPatch(hex, model.cell.style), 'vertex')}
               />
               <SelectField
                 key={`${model.cell.id}:shape:${shapeOf(model.cell.style)}`}

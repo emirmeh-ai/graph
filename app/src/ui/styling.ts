@@ -15,9 +15,43 @@ export function tint(hex: string, amount: number): string {
   return `#${to((n >> 16) & 255)}${to((n >> 8) & 255)}${to(n & 255)}`;
 }
 
-/** A shape color: a light tinted fill with the full color as its outline. An authored font color is dropped so the ink follows the new fill. */
-export function nodeColorPatch(hex: string): StylePatch {
-  return { fillColor: tint(hex, 0.15), strokeColor: hex, fontColor: null };
+const IMAGE_PREFIX = 'data:image/svg+xml,';
+const TILE_RECT = /(<rect width="48" height="48" rx="11" fill=")#[0-9a-f]{6}(")/i;
+
+/** An embedded icon image with its color tile swapped for `hex`; null when it is not one of the built-in tiles (pack art, imports). */
+export function recolorIconImage(image: string | undefined, hex: string): string | null {
+  if (!image?.startsWith(IMAGE_PREFIX)) return null;
+  try {
+    const svg = atob(image.slice(IMAGE_PREFIX.length));
+    if (!TILE_RECT.test(svg)) return null;
+    return IMAGE_PREFIX + btoa(svg.replace(TILE_RECT, `$1${hex}$2`));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A shape color: a light tinted fill with the full color as its outline. An authored font color is dropped so the ink follows the new fill.
+ * Icon nodes (`shape=image`) ignore fill and stroke: a built-in icon gets its tile recolored, other artwork gets the image background and border.
+ */
+export function nodeColorPatch(hex: string, style?: Record<string, string>): StylePatch {
+  const patch: StylePatch = { fillColor: tint(hex, 0.15), strokeColor: hex, fontColor: null };
+  if (style?.shape === 'image') {
+    const image = recolorIconImage(style.image, hex);
+    if (image) {
+      patch.image = image;
+      patch.imageBorder = hex; // read back by nodeColorOf, so the swatch shows the chosen color
+    } else {
+      patch.imageBackground = tint(hex, 0.15);
+      patch.imageBorder = hex;
+    }
+  }
+  return patch;
+}
+
+/** The outline color a node shows, for the color field. */
+export function nodeColorOf(style: Record<string, string> | undefined): string | undefined {
+  return style?.shape === 'image' ? style.imageBorder : style?.strokeColor;
 }
 
 /** Keys a shape kind owns; cleared before another kind is applied. */
