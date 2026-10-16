@@ -1,9 +1,17 @@
-import { createStore, del, get, set, update } from 'idb-keyval';
+import { createStore, del, get, set, setMany, update } from 'idb-keyval';
 
 export interface AutosaveRecord {
   name: string;
   /** Full `.drawio` text. */
   text: string;
+  savedAt: number;
+  /** Which browser tab wrote it (see EditorController: a tab that finds another tab's newer write pauses instead of overwriting it). */
+  tab?: string;
+}
+
+/** The small part of the autosave record that says who wrote it and when, so a tab can check it without reading the whole diagram. */
+export interface AutosaveStamp {
+  tab?: string;
   savedAt: number;
 }
 
@@ -18,6 +26,8 @@ export const MAX_RECOVERY = 3;
 
 export interface AutosaveStorage {
   read(): Promise<AutosaveRecord | undefined>;
+  /** Optional cheap check of the last write; without it the controller reads the whole record. */
+  readStamp?(): Promise<AutosaveStamp | undefined>;
   write(record: AutosaveRecord): Promise<void>;
   clear(): Promise<void>;
   /** Keeps a copy in the ring of MAX_RECOVERY. */
@@ -37,6 +47,7 @@ export function pushRing(ring: RecoveryRecord[], record: RecoveryRecord): Recove
 }
 
 const KEY = 'current';
+const STAMP_KEY = 'current-stamp';
 const RECOVERY_KEY = 'recovery';
 
 /** IndexedDB, in this browser only. Nothing leaves the machine. */
@@ -44,8 +55,10 @@ export function indexedDbAutosave(): AutosaveStorage {
   const store = createStore('graph-autosave', 'documents');
   return {
     read: () => get<AutosaveRecord>(KEY, store),
-    write: (record) => set(KEY, record, store),
-    clear: () => del(KEY, store),
+    readStamp: () => get<AutosaveStamp>(STAMP_KEY, store),
+    // Record and stamp in one transaction, so the stamp never describes a record that is not there.
+    write: (record) => setMany([[KEY, record], [STAMP_KEY, { tab: record.tab, savedAt: record.savedAt } satisfies AutosaveStamp]], store),
+    clear: () => Promise.all([del(KEY, store), del(STAMP_KEY, store)]).then(() => undefined),
     // One read-modify-write transaction, so two overlapping pushes cannot lose an entry.
     pushRecovery: (record) => update<RecoveryRecord[]>(RECOVERY_KEY, (ring) => pushRing(ring ?? [], record), store),
     listRecovery: async () => (await get<RecoveryRecord[]>(RECOVERY_KEY, store)) ?? [],

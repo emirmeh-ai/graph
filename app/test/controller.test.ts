@@ -248,12 +248,12 @@ describe('EditorController', () => {
   it('an autosave write failure is surfaced', async () => {
     const autosave = memoryAutosave();
     autosave.write = async () => {
-      throw new Error('quota exceeded');
+      throw new Error('disk on fire');
     };
     const { state } = setup({ autosave });
     engine.addShape('rectangle');
     await vi.advanceTimersByTimeAsync(1100);
-    expect(state().notice?.text).toBe('Autosave failed: quota exceeded');
+    expect(state().notice?.text).toBe('Autosave failed: disk on fire');
   });
 
   it('newFile resets name, dirty flag and history', async () => {
@@ -432,9 +432,9 @@ describe('design check baseline limits', () => {
   it('refuses a file over the size limit before parsing it', async () => {
     const files = fakeFiles();
     const { state } = setup({ files });
-    files.next = { name: 'big.drawio', text: 'x'.repeat(50 * 1024 * 1024 + 1) };
+    files.next = { name: 'big.drawio', text: 'x'.repeat(25 * 1024 * 1024 + 1) };
     expect(await controller.readBaseline()).toBeNull();
-    expect(state().notice?.text).toMatch(/larger than/);
+    expect(state().notice?.text).toMatch(/25 MB is the most Graph opens/);
   });
 });
 

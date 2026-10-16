@@ -153,7 +153,7 @@ describe('EditorController import', () => {
     expect(state().notice!.text).toContain('not recognised');
     files.nextBinary = { name: 'big.vsdx', bytes: new Uint8Array(MAX_IMPORT_BYTES + 1) };
     await controller.importFile();
-    expect(state().notice!.text).toContain('larger than');
+    expect(state().notice!.text).toContain('25 MB is the most Graph opens');
     expect(state().dirty).toBe(false);
   });
 
