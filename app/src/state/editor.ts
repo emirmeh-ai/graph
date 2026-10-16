@@ -24,7 +24,7 @@ import {
   type StencilSummary,
 } from '../io/stencils';
 import { sanitizeSvg } from '../icons/packs/sanitizeSvg';
-import { fitImage, readImage } from '../io/images';
+import { MAX_IMAGE_BYTES, fitImage, readImage } from '../io/images';
 import { buildPortableHtml, checkViewerScript } from '../io/embed';
 import { SHARE_MAX_BYTES, SHARE_WARN_BYTES, decodeShare, encodeShare } from '../io/share';
 import { MAX_IMPORT_BYTES, type FileAccess, type FileHandle } from '../io/files';
@@ -877,6 +877,20 @@ export class EditorController {
         return false;
       }
       return true;
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not insert the picture: ${message(e)}.` } });
+      return false;
+    }
+  }
+
+  /** insertImage for a File: the size is checked before the bytes are read, so a huge file never gets loaded into memory. */
+  async insertImageFile(file: File, client?: { x: number; y: number }): Promise<boolean> {
+    if (file.size > MAX_IMAGE_BYTES) {
+      this.set({ notice: { kind: 'error', text: `Could not insert the picture: the file is larger than ${MAX_IMAGE_BYTES / 1024 / 1024} MB.` } });
+      return false;
+    }
+    try {
+      return this.insertImage(new Uint8Array(await file.arrayBuffer()), client);
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not insert the picture: ${message(e)}.` } });
       return false;

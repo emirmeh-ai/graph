@@ -109,6 +109,16 @@ describe('insert picture', () => {
     expect(engine.getCells()).toHaveLength(0);
   });
 
+  it('a file over the cap is refused before it is read', async () => {
+    const { controller, state } = setup();
+    let read = false;
+    const big = { size: MAX_IMAGE_BYTES + 1, arrayBuffer: async () => ((read = true), new ArrayBuffer(0)) } as unknown as File;
+    expect(await controller.insertImageFile(big)).toBe(false);
+    expect(read).toBe(false);
+    expect(state().notice!.text).toMatch(/8 MB/);
+    expect(await controller.insertImageFile(new File([png() as BlobPart], 'a.png'))).toBe(true);
+  });
+
   it('a drop outside the canvas inserts nothing', () => {
     const { controller } = setup();
     expect(controller.insertImage(png(), { x: -5000, y: -5000 })).toBe(false);

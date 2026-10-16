@@ -319,7 +319,7 @@ export function App() {
             if (session && file) {
               e.preventDefault();
               const at = { x: e.clientX, y: e.clientY };
-              void file.arrayBuffer().then((buf) => session.controller.insertImage(new Uint8Array(buf), at));
+              void session.controller.insertImageFile(file, at);
               return;
             }
             const stencil = e.dataTransfer.getData(STENCIL_DRAG_TYPE);

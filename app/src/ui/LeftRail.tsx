@@ -80,7 +80,7 @@ export function LeftRail({
 export async function insertPictureFromDisk(controller: EditorController): Promise<void> {
   const file = await pickImageFile();
   if (!file) return;
-  controller.insertImage(new Uint8Array(await file.arrayBuffer()));
+  await controller.insertImageFile(file);
   focusCanvas();
 }
 
