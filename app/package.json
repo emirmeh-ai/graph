@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p . && vite build",
+    "build": "tsc -p . && vite build && npm run build:viewer && node scripts/copy-viewer.mjs",
     "preview": "vite preview",
     "build:viewer": "tsc -p . && vite build -c vite.viewer.config.ts --mode lib && vite build -c vite.viewer.config.ts --mode page",
     "test": "vitest run",

@@ -67,9 +67,11 @@ export const pwaOptions: Partial<VitePWAOptions> = {
   workbox: {
     // Everything the build emits: app chunks, lazy chunks (mermaid, ...), the router worker, css, wasm, icons.
     globPatterns: ['**/*.{js,css,html,wasm,svg,png,ico,json,woff,woff2,webmanifest}'],
+    // The embed viewer (dist/viewer/) is a second app with its own service worker; the editor must not precache or answer for it.
+    globIgnores: ['viewer/**'],
     maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
     navigateFallback: 'index.html',
-    navigateFallbackDenylist: [/^\/licenses\//, /^\/healthz$/],
+    navigateFallbackDenylist: [/^\/licenses\//, /^\/healthz$/, /^\/viewer\//],
     cleanupOutdatedCaches: true,
     // Take control on first activation so the very first session is already offline-capable. skipWaiting stays off (prompt mode):
     // an updated worker waits until the user clicks Reload.

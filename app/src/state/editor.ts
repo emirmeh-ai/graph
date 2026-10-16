@@ -24,6 +24,7 @@ import {
   type StencilSummary,
 } from '../io/stencils';
 import { sanitizeSvg } from '../icons/packs/sanitizeSvg';
+import { buildPortableHtml, checkViewerScript } from '../io/embed';
 import { SHARE_MAX_BYTES, SHARE_WARN_BYTES, decodeShare, encodeShare } from '../io/share';
 import { MAX_IMPORT_BYTES, type FileAccess, type FileHandle } from '../io/files';
 
@@ -616,6 +617,33 @@ export class EditorController {
       }
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not export ${kind.toUpperCase()}: ${message(e)}` } });
+    }
+  }
+
+  /** The open diagram as text for embed code: the whole file, plus the 0-based page the viewer should show. */
+  embedSource(): { text: string; page: number } {
+    return { text: saveDocument(this.engine, this.doc), page: this.doc.activeIndex };
+  }
+
+  /**
+   * Downloads one self-contained HTML page with the viewer and the open diagram inside it. `loadViewer` returns the viewer
+   * script text (the build served beside the editor); it is checked before use. Routed edges keep the waypoints stored in the
+   * model, so the page needs no routing worker.
+   */
+  async exportPortableHtml(loadViewer: () => Promise<string>): Promise<boolean> {
+    try {
+      if (!this.engine.exportSvg()) {
+        this.set({ notice: { kind: 'error', text: 'Nothing to export: the diagram is empty.' } });
+        return false;
+      }
+      const viewerScript = checkViewerScript(await loadViewer());
+      const { text, page } = this.embedSource();
+      const base = this.baseName();
+      this.files.download(await buildPortableHtml({ title: base, text, page, viewerScript }), `${base}.html`, 'text/html');
+      return true;
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not export the web page: ${message(e)}` } });
+      return false;
     }
   }
 
