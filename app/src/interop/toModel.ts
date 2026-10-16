@@ -107,5 +107,7 @@ export function toModel(ir: IrGraph, layout: CompoundResult): string {
     const cell = `<mxCell style="${esc(styleString(style))}" edge="1" parent="1" source="${esc(e.from)}" target="${esc(e.to)}"><mxGeometry relative="1" as="geometry"/></mxCell>`;
     parts.push(wrap(e.id, e.label ?? '', attrs, cell));
   }
-  return `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${parts.join('')}</root></mxGraphModel>`;
+  // Diagram-wide settings (scenes, flow mode) live as attributes of the layer cell, like the editor writes them.
+  const layer = ir.docAttrs && Object.keys(ir.docAttrs).length ? `<object label="" id="1"${attrString(ir.docAttrs)}><mxCell parent="0"/></object>` : '<mxCell id="1" parent="0"/>';
+  return `<mxGraphModel><root><mxCell id="0"/>${layer}${parts.join('')}</root></mxGraphModel>`;
 }

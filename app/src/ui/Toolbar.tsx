@@ -50,6 +50,7 @@ const EXPORT_ITEMS: MenuEntry[] = [
   { value: 'svg', label: 'SVG' },
   { value: 'vsdx', label: 'VSDX (Visio)' },
   { value: 'html', label: 'Web page (.html, works offline)' },
+  { value: 'tf', label: 'Terraform scaffold (.tf, beta)' },
   { value: 'animation', label: 'Animation (WebM or GIF)…' },
   { separator: true },
   { value: 'copyPng', label: 'Copy as PNG image' },
@@ -208,7 +209,7 @@ export function Toolbar({
     { value: 'save', label: 'Save', shortcut: 'Ctrl+S' },
     { value: 'saveAs', label: 'Save as…', shortcut: 'Ctrl+Shift+S' },
     { separator: true },
-    { value: 'importFile', label: 'Import file (Mermaid, Terraform JSON, CDP/LLDP, .vsdx)…' },
+    { value: 'importFile', label: 'Import file (Mermaid, Terraform, CDP/LLDP, Visio, Lucidchart CSV, HAR/OpenTelemetry trace)…' },
     { value: 'importMermaid', label: 'Import Mermaid text…' },
     { value: 'importTerraform', label: 'Import Terraform JSON text…' },
     { value: 'importNeighbors', label: 'Import CDP/LLDP text…' },
@@ -492,6 +493,7 @@ export function Toolbar({
                   writeImage: (png) => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]), // a promise: see copyDiagram
                 });
               }
+              if (v === 'tf') return void controller.exportTerraform();
               if (v === 'html') return void controller.exportPortableHtml(loadViewerScript).then((ok) => ok && announce('Exported web page.'));
               const kind = v as 'svg' | 'png' | 'pdf' | 'vsdx';
               void controller.exportDiagram(kind).then(() => announce(`Exported ${kind.toUpperCase()}.`));

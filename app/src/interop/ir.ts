@@ -47,6 +47,8 @@ export interface IrGraph {
   groups: IrGroup[];
   /** Layout direction the source asked for (Mermaid `LR`, ...). Default DOWN. */
   direction?: ArrangeDirection;
+  /** Diagram-wide settings written on the layer (animation scenes, flow mode); see MaxGraphEngine documentAttr. */
+  docAttrs?: Record<string, string>;
   /** Things the importer skipped or changed; shown to the user after the import. */
   warnings: string[];
 }

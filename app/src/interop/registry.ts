@@ -3,7 +3,7 @@
  * An importer turns raw input into finished draw.io pages plus warnings; it never touches the editor.
  */
 
-export type ImportKind = 'mermaid' | 'terraform' | 'neighbors' | 'vsdx';
+export type ImportKind = 'mermaid' | 'terraform' | 'neighbors' | 'vsdx' | 'lucid' | 'trace';
 
 export interface ImportInput {
   /** File name, or a label such as "pasted text"; used for sniffing and messages. */
@@ -80,6 +80,22 @@ export const IMPORTERS: readonly ImporterEntry[] = [
     // A zip: "PK\x03\x04". The head of a binary file is passed through latin1.
     sniff: (head) => head.startsWith('PK\u0003\u0004'),
     load: async () => (await import('./vsdx')).vsdxImporter,
+  },
+  {
+    id: 'lucid',
+    label: 'Lucidchart CSV',
+    extensions: ['.csv'],
+    binary: false,
+    sniff: (head) => /line ?source/i.test(head) && /line ?destination/i.test(head),
+    load: async () => (await import('./lucid')).lucidImporter,
+  },
+  {
+    id: 'trace',
+    label: 'Request trace (HAR or OpenTelemetry JSON)',
+    extensions: ['.har', '.json'],
+    binary: false,
+    sniff: (head) => /^\s*\{\s*"log"\s*:/.test(head) || /"resourceSpans"\s*:/.test(head),
+    load: async () => (await import('./trace')).traceImporter,
   },
 ];
 

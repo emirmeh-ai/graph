@@ -43,15 +43,16 @@ Architecture review: findings with confidence (SPOF etc),analysis,should,yes,yes
 Blast radius (downstream/upstream/both),analysis,could,yes,yes,selects the reached devices
 Export review,analysis,could,yes,yes,Markdown and CSV
 New from template,io,should,yes,no,template list unseen
-Replay a trace,animation,could,yes,no,behaviour unseen
+Replay a trace,animation,could,yes,yes,HAR and OpenTelemetry JSON import as a scenario diagram; their behaviour not compared
 Import infrastructure,import,could,yes,no,unseen; we have CDP/LLDP
 Insert image,editing,should,yes,yes,Insert picture in Shapes flyout or drop a file; PNG/JPEG/SVG 8 MB; io/images.ts
 Copy embed code (File menu),share,should,yes,yes,ui/EmbedDialog.tsx; io/embed.ts
 Portable HTML export (offline interactive viewer),export,should,yes,yes,Export > Web page; viewer + diagram inlined; 1 MB diagram cap
 Record screen export,export,could,yes,no,getDisplayMedia
-Terraform/OpenTofu export (beta scaffold),export,could,yes,no,
+Terraform/OpenTofu export (beta scaffold),export,could,yes,yes,Export > Terraform scaffold; empty blocks + comments
 Canvas background styles + snap to grid,ui,could,yes,yes,View menu; per-user preference
 Edge animation Pulse style + density,animation,could,yes,yes,Pulse flow style; Fewer/Normal/More density saved with the diagram
 Laser pointer in Present (L),present,could,yes,yes,L or Laser button
 Duplicate Ctrl+D / Fit F shortcuts,editing,could,yes,no,
 Repository kit,io,could,yes,no,unseen
+Lucidchart CSV import + page picker,import,could,yes,yes,written from documented columns; not tried on a real export

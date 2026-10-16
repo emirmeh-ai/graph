@@ -42,8 +42,8 @@ afterEach(() => {
 });
 
 describe('registry', () => {
-  it('has the four importers, each loading to something with an import function', async () => {
-    expect(IMPORTERS.map((i) => i.id)).toEqual(['mermaid', 'terraform', 'neighbors', 'vsdx']);
+  it('has the six importers, each loading to something with an import function', async () => {
+    expect(IMPORTERS.map((i) => i.id)).toEqual(['mermaid', 'terraform', 'neighbors', 'vsdx', 'lucid', 'trace']);
     for (const entry of IMPORTERS) {
       const importer = await entry.load();
       expect(typeof importer.import).toBe('function');
