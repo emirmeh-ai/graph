@@ -1,3 +1,4 @@
+import { matchesIcon } from '../icons/search';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { iconImgSrc, loadIcons, type IconDef } from '../icons';
 import { ADAPTER_NOTES } from '../icons/packs/adapters';
@@ -21,7 +22,7 @@ type Library = { icons: IconDef[]; categories: string[] };
 /** Drag data type of a palette icon; the value is the icon id. The canvas accepts it (see App). */
 export const ICON_DRAG_TYPE = 'application/x-graph-icon';
 
-const matches = (icon: IconDef, q: string) => !q || `${icon.label} ${icon.category} ${icon.tags.join(' ')}`.toLowerCase().includes(q);
+const matches = matchesIcon;
 
 function IconTile({ icon, onClick, selected, draggable }: { icon: IconDef; onClick: () => void; selected?: boolean; draggable?: boolean }) {
   return (

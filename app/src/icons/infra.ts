@@ -27,7 +27,7 @@ export const INFRA_ICONS: IconDef[] = [
     `<rect ${FILL} x="5" y="28" width="38" height="12" rx="3"/><path d="M12 34h.01M24 28v-5M17 18a10 10 0 0 1 14 0M11 12a18 18 0 0 1 26 0"/>`, 'switch'),
 
   // Edge & IoT
-  icon('iot-gateway', 'IoT gateway', 'Edge & IoT', ['edge gateway', 'protocol converter', 'mqtt', 'field gateway'],
+  icon('iot-gateway', 'IoT gateway', 'Edge & IoT', ['edge gateway', 'protocol converter', 'mqtt', 'field gateway', 'iot hub', 'iot core', 'greengrass', 'mqtt broker'],
     `<rect ${FILL} x="14" y="17" width="20" height="14" rx="2"/><path d="M19 24h.01M24 24h.01M8 24h6M34 24h6M10 18l-6 6 6 6M38 18l6 6-6 6"/>`),
   icon('sensor', 'Sensor', 'Edge & IoT', ['iot', 'telemetry', 'probe', 'thermometer', 'detector'],
     `<circle ${FILL} cx="24" cy="26" r="9"/><circle cx="24" cy="26" r="2"/><path d="M12 14a17 17 0 0 1 8-6M36 14a17 17 0 0 0-8-6M24 35v7"/>`),

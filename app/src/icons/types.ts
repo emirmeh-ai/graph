@@ -10,6 +10,8 @@ export type IconCategory =
   | 'Cloud data & storage'
   | 'Cloud networking'
   | 'Cloud security & ops'
+  | 'Cloud integration'
+  | 'Cloud analytics & AI'
   | 'Datacenter'
   | 'Edge & IoT'
   | 'Endpoints & telecom';
