@@ -24,6 +24,7 @@ import { ReviewPanel } from './ReviewPanel';
 import { focusCanvas } from './focusCanvas';
 import { SegmentedTabs, tabId, tabPanelId } from './SegmentedTabs';
 import { EmptyState } from './EmptyState';
+import { TemplatesDialog, startFromTemplate } from './TemplatesDialog';
 import { StatusPill } from './StatusPill';
 import { Presentation } from './Presentation';
 import { Notices } from './Toast';
@@ -31,6 +32,7 @@ import { useSpeedBadgesPref } from './speedBadgesPref';
 import { useMinimapPref } from './minimapPref';
 import { MINIMAP_INSET, Minimap } from './Minimap';
 import { Toolbar, type PanelToggles } from './Toolbar';
+import { HelpDialog } from './HelpDialog';
 import { UpdatePrompt } from './UpdatePrompt';
 import { WelcomeNote } from './WelcomeNote';
 import { inspectorMeetsStack, useFreeArea, type Insets } from './useFreeArea';
@@ -495,13 +497,17 @@ function EmptyHint({
   onOpenIcons: () => void;
 }) {
   const revision = useStore(controller.store, (s) => s.revision);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const empty = useMemo(() => {
     void revision;
     return engine.getCells().length === 0;
   }, [engine, revision]);
   if (!empty) return null;
   return (
+    <>
+    {templatesOpen && <TemplatesDialog onPick={(t) => startFromTemplate(controller, t)} onClose={() => setTemplatesOpen(false)} />}
     <EmptyState
+      onUseTemplate={() => setTemplatesOpen(true)}
       style={{ paddingTop: insets.top, paddingRight: insets.right, paddingBottom: insets.bottom, paddingLeft: insets.left }}
       // The card unmounts as soon as the canvas has content, taking focus with it: park focus on the canvas first.
       onAddShape={() => {
@@ -514,12 +520,14 @@ function EmptyHint({
       }}
       onOpenIcons={onOpenIcons}
     />
+    </>
   );
 }
 
-function Loaded({ session: { engine, controller, anim }, panels }: { session: Session; panels: PanelToggles }) {
+export function Loaded({ session: { engine, controller, anim }, panels }: { session: Session; panels: PanelToggles }) {
   const theme = useStore(controller.store, (s) => s.theme);
   useEffect(() => applyTheme(theme), [theme]);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     // Ctrl+C / Ctrl+X / Ctrl+V: an in-app clipboard of the selected cells (same piece format as stencils).
@@ -533,6 +541,8 @@ function Loaded({ session: { engine, controller, anim }, panels }: { session: Se
     const onKey = (e: KeyboardEvent) => {
       // A modal dialog owns the keyboard: no diagram shortcuts while it is open.
       if (e.target instanceof Element && e.target.closest('[role=dialog]')) return;
+      // A modal dialog owns the keyboard even when a click inside it left focus on the body.
+      if (document.querySelector('[role=dialog][aria-modal=true]')) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && key === 's') {
@@ -565,6 +575,24 @@ function Loaded({ session: { engine, controller, anim }, panels }: { session: Se
       } else if (mod && key === 'y') {
         e.preventDefault();
         engine.redo();
+      } else if (mod && !e.altKey && !e.shiftKey && key === 'd') {
+        e.preventDefault(); // the browser's bookmark-page
+        if (onCanvasOrBody(e.target)) engine.duplicateSelection();
+      } else if (mod && !e.altKey && !e.shiftKey && key === 'a') {
+        if (!onCanvasOrBody(e.target)) return; // elsewhere the browser's select-all stays
+        e.preventDefault();
+        engine.selectAll();
+      } else if (!mod && !e.altKey && e.key === '?') {
+        if (!onCanvasOrBody(e.target) || document.querySelector('[role=dialog]')) return;
+        e.preventDefault();
+        setHelpOpen(true);
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'f') {
+        if (!onCanvasOrBody(e.target)) return;
+        e.preventDefault();
+        engine.zoomFit();
+      } else if (!mod && !e.altKey && !e.shiftKey && key === 'escape') {
+        if (e.defaultPrevented || !onCanvasOrBody(e.target) || controller.store.getState().tool === 'select') return;
+        controller.setTool('select');
       } else if (!mod && !e.altKey && !e.shiftKey && Object.hasOwn(TOOL_KEYS, key)) {
         if (!onCanvasOrBody(e.target)) return; // WCAG 2.1.4: a bare letter must not act while focus is on a control or in a menu
         controller.setTool(TOOL_KEYS[key]!);
@@ -578,5 +606,10 @@ function Loaded({ session: { engine, controller, anim }, panels }: { session: Se
     return () => window.removeEventListener('keydown', onKey);
   }, [engine, controller]);
 
-  return <Toolbar engine={engine} controller={controller} panels={panels} anim={anim} />;
+  return (
+    <>
+      <Toolbar engine={engine} controller={controller} panels={panels} anim={anim} onHelp={() => setHelpOpen(true)} />
+      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+    </>
+  );
 }

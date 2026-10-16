@@ -9,6 +9,7 @@ import { Icon, type IconName } from './Icon';
 import { focusCanvas } from './focusCanvas';
 import { ExportDialog } from './ExportDialog';
 import { ImportTextDialog, type TextImportKind } from './ImportTextDialog';
+import { TemplatesDialog, startFromTemplate } from './TemplatesDialog';
 import type { AnimationSession } from './AnimationBar';
 import { MenuButton, type MenuEntry } from './MenuButton';
 import { RecoveryDialog } from './RecoveryDialog';
@@ -127,15 +128,19 @@ export function Toolbar({
   controller,
   panels,
   anim,
+  onHelp,
 }: {
   engine: DiagramEngine;
   controller: EditorController;
   panels?: PanelToggles;
+  /** Opens the Help and shortcuts dialog; the File menu offers it only when given. */
+  onHelp?: () => void;
   /** The animation clock and overlay; without it the animation export is not offered. */
   anim?: AnimationSession;
 }) {
   const s = useStore(controller.store);
   const [importText, setImportText] = useState<TextImportKind | null>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   // Phone: the tool row scrolls sideways; fade the edge that still has hidden controls so the overflow is visible.
@@ -173,6 +178,7 @@ export function Toolbar({
 
   const fileItems: MenuEntry[] = [
     { value: 'new', label: 'New' },
+    { value: 'templates', label: 'New from template…' },
     { value: 'open', label: 'Open…', shortcut: 'Ctrl+O' },
     { value: 'save', label: 'Save', shortcut: 'Ctrl+S' },
     { value: 'saveAs', label: 'Save as…', shortcut: 'Ctrl+Shift+S' },
@@ -185,14 +191,17 @@ export function Toolbar({
     // A desktop (Tauri) window has no web address a recipient could open, so there a link would be useless.
     { value: 'shareLink', label: 'Copy share link', disabled: IN_DESKTOP_SHELL },
     { value: 'recover', label: s.recoveryCount > 0 ? `Recover earlier copy… (${s.recoveryCount})` : 'Recover earlier copy…', disabled: s.recoveryCount === 0 },
+    ...(onHelp ? [{ separator: true } as MenuEntry, { value: 'help', label: 'Help and shortcuts', shortcut: '?' } as MenuEntry] : []),
   ];
   const onFile = (v: string) => {
     if (v === 'new') confirmDiscard(controller) && controller.newFile();
+    else if (v === 'templates') setTemplatesOpen(true);
     else if (v === 'open') confirmDiscard(controller) && void controller.open();
     else if (v === 'save') void controller.save();
     else if (v === 'saveAs') void controller.saveAs();
     else if (v === 'shareLink') void controller.copyShareLink(location.origin + location.pathname + location.search, (t) => navigator.clipboard.writeText(t));
     else if (v === 'recover') setRecoveryOpen(true);
+    else if (v === 'help') onHelp?.();
     else if (confirmDiscard(controller)) {
       if (v === 'importFile') void controller.importFile();
       else setImportText(v === 'importMermaid' ? 'mermaid' : v === 'importTerraform' ? 'terraform' : 'neighbors');
@@ -451,6 +460,7 @@ export function Toolbar({
         />
       )}
       {exportOpen && anim && <ExportDialog engine={engine} controller={controller} anim={anim} onClose={() => setExportOpen(false)} />}
+      {templatesOpen && <TemplatesDialog onPick={(t) => startFromTemplate(controller, t)} onClose={() => setTemplatesOpen(false)} />}
       {importText && (
         <ImportTextDialog
           kind={importText}

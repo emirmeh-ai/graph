@@ -260,6 +260,9 @@ function restoreStyleEquals(cells: Record<string, Cell> | null | undefined): voi
 /** Diagram-wide settings kept as attributes of every layer (see documentAttr). */
 const DOCUMENT_ATTRS = ['anim_mode', 'anim_scenes'];
 
+/** How far a duplicate sits from its original, down and right, in diagram units. */
+const DUPLICATE_OFFSET = 20;
+
 export class MaxGraphEngine implements DiagramEngine {
   private readonly graph: Graph;
   private readonly container?: HTMLElement;
@@ -1416,6 +1419,18 @@ export class MaxGraphEngine implements DiagramEngine {
   select(ids: string[]): void {
     const model = this.graph.getDataModel();
     this.graph.setSelectionCells(ids.map((id) => model.getCell(id)).filter((c): c is NonNullable<typeof c> => !!c));
+  }
+
+  selectAll(): void {
+    this.graph.selectAll(this.activeLayer());
+  }
+
+  duplicateSelection(): string[] | null {
+    const piece = this.exportSelectionFragment();
+    if (!piece) return null;
+    const box = this.graph.getBoundingBoxFromGeometry(this.graph.getSelectionCells(), true);
+    const at = box ? { x: box.x + DUPLICATE_OFFSET, y: box.y + DUPLICATE_OFFSET } : undefined;
+    return this.insertFragment(piece.xml, piece, at);
   }
 
   exportSvg(margin = 10, opts: { skipBadge?: (id: string) => boolean } = {}): SvgExport | null {
