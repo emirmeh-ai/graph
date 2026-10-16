@@ -169,6 +169,15 @@ TextShape.prototype.redrawHtmlShape = function (this: TextShape) {
   div.style.padding = `${LABEL_PAD_Y}px ${LABEL_PAD_X + 1}px`;
 };
 
+// Screen edge labels with html=1 render through foreignObject (not redrawHtmlShape): the text div carries the background
+// and border, so give that div the pill's padding and radius.
+const baseCreateCss = SvgCanvas2D.createCss;
+SvgCanvas2D.createCss = (w, h, align, valign, wrap, overflow, clip, bg, border, flex, block, scale, callback) =>
+  baseCreateCss(w, h, align, valign, wrap, overflow, clip, bg, border, flex, block, scale, (dx, dy, f, item, blk, ofl) => {
+    const pill = typeof border === 'string' && PILL_BORDERS.has(border);
+    callback(dx, dy, f, item, pill ? `${blk}border-radius: ${LABEL_RADIUS}px; padding: ${LABEL_PAD_Y}px ${LABEL_PAD_X + 1}px; ` : blk, ofl);
+  });
+
 // Plain-text label backgrounds (screen for labels without html=1, and every export): the pill's padding and radius.
 const PILL_BORDERS: ReadonlySet<string> = new Set(Object.values(LABEL_PILL).map((p) => p.border));
 const baseAddTextBackground = SvgCanvas2D.prototype.addTextBackground;
