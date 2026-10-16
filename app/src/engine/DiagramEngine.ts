@@ -66,6 +66,9 @@ export interface AttributeChange {
   attrs: Record<string, string | null>;
 }
 
+/** What an export covers: everything drawn (with a margin), or exactly what the canvas shows now. */
+export type ExportArea = 'diagram' | 'view';
+
 export interface SvgExport {
   /** Standalone SVG with plain-text labels (no foreignObject), light palette, transparent background. */
   svg: string;
@@ -255,7 +258,7 @@ export interface DiagramEngine {
    * printed or shared file is readable; the canvas keeps its theme. PNG adds a white background; the PDF embeds this SVG.
    */
   /** `skipBadge`: edges whose static speed badge is left out (the animation draws the speed on its dots). */
-  exportSvg(margin?: number, opts?: { skipBadge?: (id: string) => boolean }): SvgExport | null;
+  exportSvg(margin?: number, opts?: { skipBadge?: (id: string) => boolean; area?: ExportArea }): SvgExport | null;
 
   undo(): void;
   redo(): void;

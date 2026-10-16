@@ -28,6 +28,7 @@ import type {
   CellInfo,
   ConnectorType,
   DiagramEngine,
+  ExportArea,
   DrawKind,
   EdgePreset,
   EngineEvent,
@@ -1433,16 +1434,26 @@ export class MaxGraphEngine implements DiagramEngine {
     return this.insertFragment(piece.xml, piece, at);
   }
 
-  exportSvg(margin = 10, opts: { skipBadge?: (id: string) => boolean } = {}): SvgExport | null {
+  exportSvg(margin = 10, opts: { skipBadge?: (id: string) => boolean; area?: ExportArea } = {}): SvgExport | null {
     const graph = this.graph;
     const view = graph.getView();
     // Cells that use the default colours would come out light-on-dark in the dark theme; export in the light palette.
     const theme = this.theme;
     if (theme !== 'light') this.setTheme('light');
     try {
-      const bounds = graph.getGraphBounds();
+      const all = graph.getGraphBounds();
       const state = view.getState(graph.getDataModel().getRoot()!);
-      if (!state || !bounds.width || !bounds.height) return null;
+      if (!state || !all.width || !all.height) return null;
+      // "Current view": the rectangle the canvas shows (view-space px, so scroll offsets), no margin. Cells outside it are still drawn
+      // but fall outside the viewBox. A view with no part of the diagram in it exports nothing.
+      const c = this.container;
+      const visible = opts.area === 'view' && c ? { x: c.scrollLeft, y: c.scrollTop, width: c.clientWidth, height: c.clientHeight } : null;
+      if (visible) {
+        margin = 0;
+        const apart = all.x >= visible.x + visible.width || all.x + all.width <= visible.x || all.y >= visible.y + visible.height || all.y + all.height <= visible.y;
+        if (!visible.width || !visible.height || apart) return null;
+      }
+      const bounds = visible ?? all;
       const scale = view.scale;
       const w = Math.ceil(bounds.width + 2 * margin * scale);
       const h = Math.ceil(bounds.height + 2 * margin * scale);
