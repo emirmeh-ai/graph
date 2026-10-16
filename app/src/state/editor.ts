@@ -24,6 +24,7 @@ import {
   type StencilSummary,
 } from '../io/stencils';
 import { sanitizeSvg } from '../icons/packs/sanitizeSvg';
+import { exportTerraform } from '../io/tfExport';
 import { MAX_IMAGE_BYTES, fitImage, readImage } from '../io/images';
 import { buildPortableHtml, checkViewerScript } from '../io/embed';
 import { SHARE_MAX_BYTES, SHARE_WARN_BYTES, decodeShare, encodeShare } from '../io/share';
@@ -117,6 +118,11 @@ export class EditorController {
   private timer?: ReturnType<typeof setTimeout>;
   private unsubscribe: () => void;
   private importing = false;
+  /**
+   * Set by the UI: asks which pages of a multi-page import to keep. Resolves the 0-based indexes, or null when the user cancels.
+   * Without it (tests, headless) every page is kept.
+   */
+  pagePicker?: (names: string[]) => Promise<number[] | null>;
   /** Counts loads and user edits (not router writes), so an import can tell the diagram changed under it. */
   private edits = 0;
   /** Replacing the open document (share link, recovered copy) runs one at a time, so each keeps the diagram that is really open. */
@@ -505,7 +511,7 @@ export class EditorController {
       const head = new TextDecoder('latin1').decode(picked.bytes.subarray(0, 4096));
       const entry = detectImporter(picked.name, head);
       if (!entry) {
-        this.set({ notice: { kind: 'error', text: `Could not import ${picked.name}: the format is not recognised. Use Mermaid, Terraform JSON, CDP/LLDP text or .vsdx.` } });
+        this.set({ notice: { kind: 'error', text: `Could not import ${picked.name}: the format is not recognised. Use Mermaid, Terraform JSON, CDP/LLDP text, .vsdx, a Lucidchart CSV, or a HAR or OpenTelemetry trace.` } });
         return;
       }
       const input: ImportInput = entry.binary ? { name: picked.name, bytes: picked.bytes } : { name: picked.name, text: new TextDecoder().decode(picked.bytes) };
@@ -536,6 +542,15 @@ export class EditorController {
       const entry = importerById(kind);
       const out = await (await entry.load()).import(input);
       if (!out.pages.length) throw new Error('nothing was found to import');
+      if (out.pages.length > 1 && this.pagePicker) {
+        const picked = await this.pagePicker(out.pages.map((p) => p.name));
+        if (!picked || picked.length === 0) {
+          this.set({ notice: { kind: 'info', text: 'Import cancelled. Nothing was changed.' } });
+          return;
+        }
+        const keep = new Set(picked);
+        out.pages = out.pages.filter((_, i) => keep.has(i));
+      }
       if (this.edits !== edits) {
         this.set({ notice: { kind: 'error', text: 'The diagram changed while importing, so the import was dropped. Try again.' } });
         return;
@@ -680,6 +695,18 @@ export class EditorController {
       this.set({ notice: { kind: 'error', text: `Could not export the web page: ${message(e)}` } });
       return false;
     }
+  }
+
+  /** Downloads a Terraform / OpenTofu scaffold of the shapes that carry a Terraform type. Says so, and writes nothing, when none do. */
+  exportTerraform(): boolean {
+    const result = exportTerraform(this.engine.getCells(), this.baseName());
+    if (!result.exported) {
+      this.set({ notice: { kind: 'error', text: 'No shape carries a Terraform type, so there is nothing to export. Import a Terraform plan or state file (File > Import) to get shapes that do.' } });
+      return false;
+    }
+    this.files.download(result.text, `${this.baseName()}.tf`, 'text/plain');
+    this.set({ notice: { kind: 'info', text: `Exported ${result.exported} resource${result.exported === 1 ? '' : 's'} as a ${this.baseName()}.tf scaffold (beta: review it before use).${result.skipped ? ` ${result.skipped} other shape${result.skipped === 1 ? ' was' : 's were'} left out.` : ''}` } });
+    return true;
   }
 
   /** Saves an exported animation (video or GIF) next to the other exports, named after the document. */

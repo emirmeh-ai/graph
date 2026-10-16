@@ -30,6 +30,7 @@ import { Presentation } from './Presentation';
 import { Notices } from './Toast';
 import { useSpeedBadgesPref } from './speedBadgesPref';
 import { useCanvasPrefs } from './canvasPref';
+import { PagePickerDialog, type PagePickRequest } from './PagePickerDialog';
 import { shouldReduceMotion, useKeepMotionPref } from './motionPref';
 import { useMinimapPref } from './minimapPref';
 import { MINIMAP_INSET, Minimap } from './Minimap';
@@ -552,6 +553,22 @@ export function Loaded({ session: { engine, controller, anim }, panels }: { sess
   const theme = useStore(controller.store, (s) => s.theme);
   useEffect(() => applyTheme(theme), [theme]);
   const [helpOpen, setHelpOpen] = useState(false);
+  // A multi-page import asks which pages to keep; the answer is sent back through this request.
+  const [pickRequest, setPickRequest] = useState<PagePickRequest | null>(null);
+  const pending = useRef<PagePickRequest | null>(null);
+  useEffect(() => {
+    controller.pagePicker = (names) =>
+      new Promise((resolve) => {
+        const request: PagePickRequest = { names, resolve: (picked) => ((pending.current = null), resolve(picked)) };
+        pending.current = request;
+        setPickRequest(request);
+      });
+    return () => {
+      controller.pagePicker = undefined;
+      // Leaving this screen (the presentation) must not leave an import waiting for an answer for ever.
+      pending.current?.resolve(null);
+    };
+  }, [controller]);
 
   useEffect(() => {
     // Ctrl+C / Ctrl+X / Ctrl+V: an in-app clipboard of the selected cells (same piece format as stencils).
@@ -634,6 +651,7 @@ export function Loaded({ session: { engine, controller, anim }, panels }: { sess
     <>
       <Toolbar engine={engine} controller={controller} panels={panels} anim={anim} onHelp={() => setHelpOpen(true)} />
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {pickRequest && <PagePickerDialog request={pickRequest} onDone={() => setPickRequest(null)} />}
     </>
   );
 }
