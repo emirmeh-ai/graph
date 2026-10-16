@@ -321,6 +321,10 @@ export interface DiagramEngine {
   renderFragmentSvg(fragmentXml: string): SvgExport | null;
   /** The cells of a model, read in a scratch engine so this diagram, its selection and its history stay untouched. */
   cellsOfModel(modelXml: string): CellInfo[];
+  /** Selects every cell of the active layer. */
+  selectAll(): void;
+  /** Copies the selection in place, offset a little down and right, and selects the copies. Null (nothing added) as for insertFragment. */
+  duplicateSelection(): string[] | null;
   zoomIn(): void;
   zoomOut(): void;
   zoomReset(): void;

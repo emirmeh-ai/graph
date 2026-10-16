@@ -444,6 +444,34 @@ export class EditorController {
     this.queueAutosaveNow();
   }
 
+  /**
+   * Starts a new untitled, unsaved document from a template's `<mxGraphModel>`. It is validated first, so a bad model leaves the
+   * open diagram untouched. The caller has already asked about unsaved changes (`confirmDiscard`).
+   */
+  newFromTemplate(modelXml: string): void {
+    try {
+      validateModelXml(modelXml);
+      const file: DrawioFile = { fileAttrs: {}, pages: [{ name: 'Page-1', modelXml, modelAttrs: {} }] };
+      const snapshot = this.engine.serialize();
+      try {
+        this.doc = openImported(this.engine, file);
+      } catch (loadError) {
+        try {
+          this.engine.load(snapshot);
+        } catch {
+          // Restoring failed too: the original error is the one worth reporting.
+        }
+        throw loadError;
+      }
+      this.handle = undefined;
+      this.engine.zoomFit();
+      this.set({ fileName: UNTITLED, dirty: true, scheduleScope: ALL, notice: null });
+      this.queueAutosaveNow();
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not start from the template: ${message(e)}` } });
+    }
+  }
+
   async open(): Promise<void> {
     try {
       const picked = await this.files.open();
