@@ -5,7 +5,7 @@ Flow mode: Continuous (every edge flows),animation,should,yes,partial,current be
 Flow mode: Causal (ripples in order),animation,should,yes,yes,anim/causal.ts
 Flow mode: Scenario (narrated steps),animation,should,yes,partial,scenes + present exist; match to their Scenario mode unverified
 Presentation / full-screen playback,present,must,yes,yes,Phase 3a merged 2026-10-09
-Embed live animated diagram,share,should,yes,partial,viewer built; no Copy embed code menu entry
+Embed live animated diagram,share,should,yes,yes,File > Copy embed code (web component or iframe); viewer shipped in dist/viewer
 Shareable link (diagram in URL fragment),share,must,yes,yes,io/share.ts
 Animated GIF export,export,should,yes,yes,Phase 3c
 Video export,export,should,yes,partial,"WebM only, no MP4"
@@ -46,8 +46,8 @@ New from template,io,should,yes,no,template list unseen
 Replay a trace,animation,could,yes,no,behaviour unseen
 Import infrastructure,import,could,yes,no,unseen; we have CDP/LLDP
 Insert image,editing,should,yes,no,
-Copy embed code (File menu),share,should,yes,no,viewer exists
-Portable HTML export (offline interactive viewer),export,should,yes,no,reuse embed viewer
+Copy embed code (File menu),share,should,yes,yes,ui/EmbedDialog.tsx; io/embed.ts
+Portable HTML export (offline interactive viewer),export,should,yes,yes,Export > Web page; viewer + diagram inlined; 1 MB diagram cap
 Record screen export,export,could,yes,no,getDisplayMedia
 Terraform/OpenTofu export (beta scaffold),export,could,yes,no,
 Canvas background styles + snap to grid,ui,could,yes,no,Dots/Lines/Cross/None

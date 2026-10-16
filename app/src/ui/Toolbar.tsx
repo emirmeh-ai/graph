@@ -8,6 +8,8 @@ import { FloatingCard } from './FloatingCard';
 import { Icon, type IconName } from './Icon';
 import { focusCanvas } from './focusCanvas';
 import { ExportDialog } from './ExportDialog';
+import { EmbedDialog } from './EmbedDialog';
+import { loadViewerScript } from '../io/viewerScript';
 import { ImportTextDialog, type TextImportKind } from './ImportTextDialog';
 import { TemplatesDialog, startFromTemplate } from './TemplatesDialog';
 import type { AnimationSession } from './AnimationBar';
@@ -46,6 +48,7 @@ const EXPORT_ITEMS = [
   { value: 'png', label: 'PNG' },
   { value: 'svg', label: 'SVG' },
   { value: 'vsdx', label: 'VSDX (Visio)' },
+  { value: 'html', label: 'Web page (.html, works offline)' },
   { value: 'animation', label: 'Animation (WebM or GIF)…' },
 ];
 
@@ -143,6 +146,7 @@ export function Toolbar({
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [embedOpen, setEmbedOpen] = useState(false);
   // Phone: the tool row scrolls sideways; fade the edge that still has hidden controls so the overflow is visible.
   const scroller = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ start: false, end: false });
@@ -190,6 +194,7 @@ export function Toolbar({
     { separator: true },
     // A desktop (Tauri) window has no web address a recipient could open, so there a link would be useless.
     { value: 'shareLink', label: 'Copy share link', disabled: IN_DESKTOP_SHELL },
+    { value: 'embed', label: 'Copy embed code…', disabled: IN_DESKTOP_SHELL },
     { value: 'recover', label: s.recoveryCount > 0 ? `Recover earlier copy… (${s.recoveryCount})` : 'Recover earlier copy…', disabled: s.recoveryCount === 0 },
     ...(onHelp ? [{ separator: true } as MenuEntry, { value: 'help', label: 'Help and shortcuts', shortcut: '?' } as MenuEntry] : []),
   ];
@@ -200,6 +205,7 @@ export function Toolbar({
     else if (v === 'save') void controller.save();
     else if (v === 'saveAs') void controller.saveAs();
     else if (v === 'shareLink') void controller.copyShareLink(location.origin + location.pathname + location.search, (t) => navigator.clipboard.writeText(t));
+    else if (v === 'embed') setEmbedOpen(true);
     else if (v === 'recover') setRecoveryOpen(true);
     else if (v === 'help') onHelp?.();
     else if (confirmDiscard(controller)) {
@@ -437,6 +443,7 @@ export function Toolbar({
             items={anim ? EXPORT_ITEMS : EXPORT_ITEMS.filter((i) => i.value !== 'animation')}
             onSelect={(v) => {
               if (v === 'animation') return setExportOpen(true);
+              if (v === 'html') return void controller.exportPortableHtml(loadViewerScript).then(() => announce('Exported web page.'));
               const kind = v as 'svg' | 'png' | 'pdf' | 'vsdx';
               void controller.exportDiagram(kind).then(() => announce(`Exported ${kind.toUpperCase()}.`));
             }}
@@ -460,6 +467,7 @@ export function Toolbar({
         />
       )}
       {exportOpen && anim && <ExportDialog engine={engine} controller={controller} anim={anim} onClose={() => setExportOpen(false)} />}
+      {embedOpen && <EmbedDialog source={() => controller.embedSource()} onClose={() => setEmbedOpen(false)} />}
       {templatesOpen && <TemplatesDialog onPick={(t) => startFromTemplate(controller, t)} onClose={() => setTemplatesOpen(false)} />}
       {importText && (
         <ImportTextDialog
