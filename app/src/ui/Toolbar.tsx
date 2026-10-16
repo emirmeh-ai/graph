@@ -460,7 +460,7 @@ export function Toolbar({
               if (v === 'copyPng' || v === 'copySvg') {
                 return void controller.copyDiagram(v === 'copyPng' ? 'png' : 'svg', {
                   writeText: (t) => navigator.clipboard.writeText(t),
-                  writeImage: (png) => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]),
+                  writeImage: (png) => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]), // a promise: see copyDiagram
                 });
               }
               if (v === 'html') return void controller.exportPortableHtml(loadViewerScript).then((ok) => ok && announce('Exported web page.'));

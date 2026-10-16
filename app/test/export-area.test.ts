@@ -79,8 +79,8 @@ describe('copy and export area in the controller', () => {
     return { controller, files, state: () => controller.store.getState() };
   };
   const io = () => {
-    const seen = { text: '', image: null as Blob | null };
-    return { seen, io: { writeText: async (t: string) => void (seen.text = t), writeImage: async (b: Blob) => void (seen.image = b) } };
+    const seen = { text: '', image: null as Promise<Blob> | null };
+    return { seen, io: { writeText: async (t: string) => void (seen.text = t), writeImage: async (b: Promise<Blob>) => void (seen.image = b) } };
   };
 
   it('copies SVG as text, and says so', async () => {
@@ -108,6 +108,27 @@ describe('copy and export area in the controller', () => {
     away.controller.setExportArea('view');
     expect(await away.controller.copyDiagram('svg', io().io)).toBe(false);
     expect(away.state().notice!.text).toMatch(/in view/);
+  });
+
+  it('copying PNG hands the clipboard a pending image, so the write starts inside the click', async () => {
+    const { controller } = setup();
+    let started = false;
+    let resolved = false;
+    const writeImage = async (p: Promise<Blob>) => {
+      started = true;
+      p.then(() => (resolved = true), () => {});
+    };
+    // svgToPng needs a real canvas, which jsdom lacks: the write call must happen before it, and its failure must surface as an error.
+    await controller.copyDiagram('png', { writeText: async () => {}, writeImage });
+    expect(started).toBe(true);
+    expect(resolved).toBe(false);
+  });
+
+  it('VSDX ignores the area: nothing in view does not block it', async () => {
+    const { controller, state } = setup(400, 5000);
+    controller.setExportArea('view');
+    await controller.exportDiagram('vsdx');
+    expect(state().notice?.text ?? '').not.toMatch(/in view/);
   });
 
   it('svg export honours the area', async () => {

@@ -594,7 +594,8 @@ export class EditorController {
   async exportDiagram(kind: 'svg' | 'png' | 'pdf' | 'vsdx'): Promise<void> {
     const base = this.baseName();
     try {
-      const area = this.store.getState().exportArea;
+      // VSDX is built from the model, not the picture, so the area setting does not apply to it.
+      const area = kind === 'vsdx' ? 'diagram' : this.store.getState().exportArea;
       const diagram = this.engine.exportSvg(undefined, { area });
       if (!diagram && kind !== 'pdf') {
         this.set({ notice: { kind: 'error', text: this.nothingToExport(area) } });
@@ -632,7 +633,7 @@ export class EditorController {
    * Copies the diagram (in the chosen export area) to the clipboard: `png` as an image, `svg` as markup text (browsers do not take
    * SVG as a clipboard image). `io` is the browser clipboard, passed in so tests need none. Failures show as a notice.
    */
-  async copyDiagram(kind: 'png' | 'svg', io: { writeText: (t: string) => Promise<void>; writeImage: (png: Blob) => Promise<void> }): Promise<boolean> {
+  async copyDiagram(kind: 'png' | 'svg', io: { writeText: (t: string) => Promise<void>; writeImage: (png: Promise<Blob>) => Promise<void> }): Promise<boolean> {
     try {
       const area = this.store.getState().exportArea;
       const diagram = this.engine.exportSvg(undefined, { area });
@@ -642,8 +643,8 @@ export class EditorController {
       }
       if (kind === 'svg') await io.writeText(diagram.svg);
       else {
-        const { svgToPng } = await import('../export/png');
-        await io.writeImage(await svgToPng(diagram));
+        // The clipboard call is made first and given the pending image: Safari only accepts a write started inside the click.
+        await io.writeImage(import('../export/png').then(({ svgToPng }) => svgToPng(diagram)));
       }
       this.set({ notice: { kind: 'info', text: kind === 'png' ? 'Copied the diagram as a PNG image.' : 'Copied the diagram as SVG text.' } });
       return true;
