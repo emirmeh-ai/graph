@@ -22,3 +22,11 @@ Branch `feature/p3-export-polish` (plan: `docs/plans/2026-10-16-gravelgraph-pari
 
 - Firefox and Safari clipboard (`ClipboardItem` image support), PDF with `view` area by eye, dark theme, Tauri (desktop clipboard permission).
 - Record screen (`getDisplayMedia`) and the Safari/Firefox support matrix the plan asks for.
+
+## Record screen (branch `feature/p3-record-screen`, item 10)
+
+- Export > "Record screen..." asks the browser's picker (`getDisplayMedia`, video only) and records with `MediaRecorder` into WebM (MP4 where that is all the browser offers). The same entry reads "Stop recording and save"; the browser's "Stop sharing" also ends it. File: `<name>-recording.webm` through the normal download. Nothing is uploaded. `export/screenRecord.ts`, `EditorController.toggleScreenRecording`.
+- Safety: auto-stop at 500 MB (chunks sit in memory); tracks released on stop and error; a controller disposed during the picker stops the capture; cancelling the picker is silent. Disposing while recording discards the footage.
+- Verified: tsc clean, full suite 1835 pass plus 1 new; real Chrome with the picker stubbed by a canvas stream saved a 644 KB `video/webm;codecs=vp9`. Reviewer findings (dispose during picker, error detail, no size cap) fixed.
+- Not checked: Chrome's real picker, Firefox, Safari (`MediaRecorder` there writes MP4; `getDisplayMedia` needs a user gesture), Tauri webviews (screen capture permission), mobile (no `getDisplayMedia`, entry gives a notice).
+- Still not done from P3: GIF presets, and the browser support matrix beyond the notes above.

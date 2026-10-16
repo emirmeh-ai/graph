@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { browserScreenApi } from '../export/screenRecord';
 import { useStore } from 'zustand';
 import type { AlignMode, ArrangeDirection, ConnectorType, DiagramEngine, CanvasBackground, EdgePreset, ExportArea, ShapeKind, Tool } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
@@ -484,10 +485,13 @@ export function Toolbar({
             items={[
               ...(anim ? EXPORT_ITEMS : EXPORT_ITEMS.filter((i) => 'separator' in i || i.value !== 'animation')),
               { separator: true },
+              { value: 'record', label: s.recording ? 'Stop recording and save' : 'Record screen…' },
+              { separator: true },
               ...AREA_ITEMS.map((a) => ({ value: `area:${a.value}`, label: a.label, checked: s.exportArea === a.value })),
             ]}
             onSelect={(v) => {
               if (v === 'animation') return setExportOpen(true);
+              if (v === 'record') return void controller.toggleScreenRecording(browserScreenApi());
               if (v.startsWith('area:')) return controller.setExportArea(v.slice(5) as ExportArea);
               if (v === 'copyPng' || v === 'copySvg') {
                 return void controller.copyDiagram(v === 'copyPng' ? 'png' : 'svg', {

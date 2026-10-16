@@ -28,6 +28,7 @@ import { exportTerraform } from '../io/tfExport';
 import { MAX_IMAGE_BYTES, fitImage, readImage } from '../io/images';
 import { buildPortableHtml, checkViewerScript } from '../io/embed';
 import { SHARE_MAX_BYTES, SHARE_WARN_BYTES, decodeShare, encodeShare } from '../io/share';
+import { ScreenRecording, type ScreenApi } from '../export/screenRecord';
 import { MAX_IMPORT_BYTES, sizeRefusal, type FileAccess, type FileHandle } from '../io/files';
 
 export interface EditorState {
@@ -66,6 +67,8 @@ export interface EditorState {
   stencils: StencilSummary[];
   /** Autosave is off in this tab because another tab saved a newer copy; see EditorController.resumeAutosave. */
   autosavePaused: boolean;
+  /** A screen recording is running (File > Export > Record screen). */
+  recording: boolean;
 }
 
 export type EditorStore = StoreApi<EditorState>;
@@ -101,6 +104,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     recoveryCount: 0,
     stencils: [],
     autosavePaused: false,
+    recording: false,
   }));
 }
 
@@ -137,6 +141,9 @@ export class EditorController {
   private edits = 0;
   /** Replacing the open document (share link, recovered copy) runs one at a time, so each keeps the diagram that is really open. */
   private replacing: Promise<void> = Promise.resolve();
+  private recorder?: ScreenRecording;
+  private recordingStarting = false;
+  private disposed = false;
   /** Orders autosave writes: a write that finished its check after a newer one was requested is dropped. */
   private autosaveSeq = 0;
   private autosaveSkipNoted = false;
@@ -845,6 +852,55 @@ export class EditorController {
     this.engine.setConnectorType(type, { selectionOnly: true });
   }
 
+  /**
+   * Starts recording a screen, window or tab chosen in the browser's picker. A second call while recording stops it and saves the
+   * file. Cancelling the picker is not an error. `api` is null where the browser cannot capture the screen.
+   */
+  async toggleScreenRecording(api: ScreenApi | null): Promise<void> {
+    if (this.recorder) {
+      await this.finishRecording(this.recorder);
+      return;
+    }
+    if (!api) {
+      this.set({ notice: { kind: 'error', text: 'This browser cannot record the screen.' } });
+      return;
+    }
+    if (this.recordingStarting) return;
+    this.recordingStarting = true;
+    try {
+      const rec = await ScreenRecording.start(api);
+      if (this.disposed) {
+        void rec.stop().catch(() => undefined);
+        return;
+      }
+      this.recorder = rec;
+      this.set({ recording: true, notice: { kind: 'info', text: 'Recording. Choose Export > Stop recording, or stop sharing in the browser bar, to save the video.' } });
+      // The browser's own "Stop sharing" ends the recording without a menu click.
+      void rec.result.then(
+        () => this.recorder === rec && void this.finishRecording(rec),
+        () => this.recorder === rec && void this.finishRecording(rec),
+      );
+    } catch (e) {
+      const denied = e instanceof Error && (e.name === 'NotAllowedError' || e.name === 'AbortError');
+      if (!denied) this.set({ notice: { kind: 'error', text: `Could not start recording: ${message(e)}` } });
+    } finally {
+      this.recordingStarting = false;
+    }
+  }
+
+  private async finishRecording(rec: ScreenRecording): Promise<void> {
+    if (this.recorder !== rec) return;
+    this.recorder = undefined;
+    this.set({ recording: false });
+    try {
+      const out = await rec.stop();
+      this.files.download(out.blob, `${this.baseName()}-recording.${out.ext}`, out.mime);
+      this.set({ notice: { kind: 'info', text: `Saved the recording as ${this.baseName()}-recording.${out.ext}.` } });
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not save the recording: ${message(e)}` } });
+    }
+  }
+
   setExportArea(exportArea: ExportArea): void {
     this.set({ exportArea });
   }
@@ -984,6 +1040,10 @@ export class EditorController {
   }
 
   dispose(): void {
+    this.disposed = true;
+    const rec = this.recorder;
+    this.recorder = undefined;
+    if (rec) void rec.stop().catch(() => undefined);
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.unsubscribe();
   }
