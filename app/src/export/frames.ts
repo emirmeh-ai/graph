@@ -14,7 +14,7 @@ import type { SvgExport } from '../engine/DiagramEngine';
 export interface OverlayState {
   dots: { x: number; y: number; r: number; fill: string }[];
   labels: { x: number; y: number; dy: number; size: number; text: string; fill: string }[];
-  dashes: { d: string; stroke: string; width: number; dash: number[]; offset: number }[];
+  dashes: { d: string; stroke: string; width: number; dash: number[]; offset: number; opacity: number }[];
   /** Everything above in painting order (indices into the three lists), so a dot never ends up under a later dash. */
   order: ('dot' | 'label' | 'dash')[];
   /** Path data (even-odd) of the label-pill clip the live overlay applies, in overlay space; dots and texts hide under pills. */
@@ -48,8 +48,8 @@ export function readOverlayState(root: Element | null): OverlayState {
     } else {
       const d = el.getAttribute('d');
       if (!d) continue;
-      const dash = (el.getAttribute('stroke-dasharray') ?? '').split(/[ ,]+/).map(Number).filter((n) => Number.isFinite(n) && n >= 0);
-      out.dashes.push({ d, stroke: el.getAttribute('stroke') ?? '#000000', width: num(el, 'stroke-width', 3), dash, offset: num(el, 'stroke-dashoffset') });
+      const dash = (el.getAttribute('stroke-dasharray') ?? '').split(/[ ,]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n) && n >= 0);
+      out.dashes.push({ d, stroke: el.getAttribute('stroke') ?? '#000000', width: num(el, 'stroke-width', 3), dash, offset: num(el, 'stroke-dashoffset'), opacity: num(el, 'stroke-opacity', 1) });
       out.order.push('dash');
     }
   }
@@ -73,6 +73,7 @@ export interface PaintContext {
   lineWidth: number;
   lineCap: CanvasLineCap;
   lineDashOffset: number;
+  globalAlpha?: number;
   font: string;
   textAlign: CanvasTextAlign;
   textBaseline: CanvasTextBaseline;
@@ -124,7 +125,9 @@ export function paintOverlay(ctx: PaintContext, state: OverlayState, at: Placeme
       ctx.lineCap = 'round';
       ctx.setLineDash(p.dash);
       ctx.lineDashOffset = p.offset;
+      if (p.opacity !== 1) ctx.globalAlpha = p.opacity;
       ctx.stroke(makePath(p.d));
+      if (p.opacity !== 1) ctx.globalAlpha = 1;
     }
   }
   ctx.restore();

@@ -1,9 +1,9 @@
 feature,area,priority,original,clone,notes
 Animated data-flow playback (play/pause),animation,must,yes,yes,Phase 2 done
 Link speed on edges + speed-scaled dots/labels,animation,must,yes,yes,calibrated to reference
-Flow mode: Continuous (every edge flows),animation,should,yes,partial,current behaviour; no mode switch UI
+Flow mode: Continuous (every edge flows),animation,should,yes,yes,Animate panel mode switch
 Flow mode: Causal (ripples in order),animation,should,yes,yes,anim/causal.ts
-Flow mode: Scenario (narrated steps),animation,should,yes,partial,scenes + present exist; match to their Scenario mode unverified
+Flow mode: Scenario (narrated steps),animation,should,yes,yes,Scenario tab steps scenes with captions; their Scenario mode itself not compared
 Presentation / full-screen playback,present,must,yes,yes,Phase 3a merged 2026-10-09
 Embed live animated diagram,share,should,yes,yes,File > Copy embed code (web component or iframe); viewer shipped in dist/viewer
 Shareable link (diagram in URL fragment),share,must,yes,yes,io/share.ts
@@ -51,7 +51,7 @@ Portable HTML export (offline interactive viewer),export,should,yes,yes,Export >
 Record screen export,export,could,yes,no,getDisplayMedia
 Terraform/OpenTofu export (beta scaffold),export,could,yes,no,
 Canvas background styles + snap to grid,ui,could,yes,yes,View menu; per-user preference
-Edge animation Pulse style + density,animation,could,yes,no,we have particle and dash
-Laser pointer in Present (L),present,could,yes,no,
+Edge animation Pulse style + density,animation,could,yes,yes,Pulse flow style; Fewer/Normal/More density saved with the diagram
+Laser pointer in Present (L),present,could,yes,yes,L or Laser button
 Duplicate Ctrl+D / Fit F shortcuts,editing,could,yes,no,
 Repository kit,io,could,yes,no,unseen

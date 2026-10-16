@@ -3,6 +3,8 @@ import { ScenePlayer, type Scene } from '../anim/scenes';
 import type { DiagramEngine } from '../engine/DiagramEngine';
 import type { AnimationSession } from './AnimationBar';
 import { Button } from './controls';
+import { LaserPointer } from './LaserPointer';
+import { shouldReduceMotion } from './motionPref';
 
 /** Keys that move through the show; the rest of the editor's shortcuts are not active while presenting. */
 const NEXT_KEYS = new Set(['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter']);
@@ -17,6 +19,7 @@ export function Presentation({ engine, anim, scenes, onExit }: { engine: Diagram
   const { clock, overlay } = anim;
   const [index, setIndex] = useState(0);
   const [count, setCount] = useState(1);
+  const [laser, setLaser] = useState(false);
   const player = useRef<ScenePlayer | null>(null);
   const controls = useRef<HTMLDivElement>(null);
   const exit = useRef(onExit);
@@ -27,7 +30,7 @@ export function Presentation({ engine, anim, scenes, onExit }: { engine: Diagram
     const savedTime = clock.time;
     const previousFrame = overlay.onFrame;
     // Users who ask for reduced motion see each scene still; P starts it.
-    const reduce = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduce = shouldReduceMotion();
     const p = new ScenePlayer(overlay, clock, scenes, !reduce);
     player.current = p;
     p.onChange = setIndex;
@@ -77,7 +80,7 @@ export function Presentation({ engine, anim, scenes, onExit }: { engine: Diagram
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key;
-      const handled = NEXT_KEYS.has(key) || PREV_KEYS.has(key) || key === 'Escape' || key === 'Home' || key === 'End' || key === 'p' || key === 'P';
+      const handled = NEXT_KEYS.has(key) || PREV_KEYS.has(key) || key === 'Escape' || key === 'Home' || key === 'End' || key === 'p' || key === 'P' || key === 'l' || key === 'L';
       if (!handled) return;
       // Space and Enter on a focused control button belong to the button (it clicks itself); Escape and the other keys stay global.
       if ((key === ' ' || key === 'Enter') && controls.current?.contains(document.activeElement)) return;
@@ -92,6 +95,7 @@ export function Presentation({ engine, anim, scenes, onExit }: { engine: Diagram
       else if (PREV_KEYS.has(key)) p.prev();
       else if (key === 'Home') p.goTo(0);
       else if (key === 'End') p.goTo(p.count - 1);
+      else if (key === 'l' || key === 'L') setLaser((on) => !on);
       else if (clock.playing) clock.pause();
       else clock.play();
     };
@@ -121,10 +125,20 @@ export function Presentation({ engine, anim, scenes, onExit }: { engine: Diagram
   return (
     <>
       {/* Covers the canvas so a click advances instead of editing; the controls below sit above it. */}
-      <div className="absolute inset-0 z-30 cursor-pointer" data-testid="presentation-surface" onClick={() => player.current?.next()} />
+      <div className={`absolute inset-0 z-30 ${laser ? 'cursor-none' : 'cursor-pointer'}`} data-testid="presentation-surface" onClick={() => player.current?.next()} />
       <div role="status" className="sr-only">
         {label}
+        {scene?.caption ? `. ${scene.caption}` : ''}
       </div>
+      {laser && <LaserPointer />}
+      {scene?.caption && (
+        <p
+          data-testid="presentation-caption"
+          className="pointer-events-none absolute bottom-16 left-1/2 z-40 max-w-3xl -translate-x-1/2 rounded-card border border-border bg-raised px-4 py-2 text-center text-title text-text shadow-float"
+        >
+          {scene.caption}
+        </p>
+      )}
       <div
         ref={controls}
         role="group"
@@ -139,6 +153,9 @@ export function Presentation({ engine, anim, scenes, onExit }: { engine: Diagram
         </span>
         <Button variant="outline" onClick={() => player.current?.next()} disabled={index >= count - 1} aria-label="Next scene">
           Next
+        </Button>
+        <Button variant="outline" onClick={() => setLaser((on) => !on)} aria-pressed={laser} aria-label="Laser pointer" title="Laser pointer (L)">
+          Laser
         </Button>
         <Button variant="outline" onClick={() => onExit()} aria-label="Exit presentation" title="Exit presentation (Esc)">
           Exit

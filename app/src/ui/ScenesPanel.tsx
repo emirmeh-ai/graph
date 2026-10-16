@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from 'zustand';
 import { readFlows } from '../anim/flows';
-import { MAX_NAME, MAX_SCENES, MAX_DURATION, MIN_DURATION, SCENES_ATTR, parseScenes, serializeScenes, type Scene } from '../anim/scenes';
+import { MAX_CAPTION, MAX_NAME, MAX_SCENES, MAX_DURATION, MIN_DURATION, SCENES_ATTR, parseScenes, serializeScenes, type Scene } from '../anim/scenes';
 import type { DiagramEngine } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { Button, IconButton, Input } from './controls';
@@ -83,6 +83,20 @@ function SceneRow({
         <IconButton label={`Move scene ${index + 1} up`} icon="chevron-up" disabled={index === 0} onClick={() => onMove(-1)} />
         <IconButton label={`Move scene ${index + 1} down`} icon="chevron-down" disabled={last} onClick={() => onMove(1)} />
         <IconButton variant="danger" label={`Delete scene ${index + 1}`} icon="trash" onClick={onRemove} />
+      </div>
+      <div className="px-1 pt-1">
+        <label className="block text-small text-text-muted">
+          Caption
+          <textarea
+            aria-label="Scene caption"
+            placeholder="What you say on this step (shown under the controls)"
+            maxLength={MAX_CAPTION}
+            defaultValue={scene.caption ?? ''}
+            rows={2}
+            onBlur={(e) => e.target.value.trim() !== (scene.caption ?? '') && onChange({ ...scene, caption: e.target.value.trim() || undefined })}
+            className="mt-0.5 w-full resize-y rounded-field border border-border-strong bg-panel p-1 text-body text-text placeholder:text-text-muted"
+          />
+        </label>
       </div>
       <div className="px-1 pt-1">
         <DurationField key={String(scene.duration)} value={scene.duration} onCommit={(duration) => onChange({ ...scene, duration })} />

@@ -49,8 +49,16 @@ interface EdgeView {
 }
 
 /** How the flows play: all at once for ever, or as waves that cross the diagram in order. Stored as the `anim_mode` document attribute. */
-export type FlowMode = 'continuous' | 'causal';
+export type FlowMode = 'continuous' | 'causal' | 'scenario';
 export const MODE_ATTR = 'anim_mode';
+/** How many dots are in flight: `fewer` and `more` stretch or shrink the gap between dots; unset is `normal`. Stored as `anim_density`. */
+export type Density = 'fewer' | 'normal' | 'more';
+export const DENSITY_ATTR = 'anim_density';
+const DENSITY_GAP: Record<Density, number> = { fewer: 2, normal: 1, more: 0.55 };
+export const readDensity = (raw: string | null | undefined): Density => (raw === 'fewer' || raw === 'more' ? raw : 'normal');
+export const readMode = (raw: string | null | undefined): FlowMode => (raw === 'causal' || raw === 'scenario' ? raw : 'continuous');
+/** Seconds of one pulse at 80 px/s; faster flows pulse faster. */
+const PULSE_BASE_SECONDS = 2;
 /** Seconds a wave takes to cross an edge that has no flow of its own (so it has no path to measure). */
 const DEFAULT_WAVE_SECONDS = 1;
 
@@ -140,7 +148,8 @@ export class AnimationOverlay {
     this.labelled = new Set();
     for (const [id, view] of this.views) {
       this.drawEdge(view, this.edgeTime(id, time), this.speedByEdge.get(id) ?? '');
-      if (view.flows.some((f) => f.labelsShown > 0)) this.labelled.add(id);
+      // A token label is not the link speed, so it does not make the static speed badge redundant.
+      if (view.flows.some((f) => f.labelsShown > 0 && !f.flow.label)) this.labelled.add(id);
     }
     if (before.size !== this.labelled.size || [...before].some((id) => !this.labelled.has(id))) this.onLabelledChange?.();
     this.onFrame?.(time);
@@ -230,8 +239,8 @@ export class AnimationOverlay {
   }
 
   private readFlows(): void {
-    const mode: FlowMode = this.engine.documentAttr?.(MODE_ATTR) === 'causal' ? 'causal' : 'continuous';
-    this.mode = mode;
+    this.mode = readMode(this.engine.documentAttr?.(MODE_ATTR));
+    const gapFactor = DENSITY_GAP[readDensity(this.engine.documentAttr?.(DENSITY_ATTR))];
     this.planDirty = true;
     const links: { id: string; from: string; to: string }[] = [];
     const next = new Map<string, { flow: Flow; rate: FlowRate }[]>();
@@ -243,7 +252,15 @@ export class AnimationOverlay {
       const flows = filter ? readFlows(cell.attrs).filter((f) => filter(cell.id, f.id, cell.layer)) : readFlows(cell.attrs);
       const text = badgeText(speedOf(cell.attrs).text);
       if (flows.length && text) speeds.set(cell.id, text);
-      if (flows.length) next.set(cell.id, flows.map((flow) => ({ flow, rate: effectiveFlowRate(flow, cell.attrs) })));
+      if (flows.length) {
+        next.set(
+          cell.id,
+          flows.map((flow) => {
+            const rate = effectiveFlowRate(flow, cell.attrs);
+            return { flow, rate: gapFactor === 1 ? rate : { ...rate, gap: rate.gap * gapFactor } };
+          }),
+        );
+      }
     }
     this.flowsByEdge = next;
     this.speedByEdge = speeds;
@@ -289,7 +306,17 @@ export class AnimationOverlay {
 
   private buildFlow(view: EdgeView, flow: Flow, rate: FlowRate, d: string): FlowView {
     const fv: FlowView = { flow, rate, timing: { speed: rate.speed, offset: flow.offset }, causalTiming: { speed: rate.speed, offset: 0 }, dots: [], labels: [], labelFill: '', labelsShown: 0, dashes: [], shown: 0 };
-    if (flow.style === 'dash') {
+    if (flow.style === 'pulse') {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', d);
+      p.setAttribute('fill', 'none');
+      p.setAttribute('stroke', flow.color);
+      p.setAttribute('stroke-width', '5');
+      p.setAttribute('stroke-linecap', 'round');
+      p.setAttribute('stroke-opacity', '0');
+      view.group.appendChild(p);
+      fv.dashes.push(p);
+    } else if (flow.style === 'dash') {
       const passes = flow.direction === 'both' ? 2 : 1;
       for (let i = 0; i < passes; i++) {
         const p = document.createElementNS(NS, 'path');
@@ -328,11 +355,22 @@ export class AnimationOverlay {
     });
   }
 
-  private drawEdge(view: EdgeView, time: number, speedText: string): void {
+  private drawEdge(view: EdgeView, time: number, edgeText: string): void {
     for (const fv of view.flows) {
       const { flow } = fv;
       // The flow's own start offset is for continuous play; in causal mode the plan sets the start.
       const timing = this.mode === 'causal' ? fv.causalTiming : fv.timing;
+      if (flow.style === 'pulse') {
+        // The whole connector swells and fades in turn: a pure function of time, so scrubbing and exported frames agree.
+        const p = fv.dashes[0];
+        if (!p) continue;
+        const t = time - timing.offset;
+        const period = Math.min(6, Math.max(0.6, (PULSE_BASE_SECONDS * 80) / Math.max(1, timing.speed)));
+        const opacity = 0.12 + 0.6 * (0.5 - 0.5 * Math.cos((2 * Math.PI * t) / period));
+        p.setAttribute('stroke-opacity', opacity.toFixed(3));
+        p.setAttribute('visibility', t < 0 ? 'hidden' : 'visible');
+        continue;
+      }
       if (flow.style === 'dash') {
         fv.dashes.forEach((p, i) => {
           const reverse = flow.direction === 'reverse' || (flow.direction === 'both' && i === 1);
@@ -344,6 +382,8 @@ export class AnimationOverlay {
       const table = view.table;
       if (!table) continue;
       const reverse = flow.direction === 'reverse';
+      // A flow's own token label takes the place of the link speed on its dots.
+      const speedText = flow.label || edgeText;
       const textW = speedText.length * 0.6 * LABEL_FONT;
       const want = Math.min(2, Math.max(1, Math.floor(table.length / (textW + 70))));
       const minGap = textW + 40;

@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { TimelineClock } from '../anim/clock';
-import { LEGACY_FLOW_ID, MAX_FLOWS_PER_EDGE, legacyClear, migrateLegacyChange, readFlows, removeFlowChange, setFlowChange, type Flow, type FlowDirection, type FlowStyle } from '../anim/flows';
-import { MODE_ATTR, type AnimationOverlay, type FlowMode } from '../anim/overlay';
+import { LEGACY_FLOW_ID, MAX_FLOWS_PER_EDGE, MAX_LABEL, cleanLabel, legacyClear, migrateLegacyChange, readFlows, removeFlowChange, setFlowChange, type Flow, type FlowDirection, type FlowStyle } from '../anim/flows';
+import { DENSITY_ATTR, MODE_ATTR, readDensity, readMode, type AnimationOverlay, type Density, type FlowMode } from '../anim/overlay';
+import { ScenePlayer, SCENES_ATTR, parseScenes } from '../anim/scenes';
+import { shouldReduceMotion } from './motionPref';
 import { FLOW_PALETTE } from '../anim/palette';
 import { effectiveFlowRate } from '../anim/rate';
 import { speedOf } from '../engine/linkSpeed';
@@ -167,7 +169,23 @@ function FlowRow({ edgeId, attrs, flow, engine }: { edgeId: string; attrs: Recor
       <Select aria-label="Flow style" value={flow.style} onChange={(e) => write({ style: e.target.value as FlowStyle })}>
         <option value="particle">Particles</option>
         <option value="dash">Dashes</option>
+        <option value="pulse">Pulse</option>
       </Select>
+      {flow.style === 'particle' && (
+        <label className="text-small text-text-muted">
+          Token label{' '}
+          <Input
+            aria-label="Token label"
+            placeholder="Link speed"
+            maxLength={MAX_LABEL}
+            key={flow.label ?? ''}
+            defaultValue={flow.label ?? ''}
+            onBlur={(e) => cleanLabel(e.target.value) !== (flow.label ?? '') && write({ label: cleanLabel(e.target.value) })}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            className="w-28"
+          />
+        </label>
+      )}
       <NumberField label="Start (s)" value={flow.offset} min={0} onCommit={(offset) => write({ offset })} />
       <Button variant="outline" onClick={remove}>
         Remove
@@ -208,7 +226,7 @@ function FlowEditor({ engine, controller }: { engine: DiagramEngine; controller:
 /** Continuous (every flow plays at once) or Causal (waves cross the diagram in order). Saved with the diagram. */
 function ModeSwitch({ engine }: { engine: DiagramEngine }) {
   const base = useId();
-  const read = (): FlowMode => (engine.documentAttr?.(MODE_ATTR) === 'causal' ? 'causal' : 'continuous');
+  const read = (): FlowMode => readMode(engine.documentAttr?.(MODE_ATTR));
   const [mode, setMode] = useState<FlowMode>(read);
   // The mode is part of the document: a load, an undo or a redo can change it from outside this control.
   useEffect(() => {
@@ -225,14 +243,102 @@ function ModeSwitch({ engine }: { engine: DiagramEngine }) {
         tabs={[
           { id: 'continuous', label: 'Continuous', ariaLabel: 'Continuous: every connection flows at once' },
           { id: 'causal', label: 'Causal', ariaLabel: 'Causal: data ripples through in order' },
+          { id: 'scenario', label: 'Scenario', ariaLabel: 'Scenario: step through the scenes with captions' },
         ]}
-        onChange={(id) => engine.setDocumentAttr(MODE_ATTR, id === 'causal' ? 'causal' : null)}
+        onChange={(id) => engine.setDocumentAttr(MODE_ATTR, id === 'causal' || id === 'scenario' ? id : null)}
       />
       <span role="tabpanel" id={tabPanelId(base, mode)} aria-labelledby={tabId(base, mode)} className="text-small text-text-muted">
-        {mode === 'causal' ? 'Waves cross the diagram in order, then repeat.' : 'Every connection flows at once.'}
+        {mode === 'causal' ? 'Waves cross the diagram in order, then repeat.' : mode === 'scenario' ? 'Step through the scenes; each shows its own flows and caption.' : 'Every connection flows at once.'}
       </span>
     </div>
   );
+}
+
+/** How many dots are in flight: fewer or more than usual. Saved with the diagram, so the viewer and exports follow it. */
+function DensitySwitch({ engine }: { engine: DiagramEngine }) {
+  const base = useId();
+  const read = (): Density => readDensity(engine.documentAttr?.(DENSITY_ATTR));
+  const [density, setDensity] = useState<Density>(read);
+  useEffect(() => {
+    setDensity(read());
+    return engine.subscribe?.((e) => (e.type === 'change' || e.type === 'load') && setDensity(read()));
+  }, [engine]);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-small text-text-muted">Density</span>
+      <SegmentedTabs
+        base={base}
+        label="Dot density"
+        value={density}
+        tabs={[
+          { id: 'fewer', label: 'Fewer', ariaLabel: 'Fewer dots in flight' },
+          { id: 'normal', label: 'Normal', ariaLabel: 'Normal number of dots' },
+          { id: 'more', label: 'More', ariaLabel: 'More dots in flight' },
+        ]}
+        onChange={(id) => engine.setDocumentAttr(DENSITY_ATTR, id === 'fewer' || id === 'more' ? id : null)}
+      />
+    </div>
+  );
+}
+
+/** Scenario mode: previous and next through the scenes on the live canvas, with the scene's caption. Leaving the mode shows everything again. */
+function ScenarioStepper({ engine, anim }: { engine: DiagramEngine; anim: AnimationSession }) {
+  const { clock, overlay } = anim;
+  const [, bump] = useState(0);
+  const player = useRef<ScenePlayer | null>(null);
+  useEffect(() => {
+    // Reduced motion (unless the user chose to keep animations on) starts each scene paused, as Present does.
+    const p = new ScenePlayer(overlay, clock, parseScenes(engine.documentAttr(SCENES_ATTR)), !shouldReduceMotion());
+    player.current = p;
+    p.onChange = () => bump((n) => n + 1);
+    const previous = overlay.onFrame;
+    const wrapper = (t: number) => {
+      previous?.(t);
+      p.check();
+    };
+    overlay.onFrame = wrapper;
+    p.start();
+    return () => {
+      // Put the transport's hook back only if it is still ours to undo: when the whole bar unmounts the transport has already cleared it.
+      if (overlay.onFrame === wrapper) overlay.onFrame = previous;
+      p.onChange = undefined;
+      p.stop();
+      player.current = null;
+    };
+  }, [engine, clock, overlay]);
+  const p = player.current;
+  if (!p) return null;
+  return (
+    <div className="flex flex-col gap-1" data-testid="scenario-stepper">
+      <div className="flex items-center gap-2">
+        <Button variant="outline" onClick={() => p.prev()} disabled={p.index === 0} aria-label="Previous scene">
+          Previous
+        </Button>
+        <span className="min-w-32 text-center text-small tabular-nums" aria-live="polite">
+          {p.index + 1} / {p.count} {p.scene.name}
+        </span>
+        <Button variant="outline" onClick={() => p.next()} disabled={p.index >= p.count - 1} aria-label="Next scene">
+          Next
+        </Button>
+      </div>
+      {p.scene.caption && (
+        <p className="rounded-field border border-border bg-panel px-2 py-1 text-body text-text" data-testid="scenario-caption">
+          {p.scene.caption}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ScenarioPanel({ engine, anim }: { engine: DiagramEngine; anim: AnimationSession }) {
+  const read = () => (readMode(engine.documentAttr?.(MODE_ATTR)) === 'scenario' ? (engine.documentAttr?.(SCENES_ATTR) ?? '') : null);
+  const [scenes, setScenes] = useState<string | null>(read);
+  useEffect(() => {
+    setScenes(read());
+    return engine.subscribe?.((e) => (e.type === 'change' || e.type === 'load') && setScenes(read()));
+  }, [engine]);
+  // Keyed on the stored scenes: an edit, an undo or another file re-reads the list instead of stepping through old scenes.
+  return scenes !== null ? <ScenarioStepper key={scenes} engine={engine} anim={anim} /> : null;
 }
 
 export function AnimationBar({ engine, controller, anim }: { engine: DiagramEngine; controller: EditorController; anim: AnimationSession }) {
@@ -240,6 +346,8 @@ export function AnimationBar({ engine, controller, anim }: { engine: DiagramEngi
     <div className="flex flex-col gap-2 border-t border-border bg-raised px-2 py-1 text-text" data-testid="animation-bar">
       <Transport anim={anim} />
       <ModeSwitch engine={engine} />
+      <ScenarioPanel engine={engine} anim={anim} />
+      <DensitySwitch engine={engine} />
       <FlowEditor engine={engine} controller={controller} />
     </div>
   );

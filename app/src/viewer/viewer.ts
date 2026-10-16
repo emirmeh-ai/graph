@@ -16,6 +16,8 @@ export const VIEWER_CSS = `
 .gv-bar button:disabled { opacity: .4; cursor: default; }
 .gv-bar button:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
 .gv-scene { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-caption { flex: 0 0 auto; padding: 6px 10px; border-top: 1px solid rgba(127,127,127,.35); font-size: 14px; }
+.gv-caption[hidden] { display: none; }
 .gv-msg { position: absolute; left: 8px; right: 8px; top: 8px; padding: 6px 10px; border-radius: 4px; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
 .gv-msg[hidden] { display: none; }
 `;
@@ -53,6 +55,7 @@ export class Viewer {
   private readonly nextBtn: HTMLButtonElement;
   private readonly playBtn: HTMLButtonElement;
   private readonly sceneLabel: HTMLSpanElement;
+  private readonly caption: HTMLDivElement;
   private readonly resize?: ResizeObserver;
   private readonly unsubscribe: () => void;
   private loadToken = 0;
@@ -86,7 +89,10 @@ export class Viewer {
     this.sceneLabel = el('span', 'gv-scene');
     this.sceneLabel.setAttribute('aria-live', 'polite');
     this.bar.append(this.prevBtn, this.playBtn, this.nextBtn, this.sceneLabel);
-    this.frame.append(canvas, this.msg, this.bar);
+    this.caption = el('div', 'gv-caption');
+    this.caption.hidden = true;
+    this.caption.setAttribute('aria-live', 'polite');
+    this.frame.append(canvas, this.msg, this.caption, this.bar);
     root.appendChild(this.frame);
 
     this.engine = new MaxGraphEngine({ container: canvas, readOnly: true, ...(opts.routing === false ? { createAvoidWorker: () => undefined } : opts.workerUrl ? { avoidWorkerUrl: opts.workerUrl } : {}) });
@@ -202,6 +208,9 @@ export class Viewer {
     const p = this.player;
     if (!p) return;
     this.sceneLabel.textContent = `${p.index + 1} / ${p.count}  ${p.scene.name}`;
+    // textContent only: the caption comes from the file.
+    this.caption.textContent = p.scene.caption ?? '';
+    this.caption.hidden = !p.scene.caption;
     this.prevBtn.disabled = p.index === 0;
     this.nextBtn.disabled = p.index >= p.count - 1;
     this.syncPlay();

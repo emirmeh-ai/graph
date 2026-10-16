@@ -9,6 +9,7 @@ import type { TimelineClock } from './clock';
 export const SCENES_ATTR = 'anim_scenes';
 export const MAX_SCENES = 50;
 export const MAX_NAME = 60;
+export const MAX_CAPTION = 280;
 /** Flow and layer references per scene, and the length of one reference. */
 export const MAX_REFS = 2000;
 export const MAX_REF_LEN = 100;
@@ -25,6 +26,8 @@ export interface Scene {
   layers: string[];
   /** Seconds on screen before the next scene starts by itself; null waits for a key press. */
   duration: number | null;
+  /** What the presenter says on this step, shown under the controls. Plain text, at most MAX_CAPTION characters. */
+  caption?: string;
 }
 
 /** Decides whether one flow draws: its edge id, its flow id on that edge, and the layer of the edge. */
@@ -56,7 +59,8 @@ function cleanDuration(v: unknown): number | null {
 export function cleanScene(v: unknown, index: number): Scene | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  return { name: cleanText(o.n ?? o.name, MAX_NAME) || `Scene ${index + 1}`, flows: cleanRefs(o.f ?? o.flows), layers: cleanRefs(o.l ?? o.layers), duration: cleanDuration(o.d ?? o.duration) };
+  const caption = cleanText(o.c ?? o.caption, MAX_CAPTION);
+  return { name: cleanText(o.n ?? o.name, MAX_NAME) || `Scene ${index + 1}`, flows: cleanRefs(o.f ?? o.flows), layers: cleanRefs(o.l ?? o.layers), duration: cleanDuration(o.d ?? o.duration), ...(caption ? { caption } : {}) };
 }
 
 /** Reads the stored text. Never throws: bad, oversized or missing input gives no scenes, bad entries are skipped. */
@@ -88,6 +92,7 @@ export function serializeScenes(scenes: readonly Scene[]): string | null {
     if (c.flows.length) entry.f = c.flows;
     if (c.layers.length) entry.l = c.layers;
     if (c.duration !== null) entry.d = c.duration;
+    if (c.caption) entry.c = c.caption;
     kept.push(entry);
   }
   // A list that would not be read back is dropped from the end rather than stored.
