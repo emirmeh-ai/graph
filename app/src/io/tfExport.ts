@@ -20,7 +20,7 @@ const NAME_RE = /[^A-Za-z0-9_-]/g;
 
 /** One line of plain text for a comment: no line breaks, no control characters, capped. */
 // eslint-disable-next-line no-control-regex
-const CONTROL = new RegExp('[\u0000-\u001f\u007f-\u009f]', 'g');
+const CONTROL = new RegExp('[\u0000-\u001f\u007f-\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069]', 'g');
 const oneLine = (s: string, max = 100) => s.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** The resource name: the last part of the address (`module.net.aws_vpc.main[0]` gives `main`), made a valid identifier. */

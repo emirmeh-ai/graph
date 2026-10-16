@@ -13,9 +13,12 @@ import type { ShapeKind } from '../../engine/DiagramEngine';
 
 const MAX_TEXT = 200;
 const MAX_ROWS = 20_000;
+/** Pages and shapes per page kept; a bigger file is cut and says so (the layout runs on the page's main thread). */
+const MAX_PAGES = 50;
+const MAX_SHAPES_PER_PAGE = 2_000;
 const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
 // eslint-disable-next-line no-control-regex
-const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
+const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
 
 const SHAPES: [RegExp, ShapeKind][] = [
   [/decision|diamond|rhombus/i, 'diamond'],
@@ -81,24 +84,44 @@ export const lucidImporter: Importer = {
     const lines = rows.filter(isLine);
     if (!shapes.length) throw new Error('the CSV has no shapes');
 
-    const pageOrder: string[] = [];
-    for (const r of [...shapes, ...lines]) if (!pageOrder.includes(r.page)) pageOrder.push(r.page);
+    const shapesByPage = new Map<string, Row[]>();
+    const linesByPage = new Map<string, Row[]>();
+    for (const r of shapes) shapesByPage.set(r.page, [...(shapesByPage.get(r.page) ?? []), r]);
+    for (const r of lines) linesByPage.set(r.page, [...(linesByPage.get(r.page) ?? []), r]);
+    let pageOrder = [...new Set([...shapes, ...lines].map((r) => r.page))];
+    if (pageOrder.length > MAX_PAGES) {
+      warnings.push(`Only the first ${MAX_PAGES} of ${pageOrder.length} pages were imported.`);
+      pageOrder = pageOrder.slice(0, MAX_PAGES);
+    }
 
     const pages: ImportOutput['pages'] = [];
     for (const pageId of pageOrder) {
-      const pageShapes = shapes.filter((s) => s.page === pageId);
+      let pageShapes = shapesByPage.get(pageId) ?? [];
       if (!pageShapes.length) continue;
+      if (pageShapes.length > MAX_SHAPES_PER_PAGE) {
+        warnings.push(`Page "${pageNames.get(pageId) || pageId || 1}" has ${pageShapes.length} shapes; only the first ${MAX_SHAPES_PER_PAGE} were imported.`);
+        pageShapes = pageShapes.slice(0, MAX_SHAPES_PER_PAGE);
+      }
       const ir: IrGraph = emptyGraph();
       const onPage = new Set(pageShapes.map((s) => s.id));
-      const containers = new Set(pageShapes.map((s) => s.parent).filter((p) => p !== '' && onPage.has(p)));
+      // A containment loop (A in B in A, or a shape in itself) cannot be drawn: the link that closes it is dropped.
+      const parentOf = new Map<string, string>();
+      for (const s of pageShapes) {
+        if (s.parent === '' || !onPage.has(s.parent) || s.parent === s.id) continue;
+        let up: string | undefined = s.parent;
+        for (let n = 0; up !== undefined && up !== s.id && n <= pageShapes.length; n++) up = parentOf.get(up);
+        if (up === s.id) warnings.push(`Shapes on page "${pageNames.get(pageId) || pageId || 1}" contain each other; one containment link was dropped.`);
+        else parentOf.set(s.id, s.parent);
+      }
+      const containers = new Set(parentOf.values());
       for (const s of pageShapes) {
         const label = s.text.join('\n');
-        const group = s.parent !== '' && onPage.has(s.parent) && s.parent !== s.id ? `l${s.parent}` : undefined;
+        const group = parentOf.has(s.id) ? `l${parentOf.get(s.id)}` : undefined;
         if (containers.has(s.id)) ir.groups.push({ id: `l${s.id}`, label, ...(group ? { group } : {}) });
         else ir.nodes.push({ id: `l${s.id}`, label, shape: shapeOf(s.name), ...(group ? { group } : {}) });
       }
       let k = 0;
-      for (const l of lines.filter((x) => x.page === pageId)) {
+      for (const l of linesByPage.get(pageId) ?? []) {
         if (!onPage.has(l.src) || !onPage.has(l.dst)) {
           warnings.push(`A line on page "${pageNames.get(pageId) || pageId || 1}" ends on something that is not a shape on that page, so it was skipped.`);
           continue;
@@ -108,7 +131,7 @@ export const lucidImporter: Importer = {
         const b = arrowStyle(l.dstArrow);
         if (a) style.startArrow = a;
         if (b) style.endArrow = b;
-        const e: IrEdge = { id: `le${++k}`, from: `l${l.src}`, to: `l${l.dst}`, ...(l.text.length ? { label: l.text.join(' ') } : {}), ...(Object.keys(style).length ? { style } : {}) };
+        const e: IrEdge = { id: `e_${++k}`, from: `l${l.src}`, to: `l${l.dst}`, ...(l.text.length ? { label: l.text.join(' ') } : {}), ...(Object.keys(style).length ? { style } : {}) };
         ir.edges.push(e);
       }
       pages.push({ name: clean(pageNames.get(pageId) ?? '') || (pageOrder.length > 1 ? `Page ${pages.length + 1}` : 'Lucidchart'), modelXml: await irToModel(ir) });

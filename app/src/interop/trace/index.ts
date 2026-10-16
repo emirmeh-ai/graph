@@ -18,7 +18,7 @@ const MAX_SPANS = 200_000;
 const MAX_ENTRIES = 50_000;
 
 // eslint-disable-next-line no-control-regex
-const clean = (s: unknown, max: number) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const clean = (s: unknown, max: number) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 /** One call from one shape to another. */
 export interface TraceCall {
@@ -88,7 +88,7 @@ export function callsToIr(calls: TraceCall[], source: string, firstNode?: string
   ir.docAttrs = { anim_mode: 'scenario', ...(text ? { [SCENES_ATTR]: text } : {}) };
   if (dropped) ir.warnings.push(`${dropped} call${dropped === 1 ? '' : 's'} to or from hosts beyond the first ${MAX_HOSTS} ${dropped === 1 ? 'was' : 'were'} left out.`);
   if (kept.length > MAX_SCENE_COUNT) ir.warnings.push(`Only the first ${MAX_SCENE_COUNT} of ${kept.length} calls became scenes; every call still flows on its connector.`);
-  ir.warnings.push(`Read from ${source}. Only method, host, path without query, status and timing were used; nothing left this browser.`);
+  ir.warnings.push(`Read from ${source}. Only method, host, path without query, status and timing were used; nothing left this browser. The path stays in the captions, so check it for tokens before sharing the file.`);
   return { ir, shown: kept.length };
 }
 
@@ -105,8 +105,9 @@ export function harToCalls(root: unknown): TraceCall[] {
   const entries = (root as { log?: { entries?: unknown } } | null)?.log?.entries;
   if (!Array.isArray(entries)) throw new Error('this is not a HAR file (no log.entries)');
   if (entries.length > MAX_ENTRIES) throw new Error(`the HAR has more than ${MAX_ENTRIES} requests`);
-  const parsed = (entries as HarEntry[])
+  const parsed = (entries as (HarEntry | null)[])
     .map((e) => {
+      if (typeof e !== 'object' || e === null) return null;
       let url: URL;
       try {
         url = new URL(String(e.request?.url ?? ''));
@@ -115,7 +116,8 @@ export function harToCalls(root: unknown): TraceCall[] {
       }
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
       const t = Date.parse(String(e.startedDateTime ?? ''));
-      return { url, t: Number.isFinite(t) ? t : 0, method: clean(e.request?.method, 10).toUpperCase() || 'GET', status: Number(e.response?.status) || 0, ms: Math.max(0, Math.round(Number(e.time) || 0)) };
+      if (!Number.isFinite(t)) return null; // no usable start time: it cannot be placed in the order
+      return { url, t, method: clean(e.request?.method, 10).toUpperCase() || 'GET', status: Number(e.response?.status) || 0, ms: Math.max(0, Math.round(Number(e.time) || 0)) };
     })
     .filter((e): e is NonNullable<typeof e> => e !== null);
   const t0 = Math.min(...parsed.map((e) => e.t));
@@ -161,10 +163,10 @@ export function otlpToCalls(root: unknown): TraceCall[] {
   const rs = (root as { resourceSpans?: unknown } | null)?.resourceSpans;
   if (!Array.isArray(rs)) throw new Error('this is not OpenTelemetry JSON (no resourceSpans)');
   const spans = new Map<string, { service: string; name: string; start: bigint; end: bigint; parent: string; error: boolean }>();
-  for (const r of rs as { resource?: { attributes?: OtlpAttr[] }; scopeSpans?: { spans?: OtlpSpan[] }[] }[]) {
+  for (const r of (rs as unknown[]).filter((x) => typeof x === 'object' && x !== null) as { resource?: { attributes?: OtlpAttr[] }; scopeSpans?: { spans?: OtlpSpan[] }[] }[]) {
     const service = clean((r.resource?.attributes ?? []).find((a) => a.key === 'service.name')?.value?.stringValue, 60) || 'unknown service';
     for (const scope of r.scopeSpans ?? []) {
-      for (const s of scope.spans ?? []) {
+      for (const s of (scope.spans ?? []).filter((x): x is OtlpSpan => typeof x === 'object' && x !== null)) {
         if (spans.size >= MAX_SPANS) throw new Error(`the trace has more than ${MAX_SPANS} spans`);
         const id = clean(s.spanId, 64);
         if (!id) continue;

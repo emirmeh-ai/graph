@@ -321,3 +321,38 @@ describe('PagePickerDialog', () => {
     expect(answers).toEqual([null, null]);
   });
 });
+
+describe('review fixes', () => {
+  it('Lucid: a containment loop is dropped with a note instead of failing the import, and a shape id like e1 does not clash with a line', async () => {
+    const csv = ['Id,Name,Page ID,Contained By,Line Source,Line Destination', 'a,Process,p,b,,', 'b,Process,p,a,,', 'e1,Process,p,,,', 'x,Process,p,x,,', 'l1,Line,p,,e1,a'].join('\n');
+    const out = await lucidImporter.import({ name: 'x.csv', text: csv });
+    expect(out.warnings.join(' ')).toMatch(/contain each other/);
+    expect(out.pages).toHaveLength(1);
+  });
+
+  it('Lucid: pages and shapes per page are capped, and say so', async () => {
+    const rows = ['Id,Name,Page ID,Contained By,Line Source,Line Destination'];
+    for (let i = 0; i < 60; i++) rows.push(`s${i},Process,page${i},,,`);
+    const many = await lucidImporter.import({ name: 'x.csv', text: rows.join('\n') });
+    expect(many.pages).toHaveLength(50);
+    expect(many.warnings.join(' ')).toMatch(/first 50 of 60 pages/);
+    const big = ['Id,Name,Page ID,Contained By,Line Source,Line Destination', ...Array.from({ length: 2100 }, (_, i) => `s${i},Process,p,,,`)];
+    const out = await lucidImporter.import({ name: 'x.csv', text: big.join('\n') });
+    expect(out.warnings.join(' ')).toMatch(/only the first 2000/);
+  }, 60_000);
+
+  it('a HAR with a byte order mark is still recognised, and entries that are null or have no start time are skipped', () => {
+    const bom = 'ï»¿{"log":{"entries":[]}}';
+    expect(detectImporter('capture.json', bom)?.id).toBe('trace');
+    const calls = harToCalls({ log: { entries: [null, 5, { startedDateTime: 'nope', request: { url: 'https://a.test/x' } }, { startedDateTime: '2026-01-01T00:00:00Z', request: { method: 'GET', url: 'https://a.test/y' }, response: { status: 200 } }] } });
+    expect(calls.map((c) => c.name)).toEqual(['GET /y']);
+    expect(otlpToCalls({ resourceSpans: [null, { resource: {}, scopeSpans: [{ spans: [null, { spanId: 'a' }] }] }] })).toEqual([]);
+  });
+
+  it('bidi controls are removed from imported text and from .tf comments', async () => {
+    const calls = harToCalls({ log: { entries: [{ startedDateTime: '2026-01-01T00:00:00Z', request: { method: 'GET', url: 'https://a.test/ab‮cd' }, response: { status: 200 } }] } });
+    expect(JSON.stringify(calls)).not.toContain('‮');
+    const out = exportTerraform([{ id: 'a', kind: 'vertex', label: 'x‮y', attrs: { tf_type: 'aws_vpc', tf_address: 'aws_vpc.a' } }]);
+    expect(out.text).not.toContain('‮');
+  });
+});

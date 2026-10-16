@@ -18,3 +18,9 @@ Branch `feature/p6-import-advanced` (plan: `docs/plans/2026-10-16-gravelgraph-pa
 
 - A real Lucidchart export; a real multi-service OpenTelemetry trace or a large HAR (only small hand-made ones); Jaeger or Zipkin formats (not supported); the real draw.io or Terraform tooling on the `.tf` (it contains only comments and empty blocks; `terraform validate` would complain about missing required arguments by design); Firefox and Safari; a screen reader pass over the page picker.
 - Their Replay a trace behaviour (the plan says to look at the live site first).
+
+## Review round (2026-10-16)
+
+`ecc:security-reviewer`: no injection, prototype-pollution, HCL-injection or secret-leak bug. Fixed: the page picker could leave an import waiting for ever (and every later import refused) if the screen unmounted while it was open, for example by starting Present; its pending request is now answered "cancel" on unmount (checked by reading, not by a UI test). Lucid CSV: pages capped at 50 and shapes per page at 2,000 (a big file used to run one huge layout on the main thread), pages grouped with a Map instead of repeated filters, line ids renamed `e_n` so a shape called `e1` cannot clash, a containment loop drops one link with a note instead of failing the import. A UTF-8 byte order mark no longer defeats HAR detection; null entries and spans, and HAR entries with no usable start time, are skipped; bidi and zero-width characters are removed from imported text and `.tf` comments. The trace note now says the path stays in the captions.
+
+Left alone: OpenTelemetry collector JSONL (one object per line) is not read; span ids repeated across traces overwrite each other; HAR paths are kept as they are (query strings, fragments and credentials are dropped).

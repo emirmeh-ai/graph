@@ -90,11 +90,12 @@ export const IMPORTERS: readonly ImporterEntry[] = [
     load: async () => (await import('./lucid')).lucidImporter,
   },
   {
+    // The head is read as latin1, so a UTF-8 byte order mark shows as three characters before the brace.
     id: 'trace',
     label: 'Request trace (HAR or OpenTelemetry JSON)',
     extensions: ['.har', '.json'],
     binary: false,
-    sniff: (head) => /^\s*\{\s*"log"\s*:/.test(head) || /"resourceSpans"\s*:/.test(head),
+    sniff: (head) => /^(?:\u00ef\u00bb\u00bf)?\s*\{\s*"log"\s*:/.test(head) || /"resourceSpans"\s*:/.test(head),
     load: async () => (await import('./trace')).traceImporter,
   },
 ];

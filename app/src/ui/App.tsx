@@ -555,10 +555,18 @@ export function Loaded({ session: { engine, controller, anim }, panels }: { sess
   const [helpOpen, setHelpOpen] = useState(false);
   // A multi-page import asks which pages to keep; the answer is sent back through this request.
   const [pickRequest, setPickRequest] = useState<PagePickRequest | null>(null);
+  const pending = useRef<PagePickRequest | null>(null);
   useEffect(() => {
-    controller.pagePicker = (names) => new Promise((resolve) => setPickRequest({ names, resolve }));
+    controller.pagePicker = (names) =>
+      new Promise((resolve) => {
+        const request: PagePickRequest = { names, resolve: (picked) => ((pending.current = null), resolve(picked)) };
+        pending.current = request;
+        setPickRequest(request);
+      });
     return () => {
       controller.pagePicker = undefined;
+      // Leaving this screen (the presentation) must not leave an import waiting for an answer for ever.
+      pending.current?.resolve(null);
     };
   }, [controller]);
 
