@@ -16,6 +16,8 @@ const TILE: Record<IconCategory, string> = {
   Datacenter: '#475467',
   Security: '#d92d20',
   'Cloud security & ops': '#d9480f',
+  'Cloud integration': '#b54708',
+  'Cloud analytics & AI': '#7a3ee0',
   Endpoints: '#2e9a4b',
   'Endpoints & telecom': '#c2410c',
 };

@@ -17,8 +17,8 @@ CDP/LLDP import,import,could,no,yes,we lead
 Cable schedule,network,could,no,yes,we lead
 Orthogonal auto-routing + line hops,editing,should,partial,yes,we lead
 Official AWS/GCP/Azure/Cloudflare icons built in,icons,must,yes,partial,user-imported packs by design + cloud/infra/kit sets added; counts far below 805/238/638/9
-Built-in component catalog with search,icons,must,yes,partial,check palette search + category coverage
-Databases/data/devops/SaaS logo sets,icons,should,yes,partial,2b099ec added infra/kit sets; compare coverage
+Built-in component catalog with search,icons,must,yes,yes,word-order and punctuation tolerant search; service names of AWS/Azure/GCP/Cloudflare find a vendor-neutral icon; 83 built-in icons in 12 categories
+Databases/data/devops/SaaS logo sets,icons,should,yes,partial,generic glyphs found by product name (postgres, kafka, terraform, jenkins...); no brand logos by design
 Basic shapes (rect round ellipse diamond triangle hexagon cylinder text),editing,must,yes,yes,LeftRail presets
 Group / Note shapes,editing,should,yes,yes,
 Freehand pen tool,editing,could,yes,yes,Tool type pen
