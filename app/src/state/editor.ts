@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { CellInfo, AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
+import type { CellInfo, ExportArea, AlignMode, ArrangeDirection, DistributeAxis, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Theme, Tool } from '../engine/DiagramEngine';
 import { ICON_SIZE, type IconDef } from '../icons/types';
 import { loadIcons } from '../icons';
 import { parseDrawioFile, type DrawioFile } from '@graph/drawio';
@@ -37,6 +37,8 @@ export interface EditorState {
   /** Connector type for the selected edges and new edges; null = none. */
   connectorType: ConnectorType | null;
   lineJumps: boolean;
+  /** What PNG, SVG and PDF export and the copy actions cover. */
+  exportArea: ExportArea;
   canUndo: boolean;
   canRedo: boolean;
   selectionCount: number;
@@ -79,6 +81,7 @@ export function createEditorStore(theme: Theme): EditorStore {
     edgePreset: 'orthogonal',
     connectorType: null,
     lineJumps: false,
+    exportArea: 'diagram',
     canUndo: false,
     canRedo: false,
     selectionCount: 0,
@@ -591,9 +594,11 @@ export class EditorController {
   async exportDiagram(kind: 'svg' | 'png' | 'pdf' | 'vsdx'): Promise<void> {
     const base = this.baseName();
     try {
-      const diagram = this.engine.exportSvg();
+      // VSDX is built from the model, not the picture, so the area setting does not apply to it.
+      const area = kind === 'vsdx' ? 'diagram' : this.store.getState().exportArea;
+      const diagram = this.engine.exportSvg(undefined, { area });
       if (!diagram && kind !== 'pdf') {
-        this.set({ notice: { kind: 'error', text: 'Nothing to export: the diagram is empty.' } });
+        this.set({ notice: { kind: 'error', text: this.nothingToExport(area) } });
         return;
       }
       if (kind === 'vsdx') {
@@ -608,7 +613,7 @@ export class EditorController {
       } else {
         const schedule = this.scheduleRows();
         if (!diagram && !schedule.length) {
-          this.set({ notice: { kind: 'error', text: 'Nothing to export: the diagram is empty.' } });
+          this.set({ notice: { kind: 'error', text: this.nothingToExport(area) } });
           return;
         }
         const { buildPdf } = await import('../export/pdf');
@@ -617,6 +622,35 @@ export class EditorController {
       }
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not export ${kind.toUpperCase()}: ${message(e)}` } });
+    }
+  }
+
+  private nothingToExport(area: ExportArea): string {
+    return area === 'view' ? 'Nothing to export: no part of the diagram is in view. Switch the export area to Whole diagram or scroll to it.' : 'Nothing to export: the diagram is empty.';
+  }
+
+  /**
+   * Copies the diagram (in the chosen export area) to the clipboard: `png` as an image, `svg` as markup text (browsers do not take
+   * SVG as a clipboard image). `io` is the browser clipboard, passed in so tests need none. Failures show as a notice.
+   */
+  async copyDiagram(kind: 'png' | 'svg', io: { writeText: (t: string) => Promise<void>; writeImage: (png: Promise<Blob>) => Promise<void> }): Promise<boolean> {
+    try {
+      const area = this.store.getState().exportArea;
+      const diagram = this.engine.exportSvg(undefined, { area });
+      if (!diagram) {
+        this.set({ notice: { kind: 'error', text: this.nothingToExport(area) } });
+        return false;
+      }
+      if (kind === 'svg') await io.writeText(diagram.svg);
+      else {
+        // The clipboard call is made first and given the pending image: Safari only accepts a write started inside the click.
+        await io.writeImage(import('../export/png').then(({ svgToPng }) => svgToPng(diagram)));
+      }
+      this.set({ notice: { kind: 'info', text: kind === 'png' ? 'Copied the diagram as a PNG image.' : 'Copied the diagram as SVG text.' } });
+      return true;
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not copy the ${kind.toUpperCase()}: ${message(e)}` } });
+      return false;
     }
   }
 
@@ -739,6 +773,10 @@ export class EditorController {
   /** Sets the type of the selected edges only; the default for new edges (the toolbar's) is left alone. */
   setSelectionConnectorType(type: ConnectorType | null): void {
     this.engine.setConnectorType(type, { selectionOnly: true });
+  }
+
+  setExportArea(exportArea: ExportArea): void {
+    this.set({ exportArea });
   }
 
   setLineJumps(lineJumps: boolean): void {

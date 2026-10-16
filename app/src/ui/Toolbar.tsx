@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import type { AlignMode, ArrangeDirection, ConnectorType, DiagramEngine, EdgePreset, ShapeKind, Tool } from '../engine/DiagramEngine';
+import type { AlignMode, ArrangeDirection, ConnectorType, DiagramEngine, EdgePreset, ExportArea, ShapeKind, Tool } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { confirmDiscard } from './confirm';
 import { Button, IconButton } from './controls';
@@ -43,13 +43,22 @@ const EDGE_PRESETS: { value: EdgePreset; label: string }[] = [
   { value: 'curved', label: 'Curved' },
   { value: 'avoid', label: 'Avoid obstacles' },
 ];
-const EXPORT_ITEMS = [
+const EXPORT_ITEMS: MenuEntry[] = [
   { value: 'pdf', label: 'PDF (diagram + schedule)' },
   { value: 'png', label: 'PNG' },
   { value: 'svg', label: 'SVG' },
   { value: 'vsdx', label: 'VSDX (Visio)' },
   { value: 'html', label: 'Web page (.html, works offline)' },
   { value: 'animation', label: 'Animation (WebM or GIF)…' },
+  { separator: true },
+  { value: 'copyPng', label: 'Copy as PNG image' },
+  { value: 'copySvg', label: 'Copy as SVG text' },
+];
+
+/** Which part PNG, SVG, PDF and the copy actions cover (VSDX, web page and animation always take the whole diagram). */
+const AREA_ITEMS: { value: ExportArea; label: string }[] = [
+  { value: 'diagram', label: 'Area: whole diagram' },
+  { value: 'view', label: 'Area: current view only' },
 ];
 
 const TOOLS: { tool: Tool; label: string; icon: IconName; title: string }[] = [
@@ -440,9 +449,20 @@ export function Toolbar({
             label="Export"
             icon="download"
             variant="primary"
-            items={anim ? EXPORT_ITEMS : EXPORT_ITEMS.filter((i) => i.value !== 'animation')}
+            items={[
+              ...(anim ? EXPORT_ITEMS : EXPORT_ITEMS.filter((i) => 'separator' in i || i.value !== 'animation')),
+              { separator: true },
+              ...AREA_ITEMS.map((a) => ({ value: `area:${a.value}`, label: a.label, checked: s.exportArea === a.value })),
+            ]}
             onSelect={(v) => {
               if (v === 'animation') return setExportOpen(true);
+              if (v.startsWith('area:')) return controller.setExportArea(v.slice(5) as ExportArea);
+              if (v === 'copyPng' || v === 'copySvg') {
+                return void controller.copyDiagram(v === 'copyPng' ? 'png' : 'svg', {
+                  writeText: (t) => navigator.clipboard.writeText(t),
+                  writeImage: (png) => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]), // a promise: see copyDiagram
+                });
+              }
               if (v === 'html') return void controller.exportPortableHtml(loadViewerScript).then((ok) => ok && announce('Exported web page.'));
               const kind = v as 'svg' | 'png' | 'pdf' | 'vsdx';
               void controller.exportDiagram(kind).then(() => announce(`Exported ${kind.toUpperCase()}.`));

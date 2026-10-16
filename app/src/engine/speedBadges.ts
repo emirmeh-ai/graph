@@ -226,6 +226,22 @@ export function flattenPath(d: string): Poly | null {
   return done();
 }
 
+/** Which side of the line a badge sits on: on it (0), or beside it, clear of the edge's own label (-1 or 1). */
+type Side = -1 | 0 | 1;
+
+/** Unit normal of the path at arc length `s` (left of the direction of travel in screen space). */
+function normalAt(poly: Poly, s: number): { x: number; y: number } {
+  const { segs } = poly;
+  const t = Math.min(poly.length, Math.max(0, s));
+  let g = segs[0];
+  for (const c of segs) {
+    if (c.start <= t) g = c;
+    else break;
+  }
+  const len = Math.hypot(g.x1 - g.x0, g.y1 - g.y0);
+  return len > 0 ? { x: -(g.y1 - g.y0) / len, y: (g.x1 - g.x0) / len } : { x: 0, y: -1 };
+}
+
 function pointAt(poly: Poly, s: number): { x: number; y: number } {
   const { segs } = poly;
   const t = Math.min(poly.length, Math.max(0, s));
@@ -299,13 +315,15 @@ export interface PlacedBadge {
   fontPx: number;
   /** Fraction of the arc length the badge sits at. */
   fraction: number;
+  /** 0 on the line; -1 or 1 beside it, when the edge's label leaves no room on the line. */
+  side?: Side;
   /** Base colour (see BadgeEdge.color), not yet adjusted for a theme. */
   color?: string;
 }
 
 /** The chosen fraction per edge. Search runs again only when the edge's path signature changes. */
 export class BadgeCache {
-  readonly entries = new Map<string, { sig: string; fraction: number }>();
+  readonly entries = new Map<string, { sig: string; fraction: number; side: Side }>();
   /** How many real searches ran, for tests and profiling. */
   searches = 0;
   private readonly polys = new Map<string, Poly | null>();
@@ -366,26 +384,38 @@ export function placeBadges(edges: readonly BadgeEdge[], options: PlaceOptions):
     const sig = `${e.d}|${label ? (e.label ?? '') : ''}`;
     const entry = cache.entries.get(e.id);
     let fraction: number;
-    if (entry && (entry.sig === sig || options.freeze)) fraction = entry.fraction;
+    let side: Side;
+    if (entry && (entry.sig === sig || options.freeze)) ({ fraction, side } = entry);
     else {
       cache.searches++;
-      fraction = search(poly, e.id, w, h, label, taken, obstacles);
-      cache.entries.set(e.id, { sig, fraction });
+      ({ fraction, side } = search(poly, e.id, w, h, label, taken, obstacles));
+      cache.entries.set(e.id, { sig, fraction, side });
     }
-    const p = pointAt(poly, poly.length * fraction);
+    const p = placeAt(poly, poly.length * fraction, side, label, h);
     taken.push({ x: p.x - w / 2, y: p.y - h / 2, w, h });
-    placed.push({ id: e.id, text, x: p.x, y: p.y, w, h, fontPx: options.fontPx, fraction, color: e.color });
+    placed.push({ id: e.id, text, x: p.x, y: p.y, w, h, fontPx: options.fontPx, fraction, ...(side ? { side } : {}), color: e.color });
   }
   for (const id of [...cache.entries.keys()]) if (!live.has(id) && !options.freeze) cache.entries.delete(id);
   return placed;
 }
 
 const W_BEND = 40;
+/** Beside the line is a last resort: on the line is what a reader expects, so it wins whenever it is clear of the label. */
+const W_SIDE = 6;
 const W_HOP = 40;
 const W_LABEL = 80;
 const W_BADGE = 80;
 const W_SHORT = 40;
 const SOFT_CAP = 9;
+
+/** Centre of a badge at arc length `s`; a `side` moves it off the line, past the label box, along the path's normal. */
+function placeAt(poly: Poly, s: number, side: Side, label: Rect | null, h: number): { x: number; y: number } {
+  const c = pointAt(poly, s);
+  if (!side || !label) return c;
+  const n = normalAt(poly, s);
+  const d = side * (label.h / 2 + h / 2 + 2);
+  return { x: c.x + n.x * d, y: c.y + n.y * d };
+}
 
 function search(
   poly: Poly,
@@ -395,7 +425,7 @@ function search(
   label: Rect | null,
   taken: readonly Rect[],
   obstacles: readonly { id: string; poly: Poly }[],
-): number {
+): { fraction: number; side: Side } {
   // Half the text box measured along the line direction at the start, so the near edge of the text sits SOURCE_OFFSET from the port.
   const first = poly.segs[0];
   const ux = first.len > 0 ? (first.x1 - first.x0) / first.len : 1;
@@ -405,6 +435,7 @@ function search(
   const base = SOURCE_OFFSET + half;
   const arcs = [...SLIDES.map((d) => base + d), ...FALLBACK.map((f) => poly.length * f)];
   let best = poly.length > 0 ? Math.min(1, base / poly.length) : 0;
+  let bestSide: Side = 0;
   let bestScore = Infinity;
   for (const s of arcs) {
     const f = poly.length > 0 ? Math.min(1, s / poly.length) : 0;
@@ -437,30 +468,35 @@ function search(
         break;
       }
     }
-    const c = pointAt(poly, s);
-    const rect: Rect = { x: c.x - w / 2, y: c.y - h / 2, w, h };
-    if (label && overlaps(rect, label, 2)) score += W_LABEL;
-    if (taken.some((t) => overlaps(rect, t, 2))) score += W_BADGE;
-    let crossings = 0;
-    for (const o of obstacles) {
-      if (o.id === id) continue;
-      for (const g of o.poly.segs) {
-        if (Math.max(g.x0, g.x1) < rect.x || Math.min(g.x0, g.x1) > rect.x + w) continue;
-        if (Math.max(g.y0, g.y1) < rect.y || Math.min(g.y0, g.y1) > rect.y + h) continue;
-        if (segmentHits(g, rect)) {
-          crossings++;
-          break;
+    const windowScore = score;
+    for (const side of label ? ([0, -1, 1] as const) : ([0] as const)) {
+      score = windowScore + (side ? W_SIDE : 0);
+      const c = placeAt(poly, s, side, label, h);
+      const rect: Rect = { x: c.x - w / 2, y: c.y - h / 2, w, h };
+      if (label && overlaps(rect, label, 2)) score += W_LABEL;
+      if (taken.some((t) => overlaps(rect, t, 2))) score += W_BADGE;
+      let crossings = 0;
+      for (const o of obstacles) {
+        if (o.id === id) continue;
+        for (const g of o.poly.segs) {
+          if (Math.max(g.x0, g.x1) < rect.x || Math.min(g.x0, g.x1) > rect.x + w) continue;
+          if (Math.max(g.y0, g.y1) < rect.y || Math.min(g.y0, g.y1) > rect.y + h) continue;
+          if (segmentHits(g, rect)) {
+            crossings++;
+            break;
+          }
         }
+        if (crossings >= SOFT_CAP) break;
       }
-      if (crossings >= SOFT_CAP) break;
-    }
-    score += Math.min(SOFT_CAP, crossings);
-    if (score < bestScore) {
-      bestScore = score;
-      best = f;
+      score += Math.min(SOFT_CAP, crossings);
+      if (score < bestScore) {
+        bestScore = score;
+        best = f;
+        bestSide = side;
+      }
     }
   }
-  return best;
+  return { fraction: best, side: bestSide };
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

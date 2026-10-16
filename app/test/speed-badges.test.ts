@@ -27,6 +27,19 @@ describe('placeBadges', () => {
     expect(labelled.x).toBeCloseTo(plain.x, 6);
   });
 
+  it('sets the text beside a short edge when its label leaves no room on the line, clear of the label', () => {
+    // An 80 px edge with a 5-character label: the label box covers 14..66, so nothing on the line is free.
+    const b = one({ id: 'a', d: line(80), text: '1 Gbps', label: 'HTTPS' });
+    expect(b.side === 1 || b.side === -1).toBe(true);
+    const labelBox = { x: 40 - (5 * 6.5 + 20) / 2, y: -11, w: 5 * 6.5 + 20, h: 22 };
+    const apart = b.y + b.h / 2 <= labelBox.y || b.y - b.h / 2 >= labelBox.y + labelBox.h || b.x + b.w / 2 <= labelBox.x || b.x - b.w / 2 >= labelBox.x + labelBox.w;
+    expect(apart).toBe(true);
+  });
+
+  it('keeps the badge on the line when there is room', () => {
+    expect(one({ id: 'a', d: line(400), text: '1 Gbps', label: 'HTTPS' }).side).toBeUndefined();
+  });
+
   it('slides along the path past a line hop near the start, never hiding the badge', () => {
     const d = 'M0 0 L34 0 Q40 -12 46 0 L400 0';
     const b = one({ id: 'a', d, text: '10 Gbps' });
