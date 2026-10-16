@@ -68,10 +68,10 @@ describe('checkViewerScript', () => {
 });
 
 describe('buildPortableHtml', () => {
-  const build = (over: Partial<Parameters<typeof buildPortableHtml>[0]> = {}) => buildPortableHtml({ title: 'My <diagram>', text: TEXT, page: 0, viewerScript: SCRIPT, ...over });
+  const build = async (over: Partial<Parameters<typeof buildPortableHtml>[0]> = {}) => buildPortableHtml({ title: 'My <diagram>', text: TEXT, page: 0, viewerScript: SCRIPT, ...over });
 
-  it('is one page with the diagram and the script inside, and no external reference', () => {
-    const html = build();
+  it('is one page with the diagram and the script inside, and no external reference', async () => {
+    const html = await build();
     const doc = new DOMParser().parseFromString(html, 'text/html');
     expect(html.startsWith('<!doctype html>')).toBe(true);
     expect(doc.title).toBe('My <diagram>');
@@ -80,9 +80,9 @@ describe('buildPortableHtml', () => {
     expect(doc.querySelector('script[src], link[href], iframe, img')).toBeNull();
   });
 
-  it('keeps a script that contains </script> or <!-- from ending the tag early', () => {
+  it('keeps a script that contains </script> or <!-- from ending the tag early', async () => {
     const evil = "var a='</script><img src=x onerror=1>'; var b='<!--';";
-    const doc = new DOMParser().parseFromString(build({ viewerScript: evil }), 'text/html');
+    const doc = new DOMParser().parseFromString(await build({ viewerScript: evil }), 'text/html');
     expect(doc.querySelectorAll('script')).toHaveLength(1);
     expect(doc.querySelector('img')).toBeNull();
     // The inserted backslashes mean the same thing inside a JS string.
@@ -90,9 +90,21 @@ describe('buildPortableHtml', () => {
     expect(() => new Function(doc.querySelector('script')!.textContent!)).not.toThrow();
   });
 
-  it('refuses a diagram over the inline cap and a page over the size limit', () => {
-    expect(() => build({ text: 'x'.repeat(MAX_INLINE_CHARS + 1) })).toThrow(/larger/);
-    expect(() => build({ viewerScript: 'x'.repeat(PORTABLE_MAX_BYTES) })).toThrow(/limit/);
+  it('carries a policy that pins the one inline script by hash and forbids all fetching', async () => {
+    const doc = new DOMParser().parseFromString(await build(), 'text/html');
+    const csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]')!.getAttribute('content')!;
+    const body = doc.querySelector('script')!.textContent!;
+    const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))).toString('base64');
+    expect(csp).toContain(`script-src 'sha256-${hash}'`);
+    expect(csp).toContain("connect-src 'none'");
+    expect(csp).toContain("default-src 'none'");
+    expect(doc.head.firstElementChild?.nextElementSibling?.tagName).toBeDefined();
+    expect(doc.head.innerHTML.indexOf('Content-Security-Policy')).toBeLessThan(doc.head.innerHTML.indexOf('<title>'));
+  });
+
+  it('refuses a diagram over the inline cap and a page over the size limit', async () => {
+    await expect(build({ text: 'x'.repeat(MAX_INLINE_CHARS + 1) })).rejects.toThrow(/larger/);
+    await expect(build({ viewerScript: 'x'.repeat(PORTABLE_MAX_BYTES) })).rejects.toThrow(/limit/);
   });
 });
 

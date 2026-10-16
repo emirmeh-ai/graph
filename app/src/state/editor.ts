@@ -639,7 +639,7 @@ export class EditorController {
       const viewerScript = checkViewerScript(await loadViewer());
       const { text, page } = this.embedSource();
       const base = this.baseName();
-      this.files.download(buildPortableHtml({ title: base, text, page, viewerScript }), `${base}.html`, 'text/html');
+      this.files.download(await buildPortableHtml({ title: base, text, page, viewerScript }), `${base}.html`, 'text/html');
       return true;
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not export the web page: ${message(e)}` } });

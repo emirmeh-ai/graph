@@ -25,3 +25,11 @@ The inlined viewer has no routing worker. Routes need no baking step: `applyRout
 - Firefox and Safari; Tauri build (it runs `npm run build`, so it now also builds the viewer; not run).
 - Portable page of a large diagram close to the 1 MiB cap; dark theme (the page and the snippet use the viewer's default light theme).
 - The editor's Export menu needs two clicks to open on first use after loading a template in the headless run (a first click was swallowed); not investigated, not from this change.
+
+## Review round (2026-10-16)
+
+Reviewed by `ecc:typescript-reviewer` and `ecc:security-reviewer`. No exploitable issue found. Fixed: Shift+Tab escaping the embed dialog with the iframe radio selected; "Exported web page." announced after a failed export; `<!--` now escaped as `<!--` (valid in `u`-flag regex literals).
+
+Added after the review: `app/public/_headers` (Cloudflare): editor gets `X-Frame-Options: DENY` and `frame-ancestors 'none'`; `/viewer/*` detaches both so it can be framed; `graph-viewer.js` gets `Access-Control-Allow-Origin: *`. **Not verified on a real Cloudflare deploy** (vite preview ignores `_headers`); check the live response headers after deploy. The portable page now has a meta CSP: `default-src 'none'`, the one inline script pinned by sha256, `connect-src 'none'`, inline styles allowed. Checked in Chrome offline: still renders, animates, no console errors.
+
+Left alone: the service-worker denylist `/^\/viewer\//` assumes the editor is served at the site root (the default).

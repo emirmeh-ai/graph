@@ -56,26 +56,49 @@ export function checkViewerScript(text: string): string {
 const inlineScript = (js: string): string => js.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\x21--');
 
 /**
+ * The page's own policy: only the one inline script (by hash) may run, nothing may be fetched, framed-in forms and base changes are
+ * off. A second layer in case the label sanitizer ever has a gap; inline styles stay allowed because maxGraph sets style attributes.
+ */
+async function portableCsp(script: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(script)));
+  let bin = '';
+  for (const b of digest) bin += String.fromCharCode(b);
+  return [
+    "default-src 'none'",
+    `script-src 'sha256-${btoa(bin)}'`,
+    "style-src 'unsafe-inline'",
+    'img-src data: blob:',
+    'font-src data:',
+    "connect-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+}
+
+/**
  * One self-contained HTML page: the viewer script and the diagram inside the file, no network use. Edges that are routed in the
  * editor keep their stored waypoints, so they look the same here (the page has no routing worker).
  */
-export function buildPortableHtml(opts: { title: string; text: string; page: number; viewerScript: string }): string {
+export async function buildPortableHtml(opts: { title: string; text: string; page: number; viewerScript: string }): Promise<string> {
   if (opts.text.length > MAX_INLINE_CHARS) {
     throw new Error(`the diagram is larger than ${Math.round(MAX_INLINE_CHARS / 1024)} KB, which is the most a portable page holds`);
   }
   const page = opts.page > 0 ? ` page="${Math.trunc(opts.page)}"` : '';
+  const script = inlineScript(opts.viewerScript);
   const html = [
     '<!doctype html>',
     '<html lang="en">',
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<meta http-equiv="Content-Security-Policy" content="${await portableCsp(script)}">`,
     `<title>${escapeText(opts.title)}</title>`,
     '<style>html,body{margin:0;height:100%}graph-viewer{display:block;height:100%}</style>',
     '</head>',
     '<body>',
     `<graph-viewer data='${escapeAttr(opts.text)}'${page}></graph-viewer>`,
-    `<script>${inlineScript(opts.viewerScript)}</script>`,
+    `<script>${script}</script>`,
     '</body>',
     '</html>',
     '',

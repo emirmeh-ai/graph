@@ -1,0 +1,14 @@
+# Cloudflare static headers (https://developers.cloudflare.com/workers/static-assets/headers/).
+# The editor must not be framed by other sites. The embed viewer under /viewer/ is meant to be framed and loaded cross-origin.
+/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
+/viewer/*
+  ! X-Frame-Options
+  ! Content-Security-Policy
+
+/viewer/graph-viewer.js
+  Access-Control-Allow-Origin: *
