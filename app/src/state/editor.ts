@@ -24,6 +24,7 @@ import {
   type StencilSummary,
 } from '../io/stencils';
 import { sanitizeSvg } from '../icons/packs/sanitizeSvg';
+import { fitImage, readImage } from '../io/images';
 import { buildPortableHtml, checkViewerScript } from '../io/embed';
 import { SHARE_MAX_BYTES, SHARE_WARN_BYTES, decodeShare, encodeShare } from '../io/share';
 import { MAX_IMPORT_BYTES, type FileAccess, type FileHandle } from '../io/files';
@@ -854,6 +855,31 @@ export class EditorController {
     if (!icon) return;
     if (this.engine.addIcon(icon, { x: at.x - ICON_SIZE / 2, y: at.y - ICON_SIZE / 2 }) === null) {
       this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
+    }
+  }
+
+  /**
+   * Inserts a picture file (PNG, JPEG or SVG) as an image shape: at `client` (a viewport point, centred on it) for a drop, else at
+   * the view centre. A refused file (wrong type, too big, unusable SVG) or a locked layer leaves the diagram alone and says why.
+   */
+  insertImage(bytes: Uint8Array, client?: { x: number; y: number }): boolean {
+    try {
+      const img = readImage(bytes);
+      const size = fitImage(img.width, img.height);
+      let at: { x: number; y: number } | undefined;
+      if (client) {
+        const p = this.engine.clientToGraph(client);
+        if (!p) return false; // dropped outside the canvas
+        at = { x: p.x - size.w / 2, y: p.y - size.h / 2 };
+      }
+      if (this.engine.addImage(img.uri, size, at) === null) {
+        this.set({ notice: { kind: 'error', text: 'The active layer is locked or hidden. Choose an unlocked, visible layer to draw on.' } });
+        return false;
+      }
+      return true;
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not insert the picture: ${message(e)}.` } });
+      return false;
     }
   }
 

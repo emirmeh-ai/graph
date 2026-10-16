@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import type { CellInfo, ConnectorType, DiagramEngine, ShapeKind } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { speedChange, speedOf } from '../engine/linkSpeed';
+import { NumberField } from './NumberField';
 import { ColorField, normalizeHex } from './ColorField';
 import { Button, Input, Select } from './controls';
 import { Icon } from './Icon';
@@ -10,7 +11,7 @@ import { CONNECTOR_TYPES, ROLES, attrChange, bulkAnimateChanges, bulkSpeedChange
 import { composing } from './scheduleKeys';
 import { Section, useSectionState } from './Section';
 import { SpeedField } from './SpeedField';
-import { BRANCH_CHOICES, NODE_COLORS, PROTOCOLS, ROUTING_CHOICES, SHAPE_CHOICES, branchOf, branchPatch, nodeColorOf, nodeColorPatch, routingOf, shapeOf, shapePatch } from './styling';
+import { ARROWHEAD_CHOICES, BRANCH_CHOICES, FONT_FAMILIES, FONT_SIZE_RANGE, fontFamilyOf, fontFamilyPatch, fontFlag, fontFlagPatch, fontSizeOf, fontSizePatch, NODE_COLORS, PROTOCOLS, ROUTING_CHOICES, SHAPE_CHOICES, branchOf, arrowheadsOf, arrowheadsPatch, branchPatch, nodeColorOf, nodeColorPatch, routingOf, shapeOf, shapePatch } from './styling';
 
 /** Commits on blur or Enter, reverts on Escape; never per keystroke, so one edit is one undo step. */
 function TextField({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {
@@ -46,12 +47,61 @@ function TextField({ label, value, onCommit }: { label: string; value: string; o
   );
 }
 
+/** Family, size, bold, italic and colour of a cell's label. Applies to every selected cell of `kind`. */
+function FontFields({ cell, kind, engine }: { cell: CellInfo; kind: 'vertex' | 'edge'; engine: DiagramEngine }) {
+  const style = cell.style;
+  const colour = normalizeHex(style?.fontColor ?? '');
+  const flag = (f: 'bold' | 'italic', label: string) => (
+    <Button variant={fontFlag(style, f) ? 'primary' : 'outline'} aria-pressed={fontFlag(style, f)} onClick={() => engine.styleSelection(fontFlagPatch(style, f, !fontFlag(style, f)), kind)}>
+      {label}
+    </Button>
+  );
+  return (
+    <>
+      <SelectField
+        key={`${cell.id}:font:${fontFamilyOf(style)}`}
+        label="Font"
+        value={fontFamilyOf(style)}
+        options={FONT_FAMILIES}
+        noneLabel="Default"
+        onCommit={(v) => engine.styleSelection(fontFamilyPatch(v), kind)}
+      />
+      <NumberField
+        key={`${cell.id}:size:${fontSizeOf(style)}`}
+        label="Size"
+        value={fontSizeOf(style)}
+        unit="px"
+        min={FONT_SIZE_RANGE.min}
+        max={FONT_SIZE_RANGE.max}
+        onCommit={(n) => engine.styleSelection(fontSizePatch(n), kind)}
+      />
+      <div role="group" aria-label="Text style" className="flex gap-1">
+        {flag('bold', 'Bold')}
+        {flag('italic', 'Italic')}
+      </div>
+      <ColorField
+        key={`${cell.id}:fontcolor:${colour ?? ''}`}
+        label="Text color"
+        value={colour ?? '#1f2937'}
+        swatches={NODE_COLORS}
+        onCommit={(hex) => engine.styleSelection({ fontColor: hex }, kind)}
+      />
+      {colour && (
+        <Button variant="outline" className="w-full" onClick={() => engine.styleSelection({ fontColor: null }, kind)}>
+          Default text color
+        </Button>
+      )}
+    </>
+  );
+}
+
 function SelectField({
   label,
   value,
   options,
   onCommit,
   allowNone = true,
+  noneLabel = 'None',
 }: {
   label: string;
   value: string;
@@ -59,6 +109,8 @@ function SelectField({
   onCommit: (v: string) => void;
   /** Offer an empty "None" choice (a role may be unset; a shape always has a kind). */
   allowNone?: boolean;
+  /** Text of the empty choice. */
+  noneLabel?: string;
 }) {
   // A role we do not list (from an imported file) stays visible instead of silently blanking.
   const id = useId();
@@ -69,7 +121,7 @@ function SelectField({
         {label}
       </label>
       <Select id={id} value={value} onChange={(e) => onCommit(e.target.value)} className="w-full">
-        {allowNone && <option value="">None</option>}
+        {allowNone && <option value="">{noneLabel}</option>}
         {shown.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -147,6 +199,11 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
   const model = useMemo(() => panelModel(engine.getCells(), selectedIds), [engine, revision, selectedIds]);
   void revision;
   const sections = useSectionState(SECTION_KEY, openByDefault);
+  const sharedHeads = useMemo(() => {
+    if (model.kind !== 'edges') return null;
+    const first = arrowheadsOf(model.edges[0]?.style);
+    return model.edges.every((e) => arrowheadsOf(e.style) === first) ? first : null;
+  }, [model]);
   const shared = useMemo(() => (model.kind === 'edges' ? sharedSpeed(model.edges) : { mixed: false, text: '' }), [model]);
 
   // Fields are keyed by cell and stored value, so they reset after an undo or when another cell is selected.
@@ -231,6 +288,7 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
               />
             </>,
           )}
+          {section('font', 'Font', <FontFields cell={model.cell} kind="vertex" engine={engine} />)}
         </>
       )}
       {model.kind === 'free' && (
@@ -284,6 +342,12 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
                 choices={BRANCH_CHOICES}
                 onCommit={(v) => engine.styleSelection(branchPatch(v, (connectorTypeOf(model.cell) || null) as ConnectorType | null), 'edge')}
               />
+              <ChoiceRow
+                label="Arrowheads"
+                value={arrowheadsOf(model.cell.style)}
+                choices={ARROWHEAD_CHOICES}
+                onCommit={(v) => engine.styleSelection(arrowheadsPatch(v), 'edge')}
+              />
               <WeightField
                 key={`${model.cell.id}:weight:${model.cell.style?.strokeWidth ?? ''}`}
                 value={model.cell.style?.strokeWidth ?? '1'}
@@ -305,6 +369,7 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
               </div>
             </>,
           )}
+          {section('font', 'Font', <FontFields cell={model.cell} kind="edge" engine={engine} />)}
         </>
       )}
       {model.kind === 'edges' && (
@@ -326,6 +391,12 @@ export function PropertiesPanel({ engine, controller }: { engine: DiagramEngine;
                   Clear link speed
                 </Button>
               )}
+              <ChoiceRow
+                label="Arrowheads"
+                value={sharedHeads}
+                choices={ARROWHEAD_CHOICES}
+                onCommit={(v) => engine.styleSelection(arrowheadsPatch(v), 'edge')}
+              />
               <Button variant="outline" className="w-full" onClick={() => engine.updateAttributes(bulkAnimateChanges(model.edges))}>
                 Animate by link speed
               </Button>

@@ -66,6 +66,9 @@ export interface AttributeChange {
   attrs: Record<string, string | null>;
 }
 
+/** The pattern behind the diagram on screen (never exported, never saved in the file). */
+export type CanvasBackground = 'lines' | 'dots' | 'cross' | 'none';
+
 /** What an export covers: everything drawn (with a margin), or exactly what the canvas shows now. */
 export type ExportArea = 'diagram' | 'view';
 
@@ -158,6 +161,12 @@ export interface DiagramEngine {
    * (nothing created) when no layer is both visible and unlocked, since the shape could not be selected.
    */
   addShape(kind: ShapeKind, at?: Point): string | null;
+  /**
+   * Adds a picture (a `shape=image` vertex that keeps its aspect and carries `uri`, draw.io's `data:image/<type>,<base64>`, in its
+   * style) of `size` px at `at` or the view centre. The caller has already checked and, for SVG, cleaned the file (io/images.ts).
+   * Null (nothing created) under the same rules as addShape.
+   */
+  addImage(uri: string, size: { w: number; h: number }, at?: Point): string | null;
   /**
    * Adds an icon (a 60x60 `shape=image` vertex with the SVG embedded as draw.io's `data:image/svg+xml,<base64>`, label below,
    * `role` attribute prefilled when the icon has one). Same placement, layer and null rules as addShape. The icon is passed
@@ -285,6 +294,12 @@ export interface DiagramEngine {
    * document; on by default. Badges are derived from each connector's `link_speed`, never saved as cells.
    */
   setSpeedBadgesVisible(visible: boolean): void;
+  /** Canvas pattern (a per-user view preference, not part of the document). Default `lines`. */
+  setCanvasBackground(style: CanvasBackground): void;
+  /** Whether moving, resizing and new shapes snap to the 10 px grid. A per-user view preference; default on. */
+  setSnapToGrid(on: boolean): void;
+  /** Connectors drawn from now on get one default animated flow (see anim/flows DEFAULT_FLOW). A per-user editing default, not part of the document. */
+  setDefaultFlowForNewEdges(on: boolean): void;
   /** Line hops (draw.io jumpStyle=arc): applies to the selected edges and to edges created from now on. One undo step. */
   setLineJumps(on: boolean): void;
 

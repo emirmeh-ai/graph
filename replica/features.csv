@@ -45,12 +45,12 @@ Export review,analysis,could,yes,yes,Markdown and CSV
 New from template,io,should,yes,no,template list unseen
 Replay a trace,animation,could,yes,no,behaviour unseen
 Import infrastructure,import,could,yes,no,unseen; we have CDP/LLDP
-Insert image,editing,should,yes,no,
+Insert image,editing,should,yes,yes,Insert picture in Shapes flyout or drop a file; PNG/JPEG/SVG 8 MB; io/images.ts
 Copy embed code (File menu),share,should,yes,yes,ui/EmbedDialog.tsx; io/embed.ts
 Portable HTML export (offline interactive viewer),export,should,yes,yes,Export > Web page; viewer + diagram inlined; 1 MB diagram cap
 Record screen export,export,could,yes,no,getDisplayMedia
 Terraform/OpenTofu export (beta scaffold),export,could,yes,no,
-Canvas background styles + snap to grid,ui,could,yes,no,Dots/Lines/Cross/None
+Canvas background styles + snap to grid,ui,could,yes,yes,View menu; per-user preference
 Edge animation Pulse style + density,animation,could,yes,no,we have particle and dash
 Laser pointer in Present (L),present,could,yes,no,
 Duplicate Ctrl+D / Fit F shortcuts,editing,could,yes,no,

@@ -137,3 +137,77 @@ export function routingOf(style: Record<string, string> | undefined): (typeof RO
   if (style?.edgeStyle === 'orthogonalEdgeStyle') return 'orthogonal';
   return 'straight';
 }
+
+/** Arrowhead layouts a connector can have (draw.io startArrow/endArrow). An unset end arrow is the classic head, an unset start arrow none. */
+export type Arrowheads = 'end' | 'start' | 'both' | 'none';
+
+export const ARROWHEAD_CHOICES: { value: Arrowheads; label: string }[] = [
+  { value: 'end', label: 'End' },
+  { value: 'start', label: 'Start' },
+  { value: 'both', label: 'Both' },
+  { value: 'none', label: 'None' },
+];
+
+const isHead = (v: string | undefined, fallback: boolean) => (v === undefined ? fallback : v !== 'none');
+
+export function arrowheadsOf(style: Record<string, string> | undefined): Arrowheads {
+  const start = isHead(style?.startArrow, false);
+  const end = isHead(style?.endArrow, true);
+  return start && end ? 'both' : start ? 'start' : end ? 'end' : 'none';
+}
+
+/** Style change for a layout. Heads are the classic triangle, the same one a new connector draws. */
+export function arrowheadsPatch(kind: Arrowheads): StylePatch {
+  const start = kind === 'start' || kind === 'both';
+  const end = kind === 'end' || kind === 'both';
+  return { startArrow: start ? 'classic' : 'none', endArrow: end ? 'classic' : 'none' };
+}
+
+/** Fonts the picker offers: common families that exist on Windows, macOS and Linux without a download (the app is offline-first). */
+export const FONT_FAMILIES: { value: string; label: string }[] = [
+  { value: 'Arial', label: 'Arial' },
+  { value: 'Helvetica', label: 'Helvetica' },
+  { value: 'Verdana', label: 'Verdana' },
+  { value: 'Tahoma', label: 'Tahoma' },
+  { value: 'Trebuchet MS', label: 'Trebuchet MS' },
+  { value: 'Georgia', label: 'Georgia' },
+  { value: 'Times New Roman', label: 'Times New Roman' },
+  { value: 'Courier New', label: 'Courier New' },
+  { value: 'monospace', label: 'Monospace' },
+];
+
+/** The default size of a label (maxGraph's own), shown when a cell carries no fontSize. */
+export const DEFAULT_FONT_SIZE = 11;
+
+/** Smallest and largest label size the field accepts. */
+export const FONT_SIZE_RANGE = { min: 6, max: 96 } as const;
+
+const FONT_BOLD = 1;
+const FONT_ITALIC = 2;
+
+export const fontFamilyOf = (style: Record<string, string> | undefined): string => style?.fontFamily ?? '';
+
+export const fontSizeOf = (style: Record<string, string> | undefined): number => {
+  const n = Number(style?.fontSize);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_FONT_SIZE;
+};
+
+/** draw.io's `fontStyle` is a bit field (1 bold, 2 italic, 4 underline, 8 strikethrough); only the bold and italic bits are edited here. */
+export function fontFlag(style: Record<string, string> | undefined, flag: 'bold' | 'italic'): boolean {
+  const bits = Number(style?.fontStyle) || 0;
+  return (bits & (flag === 'bold' ? FONT_BOLD : FONT_ITALIC)) !== 0;
+}
+
+/** Patch that sets or clears one of the bold and italic bits and keeps the others (underline, strikethrough). */
+export function fontFlagPatch(style: Record<string, string> | undefined, flag: 'bold' | 'italic', on: boolean): StylePatch {
+  const bit = flag === 'bold' ? FONT_BOLD : FONT_ITALIC;
+  const bits = Number(style?.fontStyle) || 0;
+  const next = on ? bits | bit : bits & ~bit;
+  return { fontStyle: next === 0 ? null : next };
+}
+
+/** Patch for the font family: blank goes back to the default font. */
+export const fontFamilyPatch = (family: string): StylePatch => ({ fontFamily: family || null });
+
+/** Patch for the label size, clamped to FONT_SIZE_RANGE. */
+export const fontSizePatch = (size: number): StylePatch => ({ fontSize: Math.min(FONT_SIZE_RANGE.max, Math.max(FONT_SIZE_RANGE.min, Math.round(size))) });
