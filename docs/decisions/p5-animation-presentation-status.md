@@ -18,3 +18,9 @@ Branch `feature/p5-animation-presentation` (plan: `docs/plans/2026-10-16-gravelg
 ## Not checked
 
 - Their Scenario mode and token labels (the plan says to check the live site first); the viewer's own reduced-motion handling (the embed viewer still follows the system setting; there is no "keep animations" attribute for it); Firefox and Safari; touch (the laser follows pointer events, so a finger works while pressed); pulse and density in an exported WebM or GIF were not looked at by eye (frame reading is unit tested only); a screen reader pass over the Scenario stepper.
+
+## Review round (2026-10-16)
+
+`ecc:typescript-reviewer`: no injection or security problem. Fixed: the Scenario stepper kept a stale scene list after a caption edit, undo or another file (now re-keyed on the stored scenes; checked in Chrome: editing a caption while stepping refreshes it); entering Scenario or stepping started the clock despite reduced motion (now uses the same rule as Present); unmounting the Animate bar left a dead frame hook on the overlay (the stepper now restores the hook only if it is still its own); "Keep animations on" no longer plays or pauses unless the system asks for reduced motion; the token label field now refreshes after undo.
+
+Left alone: closing the Animate card while in Scenario mode clears the scene filter (everything shows) though the mode stays set.

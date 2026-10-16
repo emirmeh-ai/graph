@@ -4,6 +4,7 @@ import type { TimelineClock } from '../anim/clock';
 import { LEGACY_FLOW_ID, MAX_FLOWS_PER_EDGE, MAX_LABEL, cleanLabel, legacyClear, migrateLegacyChange, readFlows, removeFlowChange, setFlowChange, type Flow, type FlowDirection, type FlowStyle } from '../anim/flows';
 import { DENSITY_ATTR, MODE_ATTR, readDensity, readMode, type AnimationOverlay, type Density, type FlowMode } from '../anim/overlay';
 import { ScenePlayer, SCENES_ATTR, parseScenes } from '../anim/scenes';
+import { shouldReduceMotion } from './motionPref';
 import { FLOW_PALETTE } from '../anim/palette';
 import { effectiveFlowRate } from '../anim/rate';
 import { speedOf } from '../engine/linkSpeed';
@@ -177,6 +178,7 @@ function FlowRow({ edgeId, attrs, flow, engine }: { edgeId: string; attrs: Recor
             aria-label="Token label"
             placeholder="Link speed"
             maxLength={MAX_LABEL}
+            key={flow.label ?? ''}
             defaultValue={flow.label ?? ''}
             onBlur={(e) => cleanLabel(e.target.value) !== (flow.label ?? '') && write({ label: cleanLabel(e.target.value) })}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
@@ -285,17 +287,20 @@ function ScenarioStepper({ engine, anim }: { engine: DiagramEngine; anim: Animat
   const [, bump] = useState(0);
   const player = useRef<ScenePlayer | null>(null);
   useEffect(() => {
-    const p = new ScenePlayer(overlay, clock, parseScenes(engine.documentAttr(SCENES_ATTR)));
+    // Reduced motion (unless the user chose to keep animations on) starts each scene paused, as Present does.
+    const p = new ScenePlayer(overlay, clock, parseScenes(engine.documentAttr(SCENES_ATTR)), !shouldReduceMotion());
     player.current = p;
     p.onChange = () => bump((n) => n + 1);
     const previous = overlay.onFrame;
-    overlay.onFrame = (t) => {
+    const wrapper = (t: number) => {
       previous?.(t);
       p.check();
     };
+    overlay.onFrame = wrapper;
     p.start();
     return () => {
-      overlay.onFrame = previous;
+      // Put the transport's hook back only if it is still ours to undo: when the whole bar unmounts the transport has already cleared it.
+      if (overlay.onFrame === wrapper) overlay.onFrame = previous;
       p.onChange = undefined;
       p.stop();
       player.current = null;
@@ -326,13 +331,14 @@ function ScenarioStepper({ engine, anim }: { engine: DiagramEngine; anim: Animat
 }
 
 function ScenarioPanel({ engine, anim }: { engine: DiagramEngine; anim: AnimationSession }) {
-  const [on, setOn] = useState(() => readMode(engine.documentAttr?.(MODE_ATTR)) === 'scenario');
+  const read = () => (readMode(engine.documentAttr?.(MODE_ATTR)) === 'scenario' ? (engine.documentAttr?.(SCENES_ATTR) ?? '') : null);
+  const [scenes, setScenes] = useState<string | null>(read);
   useEffect(() => {
-    const read = () => setOn(readMode(engine.documentAttr?.(MODE_ATTR)) === 'scenario');
-    read();
-    return engine.subscribe?.((e) => (e.type === 'change' || e.type === 'load') && read());
+    setScenes(read());
+    return engine.subscribe?.((e) => (e.type === 'change' || e.type === 'load') && setScenes(read()));
   }, [engine]);
-  return on ? <ScenarioStepper engine={engine} anim={anim} /> : null;
+  // Keyed on the stored scenes: an edit, an undo or another file re-reads the list instead of stepping through old scenes.
+  return scenes !== null ? <ScenarioStepper key={scenes} engine={engine} anim={anim} /> : null;
 }
 
 export function AnimationBar({ engine, controller, anim }: { engine: DiagramEngine; controller: EditorController; anim: AnimationSession }) {

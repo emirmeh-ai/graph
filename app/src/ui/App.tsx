@@ -205,7 +205,8 @@ export function App() {
     onToggleKeepMotion: () => {
       setKeepMotion(!keepMotion);
       // Turning it on while the animation is paused only because of the system setting starts it; turning it off follows the system again.
-      if (session) (!keepMotion ? session.anim.clock.play() : window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && session.anim.clock.pause());
+      // Only a system that asks for reduced motion paused the animation, so only then does the switch start or stop it.
+      if (session && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) (!keepMotion ? session.anim.clock.play() : session.anim.clock.pause());
     },
     defaultFlow: canvasPrefs.defaultFlow,
     onToggleDefaultFlow: () => canvasPrefs.setDefaultFlow(!canvasPrefs.defaultFlow),
