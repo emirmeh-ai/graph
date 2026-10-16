@@ -142,8 +142,20 @@ body {
   background-image:
     linear-gradient(to right, var(--color-grid) 1px, transparent 1px),
     linear-gradient(to bottom, var(--color-grid) 1px, transparent 1px);
-  background-size: 24px 24px;
+  /* The snap grid is 10 px; lines every 20 px line up with every second snap position. */
+  background-size: 20px 20px;
   background-attachment: local;
+}
+
+/* Other patterns (View > Background). Dots and crosses use a neutral grey that reads on both canvases. */
+.graph-canvas[data-bg='dots'] {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-text-muted) 45%, transparent) 1.2px, transparent 1.6px);
+}
+.graph-canvas[data-bg='cross'] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cpath d='M7 10h6M10 7v6' stroke='%238a9a96' stroke-opacity='.7' fill='none'/%3E%3C/svg%3E");
+}
+.graph-canvas[data-bg='none'] {
+  background-image: none;
 }
 
 /* Rubber band selection: translucent accent fill, solid accent-text border (maxGraph's default is opaque blue). */

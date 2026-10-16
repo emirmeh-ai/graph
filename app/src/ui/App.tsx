@@ -29,6 +29,7 @@ import { StatusPill } from './StatusPill';
 import { Presentation } from './Presentation';
 import { Notices } from './Toast';
 import { useSpeedBadgesPref } from './speedBadgesPref';
+import { useCanvasPrefs } from './canvasPref';
 import { useMinimapPref } from './minimapPref';
 import { MINIMAP_INSET, Minimap } from './Minimap';
 import { Toolbar, type PanelToggles } from './Toolbar';
@@ -147,6 +148,7 @@ export function App() {
   const [welcomeShown, setWelcomeShown] = useState(false);
   const below = useBelowMd();
   const [speedBadges, setSpeedBadges] = useSpeedBadgesPref(session?.engine);
+  const canvasPrefs = useCanvasPrefs(session?.engine);
   const [minimap, setMinimap] = useMinimapPref();
   const coarse = useMedia('(pointer: coarse)');
   // The icon palette is mounted on first visit and then kept (hidden when the other tab shows), so its search and scroll survive tab switches.
@@ -193,6 +195,12 @@ export function App() {
     onToggleInspector: () => setInspectorOpen((v) => !v),
     speedBadges,
     onToggleSpeedBadges: () => setSpeedBadges(!speedBadges),
+    background: canvasPrefs.background,
+    onBackground: canvasPrefs.setBackground,
+    snap: canvasPrefs.snap,
+    onToggleSnap: () => canvasPrefs.setSnap(!canvasPrefs.snap),
+    defaultFlow: canvasPrefs.defaultFlow,
+    onToggleDefaultFlow: () => canvasPrefs.setDefaultFlow(!canvasPrefs.defaultFlow),
     minimap,
     onToggleMinimap: () => setMinimap(!minimap),
     animationOpen,
@@ -302,11 +310,18 @@ export function App() {
           className="absolute inset-0 min-w-0 overflow-auto outline-none"
           data-testid="canvas"
           onDragOver={(e) => {
-            if (!session || !(e.dataTransfer.types.includes(ICON_DRAG_TYPE) || e.dataTransfer.types.includes(STENCIL_DRAG_TYPE))) return;
+            if (!session || !(e.dataTransfer.types.includes(ICON_DRAG_TYPE) || e.dataTransfer.types.includes(STENCIL_DRAG_TYPE) || e.dataTransfer.types.includes('Files'))) return;
             e.preventDefault(); // accept the drop
             e.dataTransfer.dropEffect = 'copy';
           }}
           onDrop={(e) => {
+            const file = session ? [...e.dataTransfer.files].find((f) => /^image\/(png|jpeg|svg\+xml)$/.test(f.type) || /\.(png|jpe?g|svg)$/i.test(f.name)) : undefined;
+            if (session && file) {
+              e.preventDefault();
+              const at = { x: e.clientX, y: e.clientY };
+              void session.controller.insertImageFile(file, at);
+              return;
+            }
             const stencil = e.dataTransfer.getData(STENCIL_DRAG_TYPE);
             if (session && stencil) {
               e.preventDefault();

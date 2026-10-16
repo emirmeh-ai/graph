@@ -27,6 +27,7 @@ import type {
   AttributeChange,
   CellInfo,
   ConnectorType,
+  CanvasBackground,
   DiagramEngine,
   ExportArea,
   DrawKind,
@@ -54,7 +55,7 @@ import { FreeDraw } from './freeDraw';
 import { extractFragment, type Fragment } from './fragment';
 import { validateModelXml } from '../io/validateModel';
 import { speedOf } from './linkSpeed';
-import { readFlows } from '../anim/flows';
+import { DEFAULT_FLOW, flowAttrName, readFlows, serializeFlow } from '../anim/flows';
 import { SpeedBadgeLayer } from './speedBadgeLayer';
 import { BadgeCache, badgesToSvg, placeBadges, BADGE_FONT, type BadgeEdge } from './speedBadges';
 import { escapeLabelText, sanitizeLabelHtml } from './sanitize';
@@ -430,7 +431,7 @@ export class MaxGraphEngine implements DiagramEngine {
           graph.insertEdge({
             parent,
             id: id || undefined,
-            value: this.connectorType ? withAttributes(value, { [CONNECTOR_ATTR]: this.connectorType }) : value,
+            value: this.newEdgeValue(value),
             source,
             target,
             style: this.newEdgeStyle(),
@@ -707,6 +708,29 @@ export class MaxGraphEngine implements DiagramEngine {
       x: (client.x - r.left - c.clientLeft + c.scrollLeft) / s - view.translate.x,
       y: (client.y - r.top - c.clientTop + c.scrollTop) / s - view.translate.y,
     };
+  }
+
+  addImage(uri: string, size: { w: number; h: number }, at?: Point): string | null {
+    if (!this.canCreate()) return null;
+    const p = at ?? this.nextInsertPoint(size.w, size.h);
+    const cell = this.graph.insertVertex({
+      parent: this.activeLayer(),
+      position: [this.snap(p.x), this.snap(p.y)],
+      size: [size.w, size.h],
+      value: '',
+      style: {
+        shape: 'image',
+        image: uri,
+        imageAspect: 1,
+        verticalLabelPosition: 'bottom',
+        verticalAlign: 'top',
+        labelPosition: 'center',
+        align: 'center',
+        html: 1,
+      } as unknown as CellStyle,
+    });
+    this.graph.setSelectionCell(cell);
+    return cell.getId() as string;
   }
 
   addIcon(icon: IconDef, at?: Point): string | null {
@@ -2327,8 +2351,34 @@ export class MaxGraphEngine implements DiagramEngine {
     this.emit({ type: 'history', canUndo: this.undoManager.canUndo(), canRedo: this.undoManager.canRedo() });
   }
 
+  private snapOn = true;
+  private defaultFlow = false;
+
+  setDefaultFlowForNewEdges(on: boolean): void {
+    this.defaultFlow = on;
+  }
+
+  /** The label/attributes of an edge about to be drawn: the default connector type and, when asked for, a default flow. */
+  private newEdgeValue<T>(value: T): T | Element {
+    const attrs: Record<string, string> = {};
+    if (this.connectorType) attrs[CONNECTOR_ATTR] = this.connectorType;
+    if (this.defaultFlow) attrs[flowAttrName('1')] = serializeFlow({ id: '1', ...DEFAULT_FLOW });
+    return Object.keys(attrs).length ? withAttributes(value, attrs) : value;
+  }
+
+  setSnapToGrid(on: boolean): void {
+    this.snapOn = on;
+    this.graph.setGridEnabled(on);
+  }
+
+  setCanvasBackground(style: CanvasBackground): void {
+    // The patterns are CSS (index.css, .graph-canvas[data-bg]); the default needs no attribute.
+    if (style === 'lines') this.container?.removeAttribute('data-bg');
+    else this.container?.setAttribute('data-bg', style);
+  }
+
   private snap(v: number) {
-    return Math.round(v / GRID) * GRID;
+    return this.snapOn ? Math.round(v / GRID) * GRID : Math.round(v);
   }
 
   /** Centre of the visible area, nudged for each shape added so they do not stack exactly. */

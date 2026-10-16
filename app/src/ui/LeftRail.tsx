@@ -5,6 +5,7 @@ import { FloatingCard } from './FloatingCard';
 import { Icon, type IconName } from './Icon';
 import { focusCanvas } from './focusCanvas';
 import { StencilsSection } from './StencilsSection';
+import { pickImageFile } from '../io/images';
 
 /** What the left flyout shows. Layers lives in the inspector and Schedule is the bottom card, so neither has flyout content. */
 export type FlyoutPanel = 'shapes' | 'icons';
@@ -75,6 +76,14 @@ export function LeftRail({
   );
 }
 
+/** Asks for a picture file and inserts it; a refused file shows the controller's notice. */
+export async function insertPictureFromDisk(controller: EditorController): Promise<void> {
+  const file = await pickImageFile();
+  if (!file) return;
+  await controller.insertImageFile(file);
+  focusCanvas();
+}
+
 /** The "Shapes" flyout content: basic shapes as icon + caption tiles. */
 export function ShapesPanel({ controller }: { controller: EditorController }) {
   return (
@@ -96,6 +105,15 @@ export function ShapesPanel({ controller }: { controller: EditorController }) {
           </Button>
         ))}
       </div>
+      <h3 className="px-1 pb-1.5 pt-3 text-micro font-semibold uppercase tracking-[0.04em] text-text-muted">Picture</h3>
+      <Button
+        variant="outline"
+        className="w-full"
+        title="Insert a PNG, JPEG or SVG picture (you can also drop one on the canvas)"
+        onClick={() => void insertPictureFromDisk(controller)}
+      >
+        Insert picture…
+      </Button>
       <StencilsSection controller={controller} />
     </section>
   );

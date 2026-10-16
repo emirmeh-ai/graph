@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
-import type { AlignMode, ArrangeDirection, ConnectorType, DiagramEngine, EdgePreset, ExportArea, ShapeKind, Tool } from '../engine/DiagramEngine';
+import type { AlignMode, ArrangeDirection, ConnectorType, DiagramEngine, CanvasBackground, EdgePreset, ExportArea, ShapeKind, Tool } from '../engine/DiagramEngine';
 import type { EditorController } from '../state/editor';
 import { confirmDiscard } from './confirm';
 import { Button, IconButton } from './controls';
@@ -9,6 +9,7 @@ import { Icon, type IconName } from './Icon';
 import { focusCanvas } from './focusCanvas';
 import { ExportDialog } from './ExportDialog';
 import { EmbedDialog } from './EmbedDialog';
+import { BACKGROUNDS } from './canvasPref';
 import { loadViewerScript } from '../io/viewerScript';
 import { ImportTextDialog, type TextImportKind } from './ImportTextDialog';
 import { TemplatesDialog, startFromTemplate } from './TemplatesDialog';
@@ -126,6 +127,14 @@ export interface PanelToggles {
   /** View menu: draw the link speed badge on connectors (a per-user preference, not saved in the file). */
   speedBadges?: boolean;
   onToggleSpeedBadges?: () => void;
+  /** View menu: the canvas pattern and snapping to the grid (per-user preferences). */
+  background?: CanvasBackground;
+  onBackground?: (style: CanvasBackground) => void;
+  snap?: boolean;
+  onToggleSnap?: () => void;
+  /** Edges menu: new connectors start with an animated flow. */
+  defaultFlow?: boolean;
+  onToggleDefaultFlow?: () => void;
   /** View menu: the minimap in the bottom-right corner (md and up). */
   minimap?: boolean;
   onToggleMinimap?: () => void;
@@ -263,12 +272,14 @@ export function Toolbar({
     { value: 'reroute', label: 'Unpin waypoints and re-route', disabled: !s.hasPinnedSelection },
     { separator: true },
     { value: 'detectSpeeds', label: 'Detect speeds from labels' },
+    ...(panels?.onToggleDefaultFlow ? [{ value: 'defaultFlow', label: 'Animate new connectors', checked: !!panels.defaultFlow } as MenuEntry] : []),
   ];
   const onEdge = (v: string) => {
     if (v.startsWith('preset:')) controller.setEdgePreset(v.slice(7) as EdgePreset);
     else if (v.startsWith('ctype:')) controller.setConnectorType((v.slice(6) || null) as ConnectorType | null);
     else if (v === 'jumps') controller.setLineJumps(!s.lineJumps);
     else if (v === 'reroute') controller.unpinSelection();
+    else if (v === 'defaultFlow') panels?.onToggleDefaultFlow?.();
     else if (v === 'detectSpeeds') {
       const n = detectSpeedsFromLabels(engine);
       controller.announce(n === 0 ? 'No connector labels with a single clear speed were found.' : `Set the link speed on ${n} ${n === 1 ? 'connector' : 'connectors'} from their labels.`);
@@ -409,9 +420,21 @@ export function Toolbar({
               items={[
                 { value: 'speedBadges', label: 'Show link speed', checked: !!panels.speedBadges },
                 ...(panels.onToggleMinimap ? [{ value: 'minimap', label: 'Show minimap', checked: !!panels.minimap }] : []),
+                ...(panels.onToggleSnap ? [{ value: 'snap', label: 'Snap to grid', checked: !!panels.snap }] : []),
+                ...(panels.onBackground ? [{ separator: true } as const, ...BACKGROUNDS.map((b) => ({ value: `bg:${b.value}`, label: `Background: ${b.label.toLowerCase()}`, checked: panels.background === b.value }))] : []),
                 ...(panels.onPresent ? [{ separator: true } as const, { value: 'present', label: 'Present scenes (full screen)' }] : []),
               ]}
-              onSelect={(v) => (v === 'present' ? panels.onPresent?.() : v === 'minimap' ? panels.onToggleMinimap?.() : panels.onToggleSpeedBadges?.())}
+              onSelect={(v) =>
+                v === 'present'
+                  ? panels.onPresent?.()
+                  : v === 'minimap'
+                    ? panels.onToggleMinimap?.()
+                    : v === 'snap'
+                      ? panels.onToggleSnap?.()
+                      : v.startsWith('bg:')
+                        ? panels.onBackground?.(v.slice(3) as CanvasBackground)
+                        : panels.onToggleSpeedBadges?.()
+              }
             >
               <span className="max-xl:hidden">View</span>
             </MenuButton>

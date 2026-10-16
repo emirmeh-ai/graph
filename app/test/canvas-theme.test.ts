@@ -44,7 +44,7 @@ describe('canvas token fallbacks', () => {
   });
 
   it('index.css defines the grid on the canvas class and themes the rubber band', () => {
-    expect(css).toMatch(/\.graph-canvas\s*\{[^}]*var\(--color-grid\)[^}]*24px 24px/);
+    expect(css).toMatch(/\.graph-canvas\s*\{[^}]*var\(--color-grid\)[^}]*20px 20px/);
     expect(css).toMatch(/div\.mxRubberband\s*\{[^}]*var\(--color-accent-text\)/);
   });
 });
