@@ -7,7 +7,7 @@ import type { AttributeChange } from '../engine/DiagramEngine';
  */
 
 export type FlowDirection = 'forward' | 'reverse' | 'both';
-export type FlowStyle = 'particle' | 'dash';
+export type FlowStyle = 'particle' | 'dash' | 'pulse';
 
 export interface Flow {
   /** Unique on its edge; lowercase letters and digits. */
@@ -25,6 +25,18 @@ export interface Flow {
    * written only when true, so existing attribute values do not change; older builds skip the unknown key and use `speed`.
    */
   followLink: boolean;
+  /**
+   * Short text that rides on the dots of a particle flow instead of the link speed (a token name such as `GET /api`). Written only
+   * when set; at most MAX_LABEL characters, with no `;`, `=`, `<`, `>` or control characters.
+   */
+  label?: string;
+}
+
+export const MAX_LABEL = 24;
+
+/** A token label made safe to store: plain characters only, trimmed, at most MAX_LABEL long. */
+export function cleanLabel(v: unknown): string {
+  return typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f;=<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL).trim() : '';
 }
 
 export const FLOW_ATTR_PREFIX = 'anim_flow_';
@@ -42,7 +54,7 @@ export const DEFAULT_FLOW: Omit<Flow, 'id'> = {
 const ID_RE = /^[a-z0-9]{1,16}$/;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const DIRECTIONS: readonly FlowDirection[] = ['forward', 'reverse', 'both'];
-const STYLES: readonly FlowStyle[] = ['particle', 'dash'];
+const STYLES: readonly FlowStyle[] = ['particle', 'dash', 'pulse'];
 
 export function flowAttrName(id: string): string {
   return FLOW_ATTR_PREFIX + id;
@@ -50,7 +62,8 @@ export function flowAttrName(id: string): string {
 
 export function serializeFlow(flow: Flow): string {
   const base = `color=${flow.color};speed=${flow.speed};dir=${flow.direction};style=${flow.style};offset=${flow.offset}`;
-  return flow.followLink ? `${base};follow=link` : base;
+  const label = cleanLabel(flow.label);
+  return `${base}${flow.followLink ? ';follow=link' : ''}${label ? `;label=${label}` : ''}`;
 }
 
 /** Parses one attribute value; invalid or missing parts fall back to the defaults. Null when the id is invalid. */
@@ -71,7 +84,10 @@ export function parseFlow(id: string, value: string): Flow | null {
       if (Number.isFinite(n) && n >= 0) flow.offset = n;
     } else if (key === 'dir' && (DIRECTIONS as readonly string[]).includes(val)) flow.direction = val as FlowDirection;
     else if (key === 'follow') flow.followLink = val === 'link';
-    else if (key === 'style' && (STYLES as readonly string[]).includes(val)) flow.style = val as FlowStyle;
+    else if (key === 'label') {
+      const t = cleanLabel(val);
+      if (t) flow.label = t;
+    } else if (key === 'style' && (STYLES as readonly string[]).includes(val)) flow.style = val as FlowStyle;
   }
   return flow;
 }

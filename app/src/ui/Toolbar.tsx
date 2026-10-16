@@ -132,6 +132,9 @@ export interface PanelToggles {
   onBackground?: (style: CanvasBackground) => void;
   snap?: boolean;
   onToggleSnap?: () => void;
+  /** View menu: keep animations on although the system asks for reduced motion. */
+  keepMotion?: boolean;
+  onToggleKeepMotion?: () => void;
   /** Edges menu: new connectors start with an animated flow. */
   defaultFlow?: boolean;
   onToggleDefaultFlow?: () => void;
@@ -420,6 +423,7 @@ export function Toolbar({
               items={[
                 { value: 'speedBadges', label: 'Show link speed', checked: !!panels.speedBadges },
                 ...(panels.onToggleMinimap ? [{ value: 'minimap', label: 'Show minimap', checked: !!panels.minimap }] : []),
+                ...(panels.onToggleKeepMotion ? [{ value: 'keepMotion', label: 'Keep animations on', checked: !!panels.keepMotion }] : []),
                 ...(panels.onToggleSnap ? [{ value: 'snap', label: 'Snap to grid', checked: !!panels.snap }] : []),
                 ...(panels.onBackground ? [{ separator: true } as const, ...BACKGROUNDS.map((b) => ({ value: `bg:${b.value}`, label: `Background: ${b.label.toLowerCase()}`, checked: panels.background === b.value }))] : []),
                 ...(panels.onPresent ? [{ separator: true } as const, { value: 'present', label: 'Present scenes (full screen)' }] : []),
@@ -429,7 +433,9 @@ export function Toolbar({
                   ? panels.onPresent?.()
                   : v === 'minimap'
                     ? panels.onToggleMinimap?.()
-                    : v === 'snap'
+                    : v === 'keepMotion'
+                      ? panels.onToggleKeepMotion?.()
+                      : v === 'snap'
                       ? panels.onToggleSnap?.()
                       : v.startsWith('bg:')
                         ? panels.onBackground?.(v.slice(3) as CanvasBackground)

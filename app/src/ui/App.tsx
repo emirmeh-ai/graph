@@ -30,6 +30,7 @@ import { Presentation } from './Presentation';
 import { Notices } from './Toast';
 import { useSpeedBadgesPref } from './speedBadgesPref';
 import { useCanvasPrefs } from './canvasPref';
+import { shouldReduceMotion, useKeepMotionPref } from './motionPref';
 import { useMinimapPref } from './minimapPref';
 import { MINIMAP_INSET, Minimap } from './Minimap';
 import { Toolbar, type PanelToggles } from './Toolbar';
@@ -149,6 +150,7 @@ export function App() {
   const below = useBelowMd();
   const [speedBadges, setSpeedBadges] = useSpeedBadgesPref(session?.engine);
   const canvasPrefs = useCanvasPrefs(session?.engine);
+  const [keepMotion, setKeepMotion] = useKeepMotionPref();
   const [minimap, setMinimap] = useMinimapPref();
   const coarse = useMedia('(pointer: coarse)');
   // The icon palette is mounted on first visit and then kept (hidden when the other tab shows), so its search and scroll survive tab switches.
@@ -199,6 +201,12 @@ export function App() {
     onBackground: canvasPrefs.setBackground,
     snap: canvasPrefs.snap,
     onToggleSnap: () => canvasPrefs.setSnap(!canvasPrefs.snap),
+    keepMotion,
+    onToggleKeepMotion: () => {
+      setKeepMotion(!keepMotion);
+      // Turning it on while the animation is paused only because of the system setting starts it; turning it off follows the system again.
+      if (session) (!keepMotion ? session.anim.clock.play() : window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && session.anim.clock.pause());
+    },
     defaultFlow: canvasPrefs.defaultFlow,
     onToggleDefaultFlow: () => canvasPrefs.setDefaultFlow(!canvasPrefs.defaultFlow),
     minimap,
@@ -249,9 +257,9 @@ export function App() {
     // A link pasted into the address bar of the open tab only changes the hash; handle it like a link the page started with.
     const onHash = () => void openShareLink(controller);
 
-    // Users who ask for reduced motion get a paused animation; they can still press Play on purpose.
+    // Users who ask for reduced motion get a paused animation; they can still press Play on purpose. View > Keep animations on opts out.
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const onReduce = () => reduce?.matches && clock.pause();
+    const onReduce = () => shouldReduceMotion() && clock.pause();
     onReduce();
     reduce?.addEventListener?.('change', onReduce);
 
