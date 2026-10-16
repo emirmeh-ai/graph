@@ -145,6 +145,11 @@ export class EditorController {
   /** The `savedAt` of the newest autosave this tab wrote or restored; a newer one from another tab pauses autosave here. */
   private lastKnownWrite = 0;
   private storageFullNoted = false;
+  /** True once the user has changed the diagram in this tab (or replaced it); a restored tab that has only re-routed edges has not. */
+  private userEdited = false;
+  /** The text of the last notice autosave itself put up, so a later successful save can take it down again. */
+  private autosaveNotice: string | null = null;
+  private storageWarned = false;
   private storageProbeAt = 0;
   /** How full the browser's storage for this site is; replaced in tests. Undefined when the browser cannot say. */
   storageEstimate: () => Promise<{ usage: number; quota: number } | undefined> = async () => {
@@ -173,6 +178,7 @@ export class EditorController {
         if (this.store.getState().dirty) this.scheduleAutosave();
       } else if (e.type === 'change') {
         this.edits++;
+        this.userEdited = true;
         this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection(), activeLayerId: engine.activeLayerId() });
         this.scheduleAutosave();
       } else if (e.type === 'refused') this.set({ notice: { kind: 'error', text: e.text } });
@@ -1006,6 +1012,8 @@ export class EditorController {
   }
 
   private queueAutosaveNow() {
+    // Every caller has just replaced the diagram on purpose.
+    this.userEdited = true;
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
     void this.writeAutosave();
@@ -1025,7 +1033,7 @@ export class EditorController {
         // Said once, not on every timer tick; the user needs to know the current work is not being protected.
         if (!this.autosaveSkipNoted) {
           this.autosaveSkipNoted = true;
-          this.set({ notice: { kind: 'error', text: `Autosave skipped: the diagram could not be read back (${message(unreadable)}). The last good autosave is kept, but your current changes are not protected: use Save.` } });
+          this.autosaveNote(`Autosave skipped: the diagram could not be read back (${message(unreadable)}). The last good autosave is kept, but your current changes are not protected: use Save.`);
         }
         return;
       }
@@ -1036,23 +1044,37 @@ export class EditorController {
       const last = this.autosave.readStamp ? await this.autosave.readStamp() : await this.autosave.read();
       if (seq !== this.autosaveSeq) return;
       if (last?.tab && last.tab !== this.tabId && last.savedAt > this.lastKnownWrite) {
-        await this.pauseAutosave();
+        // A restored tab that only re-routed edges has nothing of its own to protect: leave the other tab's copy alone, quietly.
+        if (this.userEdited) await this.pauseAutosave();
         return;
       }
       const savedAt = Math.max(Date.now(), this.lastKnownWrite + 1);
       await this.autosave.write({ name, text, savedAt, tab: this.tabId });
       this.lastKnownWrite = savedAt;
       this.storageFullNoted = false;
+      this.clearAutosaveNotice();
       void this.probeStorage();
     } catch (e) {
       if (isQuotaError(e)) {
         // Said once per run of failures; the next success clears it.
         if (!this.storageFullNoted) {
           this.storageFullNoted = true;
-          this.set({ notice: { kind: 'error', text: "Autosave failed: this browser's storage for the site is full, so your changes are not being saved automatically. Use File > Save to keep the diagram as a file, and free up space (other tabs, saved stencils, site data) to turn autosave back on." } });
+          this.autosaveNote("Autosave failed: this browser's storage for the site is full, so your changes are not being saved automatically. Use File > Save to keep the diagram as a file, and free up space (other tabs, saved stencils, site data) to turn autosave back on.");
         }
-      } else this.set({ notice: { kind: 'error', text: `Autosave failed: ${message(e)}` } });
+      } else this.autosaveNote(`Autosave failed: ${message(e)}`);
     }
+  }
+
+  /** Puts up an autosave problem and remembers it, so the next successful save can take it down again. */
+  private autosaveNote(text: string): void {
+    this.autosaveNotice = text;
+    this.set({ notice: { kind: 'error', text } });
+  }
+
+  private clearAutosaveNotice(): void {
+    const note = this.autosaveNotice;
+    this.autosaveNotice = null;
+    if (note && this.store.getState().notice?.text === note) this.set({ notice: null });
   }
 
   /** Warns once, at the first look and then at most once a minute, when the browser says its storage for this site is almost full. */
@@ -1064,7 +1086,8 @@ export class EditorController {
       const est = await this.storageEstimate();
       if (!est || !(est.quota > 0)) return;
       const used = est.usage / est.quota;
-      if (used >= STORAGE_WARN_FRACTION && !this.store.getState().notice) {
+      if (used >= STORAGE_WARN_FRACTION && !this.storageWarned && !this.store.getState().notice) {
+        this.storageWarned = true;
         this.set({ notice: { kind: 'error', text: `This browser's storage for the site is ${Math.round(used * 100)}% full. Autosave will stop working when it is full: use File > Save to keep your work as a file, and clear space.` } });
       }
     } catch {
@@ -1075,24 +1098,47 @@ export class EditorController {
   private async pauseAutosave(): Promise<void> {
     if (this.store.getState().autosavePaused) return;
     this.set({ autosavePaused: true });
+    let kept = true;
     try {
-      // This tab's copy goes into the recovery list so pausing never costs it.
+      // This tab's copy goes into the recovery list, so pausing does not cost the work done so far.
       await this.keepOpenDiagram('Autosave paused: the diagram was changed in another tab');
     } catch {
-      // The notice below still tells the user to save.
+      kept = false;
     }
-    this.set({ notice: { kind: 'error', text: 'Autosave is paused: this diagram was changed in another tab, and saving here would overwrite that work. This tab\'s changes are kept under File > Recover earlier copy. Use Save to keep them as a file, or File > Resume autosave here to let this tab replace the other tab\'s copy.' } });
+    const head = 'Autosave is paused: this diagram was changed in another tab, and saving here would overwrite that work.';
+    const tail = 'Changes made in this tab from now on are not saved automatically: use Save to keep them as a file, or File > Resume autosave here to let this tab replace the other tab\'s copy.';
+    this.set({ notice: { kind: 'error', text: kept ? `${head} This tab's changes up to now are kept under File > Recover earlier copy. ${tail}` : `${head} A copy of this tab's changes could not be kept. ${tail}` } });
   }
 
   /** Turns autosave back on in this tab, replacing the other tab's copy with this tab's. */
   async resumeAutosave(): Promise<void> {
     if (!this.store.getState().autosavePaused) return;
-    const stamp = this.autosave.readStamp ? await this.autosave.readStamp() : await this.autosave.read();
-    this.lastKnownWrite = stamp?.savedAt ?? 0;
+    try {
+      const stamp = this.autosave.readStamp ? await this.autosave.readStamp() : await this.autosave.read();
+      this.lastKnownWrite = stamp?.savedAt ?? 0;
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not turn autosave back on: ${message(e)}` } });
+      return;
+    }
     this.set({ autosavePaused: false, notice: { kind: 'info', text: 'Autosave is on again in this tab.' } });
+    this.userEdited = true;
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
     await this.writeAutosave();
+  }
+
+  /**
+   * Called when the tab comes back into view: if the other tab's copy is gone or is no newer than what this tab knows, the pause has
+   * no reason left and autosave resumes by itself. Otherwise the pause stays until the user resumes it.
+   */
+  async recheckAutosave(): Promise<void> {
+    if (!this.store.getState().autosavePaused) return;
+    try {
+      const stamp = this.autosave.readStamp ? await this.autosave.readStamp() : await this.autosave.read();
+      if (!stamp || !stamp.tab || stamp.tab === this.tabId || stamp.savedAt <= this.lastKnownWrite) await this.resumeAutosave();
+    } catch {
+      // Not being able to look is not a reason to resume.
+    }
   }
 
   /** Hides the current notice banner. */

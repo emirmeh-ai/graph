@@ -1,4 +1,4 @@
-import { createStore, del, get, set, setMany, update } from 'idb-keyval';
+import { createStore, del, delMany, get, getMany, setMany, update } from 'idb-keyval';
 
 export interface AutosaveRecord {
   name: string;
@@ -55,10 +55,14 @@ export function indexedDbAutosave(): AutosaveStorage {
   const store = createStore('graph-autosave', 'documents');
   return {
     read: () => get<AutosaveRecord>(KEY, store),
-    readStamp: () => get<AutosaveStamp>(STAMP_KEY, store),
+    // A stamp without its record (an older build cleared only the record) describes nothing, so it is not reported.
+    readStamp: async () => {
+      const [record, stamp] = await getMany<AutosaveRecord | AutosaveStamp>([KEY, STAMP_KEY], store);
+      return record ? (stamp as AutosaveStamp | undefined) : undefined;
+    },
     // Record and stamp in one transaction, so the stamp never describes a record that is not there.
     write: (record) => setMany([[KEY, record], [STAMP_KEY, { tab: record.tab, savedAt: record.savedAt } satisfies AutosaveStamp]], store),
-    clear: () => Promise.all([del(KEY, store), del(STAMP_KEY, store)]).then(() => undefined),
+    clear: () => delMany([KEY, STAMP_KEY], store),
     // One read-modify-write transaction, so two overlapping pushes cannot lose an entry.
     pushRecovery: (record) => update<RecoveryRecord[]>(RECOVERY_KEY, (ring) => pushRing(ring ?? [], record), store),
     listRecovery: async () => (await get<RecoveryRecord[]>(RECOVERY_KEY, store)) ?? [],

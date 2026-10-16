@@ -266,7 +266,7 @@ export function App() {
     reduce?.addEventListener?.('change', onReduce);
 
     const flush = () => void controller.flushAutosave();
-    const onHide = () => document.visibilityState === 'hidden' && flush();
+    const onHide = () => (document.visibilityState === 'hidden' ? flush() : void controller.recheckAutosave());
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', onHide);
     const unsaved = (e: BeforeUnloadEvent) => controller.store.getState().dirty && e.preventDefault();

@@ -8,6 +8,8 @@ interface Props {
   readAutosave?: () => Promise<{ name: string; text: string } | undefined>;
   download?: (text: string, name: string) => void;
   reload?: () => void;
+  /** Sets the autosaved diagram aside (into the recovery list) and clears it, so the next start opens empty. */
+  setAsideAutosave?: () => Promise<boolean>;
 }
 
 interface State {
@@ -20,6 +22,16 @@ interface State {
  * Catches an error thrown while the editor draws, so the page shows what happened instead of a blank screen. The diagram is not
  * lost: it is in the browser's autosave, which this screen can hand over as a file. Nothing is sent anywhere.
  */
+/** Moves the autosaved diagram into the recovery list, then clears it. False when there was none. Nothing is cleared unless the copy was kept. */
+async function setAsideAutosave(): Promise<boolean> {
+  const store = indexedDbAutosave();
+  const rec = await store.read();
+  if (!rec) return false;
+  await store.pushRecovery({ ...rec, reason: 'Set aside after the editor stopped' });
+  await store.clear();
+  return true;
+}
+
 export class CrashBoundary extends Component<Props, State> {
   state: State = { error: null, note: '' };
 
@@ -52,6 +64,16 @@ export class CrashBoundary extends Component<Props, State> {
     }
   };
 
+  private startFresh = async () => {
+    try {
+      const done = await (this.props.setAsideAutosave ?? setAsideAutosave)();
+      this.setState({ note: done ? 'The autosaved copy was set aside under File > Recover earlier copy. Reloading with an empty diagram.' : 'There was no autosaved copy to set aside. Reloading.' });
+      (this.props.reload ?? (() => window.location.reload()))();
+    } catch (e) {
+      this.setState({ note: `Could not set the autosaved copy aside, so nothing was cleared: ${e instanceof Error ? e.message : String(e)}` });
+    }
+  };
+
   private copyDetails = async () => {
     try {
       await navigator.clipboard.writeText(this.details());
@@ -69,8 +91,8 @@ export class CrashBoundary extends Component<Props, State> {
         <div className="flex w-full max-w-lg flex-col gap-3 rounded-card border border-border bg-raised p-5 shadow-float">
           <h1 className="text-title font-semibold">Something went wrong</h1>
           <p className="text-body">
-            The editor stopped. Your diagram is not gone: it is autosaved in this browser, and nothing was sent anywhere. Reload to carry on, or download the autosaved copy
-            first if you want a file.
+            The editor stopped, and nothing was sent anywhere. If autosave was working, your diagram is saved in this browser: download that copy first if you want a file, then
+            reload. If it keeps stopping after a reload, start with an empty diagram: the saved copy is kept under File &gt; Recover earlier copy.
           </p>
           <pre className="max-h-40 overflow-auto rounded-field border border-border bg-panel p-2 font-mono text-small" data-testid="crash-details">
             {this.details()}
@@ -81,6 +103,9 @@ export class CrashBoundary extends Component<Props, State> {
             </button>
             <button type="button" className={btn} onClick={() => void this.saveAutosave()}>
               Download autosaved copy
+            </button>
+            <button type="button" className={btn} onClick={() => void this.startFresh()}>
+              Reload with an empty diagram
             </button>
             <button type="button" className={btn} onClick={() => void this.copyDetails()}>
               Copy error details

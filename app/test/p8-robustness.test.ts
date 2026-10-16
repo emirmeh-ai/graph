@@ -299,3 +299,152 @@ describe('CrashBoundary', () => {
     expect(broken.querySelector('[role=status]')!.textContent).toMatch(/idb gone/);
   });
 });
+
+describe('review fixes', () => {
+  const writeNow = (c: EditorController) => (c as unknown as { writeAutosave(): Promise<void> }).writeAutosave();
+
+  it('a restored tab that has not been edited (only re-routed) leaves the other tab alone and does not pause', async () => {
+    const autosave = memoryAutosave();
+    const a = tab(autosave);
+    a.engine.addShape('rectangle', { x: 0, y: 0 });
+    await a.controller.flushAutosave();
+    const c = tab(autosave);
+    await c.controller.restore();
+    a.engine.addShape('ellipse', { x: 90, y: 0 });
+    await a.controller.flushAutosave();
+    const theirs = autosave.record;
+    await writeNow(c.controller); // what a derived re-route would trigger
+    expect(c.state().autosavePaused).toBe(false);
+    expect(c.state().notice?.text ?? '').not.toMatch(/paused/);
+    expect(autosave.record).toBe(theirs);
+    expect(autosave.recovery).toHaveLength(0);
+    // The first real edit in that tab is a different matter.
+    c.engine.addShape('diamond', { x: 0, y: 90 });
+    await c.controller.flushAutosave();
+    expect(c.state().autosavePaused).toBe(true);
+  });
+
+  it('the pause notice does not claim a copy was kept when it could not be, and says later changes are not saved', async () => {
+    const autosave = memoryAutosave();
+    const a = tab(autosave);
+    const b = tab(autosave);
+    a.engine.addShape('rectangle', { x: 0, y: 0 });
+    await a.controller.flushAutosave();
+    autosave.pushRecovery = async () => {
+      throw new Error('full');
+    };
+    b.engine.addShape('ellipse', { x: 0, y: 0 });
+    await b.controller.flushAutosave();
+    expect(b.state().notice!.text).toMatch(/could not be kept/);
+    expect(b.state().notice!.text).not.toMatch(/are kept under/);
+    expect(b.state().notice!.text).toMatch(/from now on are not saved automatically/);
+  });
+
+  it('coming back to a paused tab resumes it when the other tab no longer has a newer copy, and not otherwise', async () => {
+    const autosave = memoryAutosave();
+    const a = tab(autosave);
+    const b = tab(autosave);
+    a.engine.addShape('rectangle', { x: 0, y: 0 });
+    await a.controller.flushAutosave();
+    b.engine.addShape('ellipse', { x: 0, y: 0 });
+    await b.controller.flushAutosave();
+    await b.controller.recheckAutosave();
+    expect(b.state().autosavePaused).toBe(true); // the other tab's copy is still newer
+    autosave.record = undefined; // cleared, for instance after the other tab started a new diagram
+    await b.controller.recheckAutosave();
+    expect(b.state().autosavePaused).toBe(false);
+  });
+
+  it('resuming reports a storage failure instead of failing silently', async () => {
+    const autosave = memoryAutosave();
+    const a = tab(autosave);
+    const b = tab(autosave);
+    a.engine.addShape('rectangle', { x: 0, y: 0 });
+    await a.controller.flushAutosave();
+    b.engine.addShape('ellipse', { x: 0, y: 0 });
+    await b.controller.flushAutosave();
+    autosave.read = async () => {
+      throw new Error('idb gone');
+    };
+    await b.controller.resumeAutosave();
+    expect(b.state().autosavePaused).toBe(true);
+    expect(b.state().notice!.text).toMatch(/Could not turn autosave back on: idb gone/);
+  });
+
+  it('a later successful save takes down the autosave notice it put up, and leaves other notices alone', async () => {
+    const autosave = memoryAutosave();
+    const a = tab(autosave);
+    const good = autosave.write;
+    autosave.write = async () => {
+      throw new Error('disk on fire');
+    };
+    a.engine.addShape('rectangle', { x: 0, y: 0 });
+    await a.controller.flushAutosave();
+    expect(a.state().notice!.text).toMatch(/Autosave failed/);
+    autosave.write = good;
+    a.engine.addShape('rectangle', { x: 80, y: 0 });
+    await a.controller.flushAutosave();
+    expect(a.state().notice).toBeNull();
+    a.controller.announce('Something else');
+    a.engine.addShape('rectangle', { x: 160, y: 0 });
+    await a.controller.flushAutosave();
+    expect(a.state().notice!.text).toBe('Something else');
+  });
+
+  it('the near-full warning is shown once per session, even if it is dismissed', async () => {
+    const a = tab(memoryAutosave());
+    a.controller.storageEstimate = async () => ({ usage: 96, quota: 100 });
+    for (let i = 0; i < 2; i++) {
+      a.engine.addShape('rectangle', { x: i * 70, y: 0 });
+      await a.controller.flushAutosave();
+      await new Promise((r) => setTimeout(r, 0));
+      if (i === 0) {
+        expect(a.state().notice!.text).toMatch(/96% full/);
+        a.controller.dismissNotice();
+        (a.controller as unknown as { storageProbeAt: number }).storageProbeAt = 0; // a minute later
+      }
+    }
+    expect(a.state().notice).toBeNull();
+  });
+
+  it('the crash screen can set the autosaved copy aside and reload with an empty diagram, and clears nothing if that fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const reload = vi.fn();
+    const aside = vi.fn(async () => true);
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    function Boom(): never {
+      throw new Error('again');
+    }
+    await act(async () => void root.render(createElement(CrashBoundary, { reload, setAsideAutosave: aside } as never, createElement(Boom))));
+    const btn = [...host.querySelectorAll('button')].find((b) => /empty diagram/.test(b.textContent ?? ''))!;
+    await act(async () => btn.click());
+    expect(aside).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await act(async () => root.unmount());
+    host.remove();
+
+    const reload2 = vi.fn();
+    const host2 = document.body.appendChild(document.createElement('div'));
+    const root2 = createRoot(host2);
+    await act(async () =>
+      void root2.render(
+        createElement(
+          CrashBoundary,
+          {
+            reload: reload2,
+            setAsideAutosave: async () => {
+              throw new Error('cannot keep it');
+            },
+          } as never,
+          createElement(Boom),
+        ),
+      ),
+    );
+    await act(async () => [...host2.querySelectorAll('button')].find((b) => /empty diagram/.test(b.textContent ?? ''))!.click());
+    expect(reload2).not.toHaveBeenCalled();
+    expect(host2.querySelector('[role=status]')!.textContent).toMatch(/nothing was cleared: cannot keep it/);
+    await act(async () => root2.unmount());
+    host2.remove();
+  });
+});
