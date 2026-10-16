@@ -58,6 +58,18 @@ describe('new keyboard shortcuts', () => {
     expect(document.querySelector('[role=dialog]')).toBeNull();
   });
 
+  it('an open modal dialog blocks diagram shortcuts even when focus sits on the body', async () => {
+    const { canvas } = await setup();
+    await press(canvas, { key: '?', shiftKey: true });
+    expect(document.querySelector('[role=dialog]')).not.toBeNull();
+    (document.activeElement as HTMLElement | null)?.blur();
+    engine.select(['a']);
+    await press(document.body, { key: 'Delete' });
+    await press(document.body, { key: 'a', ctrlKey: true });
+    expect(engine.getCells()).toHaveLength(2);
+    expect(engine.selectionIds()).toEqual(['a']);
+  });
+
   it('Ctrl+A selects all on the canvas but leaves a text field alone', async () => {
     const { canvas } = await setup();
     const input = document.body.appendChild(document.createElement('input'));

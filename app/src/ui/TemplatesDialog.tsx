@@ -63,7 +63,7 @@ export function TemplatesDialog({
         else if (e.key === 'Tab') trapTab(e);
       }}
     >
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex max-h-full w-full max-w-3xl flex-col gap-2 overflow-y-auto rounded-card border border-border bg-raised p-4 text-text shadow-float">
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="outline-none flex max-h-full w-full max-w-3xl flex-col gap-2 overflow-y-auto rounded-card border border-border bg-raised p-4 text-text shadow-float">
         <h2 id={titleId} className="text-title font-semibold">Start from a template</h2>
         <p className="text-body text-text-muted">Pick a starting diagram. It opens as a new untitled document, and the links already animate in Present.</p>
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">

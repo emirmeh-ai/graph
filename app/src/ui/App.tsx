@@ -541,6 +541,8 @@ export function Loaded({ session: { engine, controller, anim }, panels }: { sess
     const onKey = (e: KeyboardEvent) => {
       // A modal dialog owns the keyboard: no diagram shortcuts while it is open.
       if (e.target instanceof Element && e.target.closest('[role=dialog]')) return;
+      // A modal dialog owns the keyboard even when a click inside it left focus on the body.
+      if (document.querySelector('[role=dialog][aria-modal=true]')) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && key === 's') {

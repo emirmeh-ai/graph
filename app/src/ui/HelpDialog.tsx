@@ -45,7 +45,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
         } else if (e.key === 'Tab') trapTab(e);
       }}
     >
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} className="flex max-h-full w-full max-w-2xl flex-col gap-3 rounded-card border border-border bg-raised p-4 text-text shadow-float">
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="outline-none flex max-h-full w-full max-w-2xl flex-col gap-3 rounded-card border border-border bg-raised p-4 text-text shadow-float">
         <h2 id={titleId} className="text-title font-semibold">Help and shortcuts</h2>
         <div tabIndex={0} aria-label="Help contents" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
           <section aria-labelledby={`${titleId}-about`} className="flex flex-col gap-1">
