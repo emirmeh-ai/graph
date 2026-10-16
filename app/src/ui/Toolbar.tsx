@@ -217,6 +217,7 @@ export function Toolbar({
     // A desktop (Tauri) window has no web address a recipient could open, so there a link would be useless.
     { value: 'shareLink', label: 'Copy share link', disabled: IN_DESKTOP_SHELL },
     { value: 'embed', label: 'Copy embed code…', disabled: IN_DESKTOP_SHELL },
+    ...(s.autosavePaused ? [{ value: 'resumeAutosave', label: 'Resume autosave here' } as MenuEntry] : []),
     { value: 'recover', label: s.recoveryCount > 0 ? `Recover earlier copy… (${s.recoveryCount})` : 'Recover earlier copy…', disabled: s.recoveryCount === 0 },
     ...(onHelp ? [{ separator: true } as MenuEntry, { value: 'help', label: 'Help and shortcuts', shortcut: '?' } as MenuEntry] : []),
   ];
@@ -228,6 +229,7 @@ export function Toolbar({
     else if (v === 'saveAs') void controller.saveAs();
     else if (v === 'shareLink') void controller.copyShareLink(location.origin + location.pathname + location.search, (t) => navigator.clipboard.writeText(t));
     else if (v === 'embed') setEmbedOpen(true);
+    else if (v === 'resumeAutosave') void controller.resumeAutosave();
     else if (v === 'recover') setRecoveryOpen(true);
     else if (v === 'help') onHelp?.();
     else if (confirmDiscard(controller)) {

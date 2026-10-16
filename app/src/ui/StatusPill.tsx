@@ -69,7 +69,8 @@ export function StatusPill({ engine, controller, canvas }: { engine: DiagramEngi
   const dirty = useStore(controller.store, (s) => s.dirty);
   const count = useStore(controller.store, (s) => s.selectionCount);
   const percent = useZoomPercent(engine, canvas);
-  const status = useDebounced(`${dirty ? 'Unsaved changes' : 'Saved'}${count > 0 ? `, ${count} selected` : ''}`, STATUS_DEBOUNCE_MS);
+  const paused = useStore(controller.store, (s) => s.autosavePaused);
+  const status = useDebounced(`${paused ? 'Autosave paused, unsaved changes' : dirty ? 'Unsaved changes' : 'Saved'}${count > 0 ? `, ${count} selected` : ''}`, STATUS_DEBOUNCE_MS);
   return (
     <FloatingCard
       pill
@@ -83,9 +84,13 @@ export function StatusPill({ engine, controller, canvas }: { engine: DiagramEngi
         {status}
       </span>
       <span className="flex min-w-[4.75rem] items-center gap-1.5 px-1 sm:min-w-[7.5rem]" data-testid="save-state">
-        <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${dirty ? 'bg-warning' : 'bg-success'}`} />
+        <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${paused ? 'bg-danger' : dirty ? 'bg-warning' : 'bg-success'}`} />
         <span>
-          {dirty ? (
+          {paused ? (
+            <>
+              Autosave paused
+            </>
+          ) : dirty ? (
             <>
               Unsaved<span className="max-sm:hidden"> changes</span>
             </>

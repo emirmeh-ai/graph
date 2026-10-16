@@ -1,11 +1,16 @@
 /** Opening and saving files: File System Access API where the browser has it, input/download otherwise. */
 import { IMPORT_EXTENSIONS } from '../interop/registry';
 
-/** Largest file the import path reads; a bigger one is refused before its bytes are read into memory. */
-export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+/** Largest file Graph opens or imports; a bigger one is refused before its bytes are read into memory. */
+export const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+
+/** Says how big the file is and what the limit is, so the user knows whether to split it or export less. */
+export function sizeRefusal(size: number): string {
+  return `the file is ${(size / 1024 / 1024).toFixed(1)} MB, and ${MAX_IMPORT_BYTES / 1024 / 1024} MB is the most Graph opens`;
+}
 
 function assertImportable(file: File): void {
-  if (file.size > MAX_IMPORT_BYTES) throw new Error(`the file is larger than ${MAX_IMPORT_BYTES / 1024 / 1024} MB`);
+  if (file.size > MAX_IMPORT_BYTES) throw new Error(sizeRefusal(file.size));
 }
 
 /** The subset of FileSystemFileHandle we use (the DOM lib does not ship the picker types). */
@@ -75,6 +80,7 @@ function pickWithInput(): Promise<PickedFile | null> {
       const file = input.files?.[0];
       if (!file) return resolve(null);
       try {
+        assertImportable(file);
         resolve({ name: file.name, text: await file.text() });
       } catch (e) {
         reject(e);
@@ -125,6 +131,7 @@ export const browserFiles: FileAccess = {
     try {
       const [handle] = await w.showOpenFilePicker({ types: TYPES, multiple: false });
       const file = await handle.getFile();
+      assertImportable(file);
       return { name: handle.name, text: await file.text(), handle };
     } catch (e) {
       if (isAbort(e)) return null;

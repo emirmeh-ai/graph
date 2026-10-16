@@ -16,7 +16,7 @@ describe('openBinary checks the size before reading', () => {
   it('file picker path', async () => {
     const { file, read } = bigFile();
     (window as unknown as Record<string, unknown>).showOpenFilePicker = async () => [{ name: 'big.vsdx', getFile: async () => file }];
-    await expect(browserFiles.openBinary()).rejects.toThrow(/larger than 50 MB/);
+    await expect(browserFiles.openBinary()).rejects.toThrow(/is 25\.0 MB, and 25 MB is the most/);
     expect(read).not.toHaveBeenCalled();
   });
 
@@ -26,7 +26,7 @@ describe('openBinary checks the size before reading', () => {
       Object.defineProperty(this, 'files', { value: [file] });
       void (this.onchange as (() => void) | null)?.();
     });
-    await expect(browserFiles.openBinary()).rejects.toThrow(/larger than 50 MB/);
+    await expect(browserFiles.openBinary()).rejects.toThrow(/is 25\.0 MB, and 25 MB is the most/);
     expect(read).not.toHaveBeenCalled();
   });
 

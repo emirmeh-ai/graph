@@ -28,7 +28,7 @@ import { exportTerraform } from '../io/tfExport';
 import { MAX_IMAGE_BYTES, fitImage, readImage } from '../io/images';
 import { buildPortableHtml, checkViewerScript } from '../io/embed';
 import { SHARE_MAX_BYTES, SHARE_WARN_BYTES, decodeShare, encodeShare } from '../io/share';
-import { MAX_IMPORT_BYTES, type FileAccess, type FileHandle } from '../io/files';
+import { MAX_IMPORT_BYTES, sizeRefusal, type FileAccess, type FileHandle } from '../io/files';
 
 export interface EditorState {
   fileName: string;
@@ -64,6 +64,8 @@ export interface EditorState {
   recoveryCount: number;
   /** The saved stencils, oldest first (the fragments stay in storage until one is inserted). */
   stencils: StencilSummary[];
+  /** Autosave is off in this tab because another tab saved a newer copy; see EditorController.resumeAutosave. */
+  autosavePaused: boolean;
 }
 
 export type EditorStore = StoreApi<EditorState>;
@@ -98,10 +100,18 @@ export function createEditorStore(theme: Theme): EditorStore {
     notice: null,
     recoveryCount: 0,
     stencils: [],
+    autosavePaused: false,
   }));
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The browser refused a write because the storage is full (the name differs between browsers). */
+export const isQuotaError = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && ((e as { name?: string }).name === 'QuotaExceededError' || (e as { name?: string }).name === 'NS_ERROR_DOM_QUOTA_REACHED' || /quota/i.test((e as { message?: string }).message ?? ''));
+
+/** Fraction of the site's storage that is used before a warning is shown. */
+const STORAGE_WARN_FRACTION = 0.9;
 
 /** Wires the engine, the open document, file access and autosave to the store the UI reads. */
 /** A diagram file read for comparison: its first page's cells now, any other page's on request. */
@@ -130,6 +140,22 @@ export class EditorController {
   /** Orders autosave writes: a write that finished its check after a newer one was requested is dropped. */
   private autosaveSeq = 0;
   private autosaveSkipNoted = false;
+  /** Names this browser tab in the autosave record; another tab's newer record means two tabs are editing the same copy. */
+  private readonly tabId = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `tab-${Math.random().toString(36).slice(2)}`;
+  /** The `savedAt` of the newest autosave this tab wrote or restored; a newer one from another tab pauses autosave here. */
+  private lastKnownWrite = 0;
+  private storageFullNoted = false;
+  /** True once the user has changed the diagram in this tab (or replaced it); a restored tab that has only re-routed edges has not. */
+  private userEdited = false;
+  /** The text of the last notice autosave itself put up, so a later successful save can take it down again. */
+  private autosaveNotice: string | null = null;
+  private storageWarned = false;
+  private storageProbeAt = 0;
+  /** How full the browser's storage for this site is; replaced in tests. Undefined when the browser cannot say. */
+  storageEstimate: () => Promise<{ usage: number; quota: number } | undefined> = async () => {
+    const est = typeof navigator !== 'undefined' ? await navigator.storage?.estimate?.() : undefined;
+    return est && typeof est.usage === 'number' && typeof est.quota === 'number' ? { usage: est.usage, quota: est.quota } : undefined;
+  };
   /** Changes to the stencil store run one at a time, so the limits are checked against what is really stored. */
   private stencilQueue: Promise<unknown> = Promise.resolve();
 
@@ -152,6 +178,7 @@ export class EditorController {
         if (this.store.getState().dirty) this.scheduleAutosave();
       } else if (e.type === 'change') {
         this.edits++;
+        this.userEdited = true;
         this.set({ dirty: true, revision: this.store.getState().revision + 1, hasPinnedSelection: engine.hasPinnedSelection(), activeLayerId: engine.activeLayerId() });
         this.scheduleAutosave();
       } else if (e.type === 'refused') this.set({ notice: { kind: 'error', text: e.text } });
@@ -172,6 +199,7 @@ export class EditorController {
     try {
       rec = await this.autosave.read();
       if (!rec) return;
+      this.lastKnownWrite = rec.savedAt;
       this.doc = await openDocument(this.engine, rec.text);
       this.handle = undefined;
       this.set({
@@ -448,7 +476,14 @@ export class EditorController {
     }
   }
 
+  /** Keeps unsaved work in the recovery list as a diagram is replaced by a synchronous action; says so if it could not be kept. */
+  private keepBeforeReplace(reason: string): void {
+    // The copy is taken before the first await inside, so it is what is open now.
+    void this.keepOpenDiagram(reason).catch((e) => this.set({ notice: { kind: 'error', text: `Your unsaved changes could not be kept as a recovery copy (${message(e)}).` } }));
+  }
+
   newFile(): void {
+    this.keepBeforeReplace('Replaced by a new diagram');
     this.doc = newDocument(this.engine);
     this.handle = undefined;
     this.set({ fileName: UNTITLED, dirty: false, notice: null, scheduleScope: ALL });
@@ -462,6 +497,7 @@ export class EditorController {
   newFromTemplate(modelXml: string): void {
     try {
       validateModelXml(modelXml);
+      this.keepBeforeReplace('Replaced by a template');
       const file: DrawioFile = { fileAttrs: {}, pages: [{ name: 'Page-1', modelXml, modelAttrs: {} }] };
       const snapshot = this.engine.serialize();
       try {
@@ -487,6 +523,10 @@ export class EditorController {
     try {
       const picked = await this.files.open();
       if (!picked) return;
+      if (picked.text.length > MAX_IMPORT_BYTES) throw new Error(sizeRefusal(picked.text.length));
+      // Parse first (a bad file throws before anything changes), then keep unsaved work aside before it is replaced.
+      await parseDrawioFile(picked.text);
+      await this.keepOpenDiagram('Replaced by an opened file');
       this.doc = await openDocument(this.engine, picked.text);
       this.handle = picked.handle;
       this.set({ fileName: picked.name, dirty: false, notice: null, scheduleScope: ALL });
@@ -505,7 +545,7 @@ export class EditorController {
       const picked = await this.files.openBinary();
       if (!picked) return;
       if (picked.bytes.byteLength > MAX_IMPORT_BYTES) {
-        this.set({ notice: { kind: 'error', text: `Could not import ${picked.name}: the file is larger than ${MAX_IMPORT_BYTES / 1024 / 1024} MB.` } });
+        this.set({ notice: { kind: 'error', text: `Could not import ${picked.name}: ${sizeRefusal(picked.bytes.byteLength)}.` } });
         return;
       }
       const head = new TextDecoder('latin1').decode(picked.bytes.subarray(0, 4096));
@@ -557,6 +597,8 @@ export class EditorController {
       }
       const file: DrawioFile = { fileAttrs: {}, pages: out.pages.map((p) => ({ name: p.name, modelXml: p.modelXml, modelAttrs: {} })) };
       for (const page of file.pages) validateModelXml(page.modelXml);
+      // Unsaved work is kept as a recovery copy before the import replaces it; if that cannot be done nothing is replaced.
+      await this.keepOpenDiagram('Replaced by an import');
       // The engine's loader can still fail part-way; put the open diagram back so nothing is half-replaced.
       const snapshot = this.engine.serialize();
       let doc: OpenDocument;
@@ -733,7 +775,7 @@ export class EditorController {
     try {
       const picked = await this.files.open();
       if (!picked) return null;
-      if (picked.text.length > MAX_IMPORT_BYTES) throw new Error(`the file is larger than ${MAX_IMPORT_BYTES / 1024 / 1024} MB`);
+      if (picked.text.length > MAX_IMPORT_BYTES) throw new Error(sizeRefusal(picked.text.length));
       const file = await parseDrawioFile(picked.text);
       if (!file.pages.length) throw new Error('the file has no pages');
       const cellsOf = (page: number) => this.engine.cellsOfModel(file.pages[page]!.modelXml);
@@ -970,6 +1012,8 @@ export class EditorController {
   }
 
   private queueAutosaveNow() {
+    // Every caller has just replaced the diagram on purpose.
+    this.userEdited = true;
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
     void this.writeAutosave();
@@ -977,6 +1021,7 @@ export class EditorController {
 
   private async writeAutosave(): Promise<void> {
     const seq = ++this.autosaveSeq;
+    if (this.store.getState().autosavePaused) return;
     try {
       const text = saveDocument(this.engine, this.doc);
       const name = this.store.getState().fileName;
@@ -988,20 +1033,111 @@ export class EditorController {
         // Said once, not on every timer tick; the user needs to know the current work is not being protected.
         if (!this.autosaveSkipNoted) {
           this.autosaveSkipNoted = true;
-          this.set({ notice: { kind: 'error', text: `Autosave skipped: the diagram could not be read back (${message(unreadable)}). The last good autosave is kept, but your current changes are not protected: use Save.` } });
+          this.autosaveNote(`Autosave skipped: the diagram could not be read back (${message(unreadable)}). The last good autosave is kept, but your current changes are not protected: use Save.`);
         }
         return;
       }
       this.autosaveSkipNoted = false;
       // A newer write was requested while this one was checking; it carries newer text, so this one must not land after it.
       if (seq !== this.autosaveSeq) return;
-      await this.autosave.write({
-        name,
-        text,
-        savedAt: Date.now(),
-      });
+      // Another tab saved since this tab last did: writing now would replace its work with this tab's copy.
+      const last = this.autosave.readStamp ? await this.autosave.readStamp() : await this.autosave.read();
+      if (seq !== this.autosaveSeq) return;
+      if (last?.tab && last.tab !== this.tabId && last.savedAt > this.lastKnownWrite) {
+        // A restored tab that only re-routed edges has nothing of its own to protect: leave the other tab's copy alone, quietly.
+        if (this.userEdited) await this.pauseAutosave();
+        return;
+      }
+      const savedAt = Math.max(Date.now(), this.lastKnownWrite + 1);
+      await this.autosave.write({ name, text, savedAt, tab: this.tabId });
+      this.lastKnownWrite = savedAt;
+      this.storageFullNoted = false;
+      this.clearAutosaveNotice();
+      void this.probeStorage();
     } catch (e) {
-      this.set({ notice: { kind: 'error', text: `Autosave failed: ${message(e)}` } });
+      if (isQuotaError(e)) {
+        // Said once per run of failures; the next success clears it.
+        if (!this.storageFullNoted) {
+          this.storageFullNoted = true;
+          this.autosaveNote("Autosave failed: this browser's storage for the site is full, so your changes are not being saved automatically. Use File > Save to keep the diagram as a file, and free up space (other tabs, saved stencils, site data) to turn autosave back on.");
+        }
+      } else this.autosaveNote(`Autosave failed: ${message(e)}`);
+    }
+  }
+
+  /** Puts up an autosave problem and remembers it, so the next successful save can take it down again. */
+  private autosaveNote(text: string): void {
+    this.autosaveNotice = text;
+    this.set({ notice: { kind: 'error', text } });
+  }
+
+  private clearAutosaveNotice(): void {
+    const note = this.autosaveNotice;
+    this.autosaveNotice = null;
+    if (note && this.store.getState().notice?.text === note) this.set({ notice: null });
+  }
+
+  /** Warns once, at the first look and then at most once a minute, when the browser says its storage for this site is almost full. */
+  private async probeStorage(): Promise<void> {
+    const now = Date.now();
+    if (now - this.storageProbeAt < 60_000 && this.storageProbeAt !== 0) return;
+    this.storageProbeAt = now;
+    try {
+      const est = await this.storageEstimate();
+      if (!est || !(est.quota > 0)) return;
+      const used = est.usage / est.quota;
+      if (used >= STORAGE_WARN_FRACTION && !this.storageWarned && !this.store.getState().notice) {
+        this.storageWarned = true;
+        this.set({ notice: { kind: 'error', text: `This browser's storage for the site is ${Math.round(used * 100)}% full. Autosave will stop working when it is full: use File > Save to keep your work as a file, and clear space.` } });
+      }
+    } catch {
+      // A storage estimate is only advice; not having one is fine.
+    }
+  }
+
+  private async pauseAutosave(): Promise<void> {
+    if (this.store.getState().autosavePaused) return;
+    this.set({ autosavePaused: true });
+    let kept = true;
+    try {
+      // This tab's copy goes into the recovery list, so pausing does not cost the work done so far.
+      await this.keepOpenDiagram('Autosave paused: the diagram was changed in another tab');
+    } catch {
+      kept = false;
+    }
+    const head = 'Autosave is paused: this diagram was changed in another tab, and saving here would overwrite that work.';
+    const tail = 'Changes made in this tab from now on are not saved automatically: use Save to keep them as a file, or File > Resume autosave here to let this tab replace the other tab\'s copy.';
+    this.set({ notice: { kind: 'error', text: kept ? `${head} This tab's changes up to now are kept under File > Recover earlier copy. ${tail}` : `${head} A copy of this tab's changes could not be kept. ${tail}` } });
+  }
+
+  /** Turns autosave back on in this tab, replacing the other tab's copy with this tab's. */
+  async resumeAutosave(): Promise<void> {
+    if (!this.store.getState().autosavePaused) return;
+    try {
+      const stamp = this.autosave.readStamp ? await this.autosave.readStamp() : await this.autosave.read();
+      this.lastKnownWrite = stamp?.savedAt ?? 0;
+    } catch (e) {
+      this.set({ notice: { kind: 'error', text: `Could not turn autosave back on: ${message(e)}` } });
+      return;
+    }
+    this.set({ autosavePaused: false, notice: { kind: 'info', text: 'Autosave is on again in this tab.' } });
+    this.userEdited = true;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+    await this.writeAutosave();
+  }
+
+  /**
+   * Called when the tab comes back into view: if the other tab's copy is gone or is no newer than what this tab knows, the pause has
+   * no reason left and autosave resumes by itself. Otherwise the pause stays until the user resumes it.
+   */
+  async recheckAutosave(): Promise<void> {
+    if (!this.store.getState().autosavePaused) return;
+    try {
+      const stamp = this.autosave.readStamp ? await this.autosave.readStamp() : await this.autosave.read();
+      if (!stamp || !stamp.tab || stamp.tab === this.tabId || stamp.savedAt <= this.lastKnownWrite) await this.resumeAutosave();
+    } catch {
+      // Not being able to look is not a reason to resume.
     }
   }
 
