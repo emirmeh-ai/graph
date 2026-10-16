@@ -13,9 +13,10 @@ Branch `feature/p3-export-polish` (plan: `docs/plans/2026-10-16-gravelgraph-pari
 - `tsc` clean; full suite 1734 tests pass. New `test/export-area.test.ts`: whole-diagram default, view rectangle size and viewBox, scroll position moves content (x=1000 lands at 50 when scrolled to 950), null when nothing in view, headless fallback, copy SVG text, copy honours area, refused clipboard and nothing-in-view notices, SVG export honours area.
 - Real Chrome (headless, `vite preview` of a fresh build, Playwright, clipboard permissions granted), System architecture template zoomed in 4 steps: whole-diagram PNG 1843 x 483; with "current view only" PNG 1631 x 1020 showing the cropped canvas; Copy as PNG left an `image/png` of 67,849 bytes on the clipboard; Copy as SVG put `<svg ...` with `viewBox="0 0 1280 800"` there; the checked menu entry follows the choice; no console errors.
 
-## Found, not fixed
+## Fixed after review
 
-- **Speed badges overlap edge-label pills in static PNG/SVG export** (e.g. "1 Gbps" printed over "HTTPS" on the template). Same in whole-diagram export, so it predates P3. On screen the badge sits clear of the label.
+- **Speed badges overlapped edge-label pills** (static PNG/SVG export, and the on-screen static badge): on a short edge the label box leaves no free spot on the line, and the search settled for an overlap. `placeBadges` now also tries a spot beside the line (either side, past the label box, small penalty so on-the-line still wins when it is clear); the choice is kept in the cache entry and returned as `PlacedBadge.side`. Tests in `speed-badges.test.ts`; checked by eye in a Chrome PNG export of the template (badges sit above the line, clear of "HTTPS", "REST calls" and the rest).
+- Reviewer findings: VSDX ignored the area setting but was still blocked by "nothing in view" (now uses the whole diagram); Copy as PNG now starts the clipboard write inside the click with a pending image, which Safari requires (not tried on Safari).
 
 ## Not checked
 
