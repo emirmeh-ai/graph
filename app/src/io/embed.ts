@@ -53,7 +53,7 @@ export function checkViewerScript(text: string): string {
 }
 
 /** A script body made safe for an inline `<script>`: the sequences the HTML parser would act on are broken up (same meaning in JS). */
-const inlineScript = (js: string): string => js.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+const inlineScript = (js: string): string => js.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\x21--');
 
 /**
  * One self-contained HTML page: the viewer script and the diagram inside the file, no network use. Edges that are routed in the

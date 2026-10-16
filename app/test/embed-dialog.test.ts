@@ -95,4 +95,15 @@ describe('EmbedDialog', () => {
     root = undefined;
     expect(document.activeElement).toBe(opener);
   });
+
+  it('Shift+Tab from the first stop wraps to the last, also when the iframe radio is the checked one', async () => {
+    const { host } = await open();
+    const radios = [...host.querySelectorAll<HTMLInputElement>('input[type=radio]')];
+    await act(async () => radios[1]!.click());
+    radios[1]!.focus();
+    const back = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    await act(async () => void radios[1]!.dispatchEvent(back));
+    expect(back.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(button(host, 'Copy code'));
+  });
 });

@@ -443,7 +443,7 @@ export function Toolbar({
             items={anim ? EXPORT_ITEMS : EXPORT_ITEMS.filter((i) => i.value !== 'animation')}
             onSelect={(v) => {
               if (v === 'animation') return setExportOpen(true);
-              if (v === 'html') return void controller.exportPortableHtml(loadViewerScript).then(() => announce('Exported web page.'));
+              if (v === 'html') return void controller.exportPortableHtml(loadViewerScript).then((ok) => ok && announce('Exported web page.'));
               const kind = v as 'svg' | 'png' | 'pdf' | 'vsdx';
               void controller.exportDiagram(kind).then(() => announce(`Exported ${kind.toUpperCase()}.`));
             }}

@@ -630,18 +630,20 @@ export class EditorController {
    * script text (the build served beside the editor); it is checked before use. Routed edges keep the waypoints stored in the
    * model, so the page needs no routing worker.
    */
-  async exportPortableHtml(loadViewer: () => Promise<string>): Promise<void> {
+  async exportPortableHtml(loadViewer: () => Promise<string>): Promise<boolean> {
     try {
       if (!this.engine.exportSvg()) {
         this.set({ notice: { kind: 'error', text: 'Nothing to export: the diagram is empty.' } });
-        return;
+        return false;
       }
       const viewerScript = checkViewerScript(await loadViewer());
       const { text, page } = this.embedSource();
       const base = this.baseName();
       this.files.download(buildPortableHtml({ title: base, text, page, viewerScript }), `${base}.html`, 'text/html');
+      return true;
     } catch (e) {
       this.set({ notice: { kind: 'error', text: `Could not export the web page: ${message(e)}` } });
+      return false;
     }
   }
 

@@ -86,7 +86,7 @@ describe('buildPortableHtml', () => {
     expect(doc.querySelectorAll('script')).toHaveLength(1);
     expect(doc.querySelector('img')).toBeNull();
     // The inserted backslashes mean the same thing inside a JS string.
-    expect(doc.querySelector('script')!.textContent).toBe(String.raw`var a='<\/script><img src=x onerror=1>'; var b='<\!--';`);
+    expect(doc.querySelector('script')!.textContent).toBe(String.raw`var a='<\/script><img src=x onerror=1>'; var b='<\x21--';`);
     expect(() => new Function(doc.querySelector('script')!.textContent!)).not.toThrow();
   });
 
@@ -127,7 +127,7 @@ describe('exportPortableHtml in the controller', () => {
   it('downloads a .html named after the document, holding the diagram', async () => {
     const { controller, files } = setup();
     engine.addShape('rectangle', { x: 0, y: 0 });
-    await controller.exportPortableHtml(async () => SCRIPT);
+    expect(await controller.exportPortableHtml(async () => SCRIPT)).toBe(true);
     expect(files.downloads).toHaveLength(1);
     const d = files.downloads[0]!;
     expect(d.name).toMatch(/\.html$/);
@@ -138,7 +138,7 @@ describe('exportPortableHtml in the controller', () => {
 
   it('says so when the diagram is empty or the viewer is missing, and downloads nothing', async () => {
     const { controller, files, state } = setup();
-    await controller.exportPortableHtml(async () => SCRIPT);
+    expect(await controller.exportPortableHtml(async () => SCRIPT)).toBe(false);
     expect(state().notice).toMatchObject({ kind: 'error' });
     expect(state().notice!.text).toMatch(/empty/);
     engine.addShape('rectangle', { x: 0, y: 0 });

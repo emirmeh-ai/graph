@@ -3,7 +3,7 @@ import { Button } from './controls';
 import { embedSnippet, viewerBase, type EmbedKind } from '../io/embed';
 
 const KINDS: { value: EmbedKind; label: string; hint: string }[] = [
-  { value: 'element', label: 'Web component', hint: 'The whole diagram is inside the code, so nothing else needs hosting. Works for diagrams up to 1 MB.' },
+  { value: 'element', label: 'Web component', hint: 'The whole diagram is inside the code, so nothing else needs hosting. Works for diagrams up to 1 MB (the code itself comes out a little longer).' },
   { value: 'iframe', label: 'iframe', hint: 'Points at a .drawio file you host yourself. Replace the example address in the code; that server must allow it by CORS.' },
 ];
 
@@ -33,8 +33,9 @@ export function EmbedDialog({ source, onClose }: { source: () => { text: string;
   }, []);
 
   const trapTab = (e: React.KeyboardEvent) => {
-    const nodes = panel.current?.querySelectorAll<HTMLElement>('textarea, input, button:not(:disabled)');
-    if (!nodes || nodes.length === 0) return;
+    // Only the checked radio of a group is a tab stop.
+    const nodes = Array.from(panel.current?.querySelectorAll<HTMLElement>('textarea, input, button:not(:disabled)') ?? []).filter((n) => !(n instanceof HTMLInputElement && n.type === 'radio' && !n.checked));
+    if (nodes.length === 0) return;
     const first = nodes[0]!;
     const last = nodes[nodes.length - 1]!;
     const active = document.activeElement;
