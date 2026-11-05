@@ -1,10 +1,7 @@
 name: desktop
 
 on:
-  push:
-    paths: ['app/**', 'packages/**', '.github/workflows/desktop.yml']
-  pull_request:
-    paths: ['app/**', 'packages/**', '.github/workflows/desktop.yml']
+  # Desktop paused: web-only for now. Run manually from the Actions tab.
   workflow_dispatch:
 
 permissions:
