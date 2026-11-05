@@ -64,6 +64,7 @@ jobs:
         with:
           name: graph-desktop-${{ matrix.os }}
           if-no-files-found: error
+          retention-days: 1
           path: |
             app/src-tauri/target/release/bundle/**
             app/src-tauri/target/universal-apple-darwin/release/bundle/**
